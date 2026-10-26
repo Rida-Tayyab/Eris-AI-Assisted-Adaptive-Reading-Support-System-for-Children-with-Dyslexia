@@ -1,0 +1,32 @@
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+env/
+
+# Jupyter
+.ipynb_checkpoints/
+
+# Secrets
+.env
+.env.*
+!.env.example
+
+# Model weights and caches
+models/
+checkpoints/
+.cache/
+hf_cache/
+
+# Audio recordings and generated results
+data/
+recordings/
+outputs/*
+!outputs/.gitkeep
+
+# OS and editor
+.DS_Store
+Thumbs.db
+.vscode/
