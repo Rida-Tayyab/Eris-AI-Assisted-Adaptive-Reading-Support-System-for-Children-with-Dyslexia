@@ -1,8 +1,19 @@
 # ERIS Passage Library
 
-How to add a passage:
+Each passage has four fields:
 
-1. Copy an existing record.
-2. Give it the next passage ID (for example, PASS_002).
-3. Fill in every required field listed in `passage_schema.json`.
-4. Never edit the text of a published passage. If the text changes, create a new version.
+- `passage_id`: unique ID, for example PASS_001
+- `passage_level`: one of developing_decoder, developing_reader, growing_fluency, independent_reader
+- `title`: short title
+- `text`: the exact passage text
+
+Example:
+
+{
+  "passage_id": "PASS_001",
+  "passage_level": "developing_reader",
+  "title": "A Sunny Morning",
+  "text": "One sunny morning, Lily went to the garden."
+}
+
+Emerging Decoder is not included for now. See `passage_schema.json` for the rules.
