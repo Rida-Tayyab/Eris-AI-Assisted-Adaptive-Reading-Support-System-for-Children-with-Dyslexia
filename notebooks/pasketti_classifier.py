@@ -1,0 +1,286 @@
+"""
+pasketti_classifier.py — confidence-aware error classification for Pasketti + eSpeak.
+
+Fixes the exact issue you hit: raw eSpeak citation IPA used as ground truth makes every
+normal connected-speech reduction (a->ə, to->tə, d-deletion, flapping, cot-caught) look
+like a near-zero-confidence "error", which is useless for ERIS.
+
+Implements BOTH recommendations, combined:
+  (a) STATIC_REDUCTIONS / VOWEL_MERGERS  - known, dialect-general reductions are
+      reclassified before scoring ever runs. Deterministic, auditable, extend freely.
+  (b) confidence-based fallback - for anything NOT in the static tables: if the expected
+      phone's probability is low AND the model's top predicted phone's probability is
+      high AND the pair is plausibly a vowel-centering/reduction (not a random phoneme
+      swap), label it "expected_reduction_low_confidence" instead of an error candidate.
+      Genuine errors should NOT have a confidently-predicted-but-different phone that
+      also happens to be a schwa/centralized vowel or a known lenition target - a child
+      substituting e.g. /t/->/k/ will not satisfy this filter and still gets flagged.
+
+Nothing is silently dropped: every expected phone keeps its raw scores, and the
+reclassification reason is recorded next to it, exactly like eris_fixes' tolerance
+tables already do for word-level weak forms.
+"""
+from dataclasses import dataclass, field
+
+# ----------------------------------------------------------------------- predicted-side canonicalization
+# `expected` phones already go through eris_fixes.canon_phones (ɹ->r, ɫ->l, etc.) before reaching
+# this module. Pasketti's own decoded phone never did - it's read straight off the model's vocab.
+# That mismatch alone caused the single biggest false-positive category on the LibriSpeech smoke
+# test (r->ɹ, ~20% of all remaining candidate errors). canon_single() applies the SAME single-symbol
+# half of that mapping to one predicted phone at a time (it deliberately skips the two-character
+# expansions ʧ->tʃ, ʤ->dʒ, ɚ->ər, ɝ->ɜr - those would turn one predicted phone into two and break
+# the one-predicted-phone-per-expected-slot alignment; they're handled as NOTATION_EQUIVALENTS below
+# instead). Call this on `predicted` BEFORE building the comparison rows passed to classify_recording.
+_SINGLE_CHAR_CANON = {"ɡ": "g", "ɹ": "r", "ɻ": "r", "ɾ": "t", "ɫ": "l", "ᵻ": "ɪ", "ᵿ": "ʊ", "ɐ": "ə"}
+
+# Non-phone tokens in Pasketti's CTC vocab. "|" is the word-delimiter and U+0361 is the affricate
+# tie-bar. If either is the top token over an expected phone's span, the model emitted NO phone
+# there - that is a blank/deletion, not a substitution (they showed up as fake "i -> |", "l -> ͡").
+BLANK = "<blank>"
+_SPECIAL_TOKENS = {"|", "\u0361", "<pad>", "<unk>", "<s>", "</s>", ""}
+
+
+def canon_single(phone: str) -> str:
+    if phone in _SPECIAL_TOKENS:
+        return BLANK
+    return _SINGLE_CHAR_CANON.get(phone, phone)
+
+
+# ----------------------------------------------------------------------- phone classes
+VOWELS = set("iɪeɛæaɑɒɔoʊuʌəɜɐɚɝ")
+CENTRAL_VOWELS = set("əɐɚɜ")          # schwa-family: the landing spot for reduction
+
+# (expected, observed) pairs that are reductions of an unstressed vowel to schwa/ɐ-family,
+# regardless of which word they occur in. Both sides already pass through canon_phones.
+VOWEL_MERGERS = {
+    ("ɐ", "ə"), ("ə", "ɐ"),            # eSpeak's unstressed-a vs model's schwa
+    ("ɔ", "ɑ"), ("ɑ", "ɔ"),            # cot-caught merger (GenAm)
+    ("ɜ", "ə"), ("ə", "ɜ"),            # r-coloured vowel notation difference
+    ("ʊ", "u"), ("u", "ʊ"),            # lax/tense high back vowel, common in casual speech
+    ("ə", "ɪ"), ("ɪ", "ə"),            # weak-vowel merger: -en/-ent/-ness/-less/-ate (given, violent, restless);
+                                       # seen 9x on correct LibriSpeech, always an unstressed syllable
+}
+
+# Pure notation/inventory-granularity artifacts, confirmed from the LibriSpeech smoke test
+# (correct adult speech still showed these at double-digit counts). Added ONLY for pairs that
+# are not a documented phonological-error category in reading/articulation screening - i.e.
+# nothing here is also something a child with a reading difficulty would plausibly do wrong.
+# r/ɚ: Pasketti's CTC vocab has a single r-coloured-schwa class; eSpeak/alignment expects the
+#      same sound as two phones (ə then r). Both expected phones landing on predicted "ɚ" means
+#      the r-colouring IS present, just not segmented the way the aligner wants it segmented.
+# ɪ/i, ɔ/o: tense/lax and diphthongization notation variants, not a scored substitution category.
+NOTATION_EQUIVALENTS = {
+    ("ə", "ɚ"), ("r", "ɚ"), ("ɚ", "r"),     # ɚ->r seen 8x on correct speech: r-colouring present, vowel not segmented
+    ("ɪ", "i"), ("i", "ɪ"),
+    ("ɔ", "o"), ("o", "ɔ"),
+}
+
+# NOT added, even though frequent on correct adult speech, because the SAME pair is a documented
+# phonological-error category in children (affrication/stopping of fricatives, final-consonant
+# deletion, th-devoicing, nasal place assimilation) - exactly what ERIS needs to still catch:
+#   ʃ->ʧ, ʒ->ʤ   (affrication)        t/d/r/l -> <blank>   (final consonant deletion)
+#   ð->θ          (th-devoicing)        ŋ->n                (nasal assimilation)
+# These stay as error_candidate until you can check, on real child reading-error data, whether
+# the rate is a model/representation artifact or genuine signal. Revisit per-pair, not in bulk.
+
+# phone-level deletions that are normal articulatory lenition, not reading errors.
+# key = expected phone, value = set of phones it commonly deletes/weakens next to
+# (checked against the deleted phone's position neighbours by the caller).
+WEAK_FORM_VOWELS = {
+    "æ": {"ə", "ɐ"},   # function-word "a", "and", "that" unstressed
+    "ʌ": {"ə"},        # "but", "the" stressed-vowel reduction
+    "ɪ": {"ə"},        # "it", "is", final -ing
+    "e": {"ə", "ɪ"},   # weak "the" -> /ðə/ or /ði/
+    "o": {"ə", "ʊ"},
+}
+
+# expected consonant -> observed phone treated as an allowed lenition, independent of word
+CONSONANT_LENITIONS = {
+    "d": {"t"},   # intervocalic flapping neutralizes d/t (ladder~latter) - do not penalize
+    "t": {"d"},   # flap can land as voiced too, depending on tokenizer
+}
+
+# Connected-speech elision of a word-final /t/ or /d/ before a consonant-initial next word
+# ("last night", "and the", "friend came"). Needs context, so it is NOT a blanket t/d->blank rule:
+# the same deletion before a vowel or at the end of the utterance is still an error_candidate
+# (final-consonant deletion is a real child process). Only fires when the caller supplies
+# is_word_final / next_expected on the comparison row.
+CONSONANTS = set("pbtdkgfvθðszʃʒʧʤhmnŋlrwj")
+ELIDABLE_FINAL_STOPS = {"t", "d"}
+OFFGLIDES = {"ɪ", "ʊ"}
+SYLLABIC_NEXT = {"l", "n", "m"}
+
+# low/high probability thresholds for the confidence-based fallback (rule b)
+LOW_EXPECTED_PROB = 0.05
+HIGH_PREDICTED_PROB = 0.60
+
+
+# ----------------------------------------------------------------------- reference-side fixes
+# Most leftover "errors" on correct adult speech turned out to be the REFERENCE not matching how
+# Pasketti segments sound, not model mistakes:
+#   t+ʃ / d+ʒ : eSpeak/canon_phones expand affricates into two phones, Pasketti has one token (ʧ, ʤ).
+#               Every one of the "ʃ->ʧ" words seen (french, which, much, such, future, picture,
+#               chest, watched, ...) contains /tʃ/. Merging them keeps real ʃ words ("ship") scoreable.
+#   ə+r       : r-coloured schwa (suffered, matters, over) is one Pasketti token, ɚ.
+#   ɜ, a      : not in Pasketti's vocab, so those expected phones were silently dropped from the
+#               alignment targets (bird, her, flower, my ...). Mapped to the nearest vocab symbol.
+_REF_MAP = {"ɜ": "ɚ", "ɝ": "ɚ", "a": "ɑ"}
+
+
+def refine_reference_phones(phones):
+    ph = [_REF_MAP.get(p, p) for p in phones]
+    out, i = [], 0
+    while i < len(ph):
+        nxt = ph[i + 1] if i + 1 < len(ph) else None
+        if ph[i] == "t" and nxt == "ʃ":
+            out.append("ʧ"); i += 2
+        elif ph[i] == "d" and nxt == "ʒ":
+            out.append("ʤ"); i += 2
+        elif ph[i] == "ə" and nxt == "r" and (i + 2 >= len(ph) or ph[i + 2] not in VOWELS):
+            out.append("ɚ"); i += 2
+        elif ph[i] == "r" and out and out[-1] == "ɚ":
+            i += 1
+        else:
+            out.append(ph[i]); i += 1
+    return out
+
+
+# Function words are read in strong OR weak form depending on the reader ("a" = /eɪ/ or /ə/,
+# "to" = /tuː/ or /tə/); eSpeak's isolated citation form for "a" is the letter name /eɪ/, whose
+# off-glide the model never hears. Phone-level mismatches inside these words are not reported as
+# candidate errors (scores kept); a skipped/replaced function word is a word-level event for the
+# ASR branch. Trade-off: a child's genuine phone error inside one of these words is not flagged.
+FUNCTION_WORDS = {"a", "an", "the", "to", "of", "and", "in", "on", "at", "for", "or", "as", "but", "is", "was"}
+
+
+@dataclass
+class PhoneEvent:
+    word: str
+    word_index: int
+    expected_phone: str
+    predicted_phone: str          # model's top-1 phone over the aligned frame span
+    expected_prob: float          # probability mass the model gave the EXPECTED phone
+    predicted_prob: float         # probability mass the model gave its OWN top phone
+    start: float
+    end: float
+    category: str = "error_candidate"     # error_candidate | expected_reduction | tolerated_equivalent
+    reason: str = ""
+    review: bool = True                    # True = send to human/intervention review
+    is_word_final: bool = False            # expected phone is the last phone of its word
+    next_expected: str = ""                # next expected phone in the passage ("" = end of utterance)
+    prev_expected: str = ""                # previous expected phone in the SAME word ("" = word-initial)
+
+
+def _is_plausible_reduction(expected: str, predicted: str) -> bool:
+    """Rule (b): is (expected -> predicted) a phonetically sane reduction, not a random swap?"""
+    if expected == predicted:
+        return True
+    if (expected, predicted) in VOWEL_MERGERS:
+        return True
+    if expected in VOWELS and predicted in VOWELS:
+        # any vowel centralizing toward schwa-family counts as plausible reduction
+        if predicted in CENTRAL_VOWELS:
+            return True
+    if predicted in CONSONANT_LENITIONS.get(expected, set()):
+        return True
+    return False
+
+
+def classify_phone(word, word_index, expected_phone, predicted_phone,
+                    expected_prob, predicted_prob, start, end,
+                    is_word_final=False, next_expected="", prev_expected="") -> PhoneEvent:
+    ev = PhoneEvent(word, word_index, expected_phone, predicted_phone,
+                     float(expected_prob), float(predicted_prob), start, end,
+                     is_word_final=bool(is_word_final), next_expected=next_expected or "",
+                     prev_expected=prev_expected or "")
+
+    if expected_phone == predicted_phone:
+        ev.category, ev.reason, ev.review = "match", "top_prediction_equals_expected", False
+        return ev
+
+    # (a) static reduction/merger tables - deterministic, no probability check needed
+    if (expected_phone, predicted_phone) in VOWEL_MERGERS:
+        ev.category, ev.reason, ev.review = "tolerated_equivalent", "known_vowel_merger_or_notation", False
+        return ev
+    if (expected_phone, predicted_phone) in NOTATION_EQUIVALENTS:
+        ev.category, ev.reason, ev.review = "tolerated_equivalent", "pasketti_espeak_inventory_mismatch", False
+        return ev
+    if predicted_phone in WEAK_FORM_VOWELS.get(expected_phone, set()):
+        ev.category, ev.reason, ev.review = "expected_reduction", "known_weak_form_vowel", False
+        return ev
+    if predicted_phone in CONSONANT_LENITIONS.get(expected_phone, set()):
+        ev.category, ev.reason, ev.review = "expected_reduction", "known_consonant_lenition", False
+        return ev
+
+    if (predicted_phone == BLANK and expected_phone in ELIDABLE_FINAL_STOPS
+            and is_word_final and next_expected in CONSONANTS):
+        ev.category, ev.reason, ev.review = "expected_reduction", "connected_speech_final_stop_elision", False
+        return ev
+
+    # diphthong off-glide (no/old/over/hotel/both/our: oʊ, aʊɚ): the ɪ/ʊ after a vowel is not
+    # emitted as its own CTC spike. 11 of 13 "ʊ->blank" rows on correct speech were exactly this;
+    # the other two (during, security) had ʊ after a consonant and are NOT covered.
+    if (predicted_phone == BLANK and expected_phone in OFFGLIDES and prev_expected in VOWELS):
+        ev.category, ev.reason, ev.review = "expected_reduction", "diphthong_offglide_not_emitted", False
+        return ev
+    # syllabic consonant (little, table, candles, real, suddenly): schwa absorbed into l/n/m.
+    if (predicted_phone == BLANK and expected_phone == "ə" and next_expected in SYLLABIC_NEXT):
+        ev.category, ev.reason, ev.review = "expected_reduction", "syllabic_consonant_schwa_absorption", False
+        return ev
+
+    if word.lower().strip("'.,!?") in FUNCTION_WORDS:
+        ev.category, ev.reason, ev.review = "function_word_variation", "function_word_strong_or_weak_form", False
+        return ev
+
+    # (b) confidence-based fallback for anything not already covered
+    if (expected_prob < LOW_EXPECTED_PROB and predicted_prob > HIGH_PREDICTED_PROB
+            and _is_plausible_reduction(expected_phone, predicted_phone)):
+        ev.category = "expected_reduction_low_confidence"
+        ev.reason = (f"expected_prob={expected_prob:.4f} (near-zero) but model confidently "
+                     f"({predicted_prob:.2f}) predicts a phonetically plausible reduction")
+        ev.review = False
+        return ev
+
+    # otherwise: a genuine candidate error, still only a candidate for human/intervention review
+    ev.category = "error_candidate"
+    ev.reason = "no_reduction_rule_matched"
+    ev.review = True
+    return ev
+
+
+def classify_recording(comparison_rows):
+    """comparison_rows: list of dicts with word, word_index, expected, predicted,
+    expected_probability, predicted_probability, start, end (your existing `comparison` list
+    from the pasketti-testin notebook, cells 15-16, renamed to these keys).
+    Returns the ERIS interface-contract JSON (see eris_fixes.py docstring / roadmap doc)."""
+    events = [
+        classify_phone(r["word"], r["word_index"], r["expected"], r["predicted"],
+                       r["expected_probability"], r["predicted_probability"],
+                       r["start"], r["end"],
+                       is_word_final=r.get("is_word_final", False),
+                       next_expected=r.get("next_expected", ""),
+                       prev_expected=r.get("prev_expected", ""))
+        for r in comparison_rows
+    ]
+    candidate_errors = [
+        {"type": "phonological_substitution", "word": e.word, "word_index": e.word_index,
+         "expected": e.expected_phone, "observed": e.predicted_phone,
+         "expected_confidence": round(e.expected_prob, 4),
+         "observed_confidence": round(e.predicted_prob, 4),
+         "start": e.start, "end": e.end, "review_required": e.review}
+        for e in events if e.category == "error_candidate"
+    ]
+    by_category = {}
+    for e in events:
+        by_category.setdefault(e.category, 0)
+        by_category[e.category] += 1
+    return {
+        "phone_events": [e.__dict__ for e in events],
+        "candidate_errors": candidate_errors,
+        "summary": {
+            "total_expected_phones": len(events),
+            "counts_by_category": by_category,
+            "error_rate_raw": round(sum(e.category != "match" for e in events) / max(1, len(events)), 4),
+            "error_rate_after_reduction_handling": round(len(candidate_errors) / max(1, len(events)), 4),
+        },
+    }
