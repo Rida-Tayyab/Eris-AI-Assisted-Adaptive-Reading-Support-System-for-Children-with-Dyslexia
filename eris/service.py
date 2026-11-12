@@ -4,6 +4,15 @@ service.py — High-level API for ERIS reading assessment.
 This is the integration surface: import from here, not from internal modules.
 Models load once on first use, then stay warm.
 
+**CPU Usage**: Models default to CPU. For better performance on CPU:
+    from eris.models import set_cpu_threads
+    set_cpu_threads()  # Call once at startup before loading models
+
+**GPU Usage**: Set environment variable before importing:
+    import os
+    os.environ["ERIS_DEVICE"] = "cuda"
+    from eris import assess
+
 Usage:
     from eris.service import assess, start_session
     
@@ -22,12 +31,21 @@ _pipeline = None
 
 
 def _build_pipeline():
-    """Build the full ERIS pipeline (word + phone branches)."""
+    """Build the full ERIS pipeline (word + phone branches).
+    
+    Models load on CPU by default. Set ERIS_DEVICE=cuda environment variable
+    or pass device explicitly to use GPU.
+    """
+    import os
+    
+    # Check for device override via environment variable
+    device = os.environ.get("ERIS_DEVICE", "cpu")
+    
     # Load Pasketti model
-    pasketti = models.load_pasketti()
+    pasketti = models.load_pasketti(device=device)
     
     # Load Nemotron word ASR
-    word_asr = models.load_nemotron()
+    word_asr = models.load_nemotron(device=device)
     
     # Create phone branch function that closes over loaded model
     def phone_fn(audio, text, sid):

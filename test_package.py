@@ -164,7 +164,9 @@ def main():
         print("  1. Review notebooks/example_usage.ipynb for API examples")
         print("  2. Update existing notebooks per notebooks/MIGRATION_GUIDE.md")
         print("  3. Install dependencies: pip install -r requirements.txt")
-        print("  4. Test with real audio: python -c 'from eris.models import load_pasketti; load_pasketti()'")
+        print("  4. Optimize for CPU: python -c 'from eris import set_cpu_threads; set_cpu_threads()'")
+        print("  5. Test with real audio (CPU mode): python -c 'from eris.models import load_pasketti; load_pasketti()'")
+        print("\nNote: ERIS runs on CPU by default. See CPU_USAGE.md for optimization tips.")
         return 0
     else:
         print("\n✗ Some tests failed. Check the output above.")

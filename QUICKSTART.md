@@ -41,6 +41,23 @@ pip install nemo_toolkit[asr]
 
 ## Basic Usage
 
+### CPU Optimization (Recommended First Step)
+
+ERIS defaults to CPU for compatibility. For better performance, optimize thread usage:
+
+```python
+from eris import set_cpu_threads, get_device_info
+
+# Check your hardware
+info = get_device_info()
+print(f"Device: {info['device_name']}")
+print(f"Recommended: {info['recommended_device']}")
+
+# Optimize CPU threads (call once at startup)
+set_cpu_threads()  # Uses all physical cores
+# Or specify: set_cpu_threads(4)
+```
+
 ### Simple Assessment
 
 ```python
@@ -262,12 +279,34 @@ FileNotFoundError: espeak-ng not found
 ```
 RuntimeError: CUDA out of memory
 ```
-**Solution**: 
-- Reduce audio chunk size
-- Use phone-only mode (smaller model)
-- Process on CPU: `models.load_pasketti(device="cpu")`
+**Solution**: ERIS uses CPU by default. This shouldn't occur unless you explicitly enabled GPU.
 
-### Slow Processing
+### Slow Processing on CPU
+
+Expected CPU performance (modern CPU):
+- **Pasketti phoneme model**: ~3-5x real-time (5s audio = 15-25s processing)
+- **Nemotron word ASR**: ~1-2x real-time (5s audio = 5-10s processing)
+
+**To optimize CPU performance:**
+```python
+from eris import set_cpu_threads
+
+# Call once at startup (before loading models)
+set_cpu_threads()
+
+# Then use normally
+from eris import assess
+result = assess(audio, text, "test")
+```
+
+**For GPU acceleration** (if you have CUDA):
+```python
+import os
+os.environ["ERIS_DEVICE"] = "cuda"
+
+# Must set BEFORE importing eris
+from eris import assess
+```
 First call is slow because models are downloaded (~500MB total). Subsequent calls are fast because models stay cached in memory.
 
 **Warm-up:**
