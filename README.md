@@ -97,19 +97,19 @@ Expected CPU performance on modern processors (Intel i5/i7, AMD Ryzen 5/7):
 
 *Real-time factor = processing time / audio duration*
 
-**Benchmark your system:**
+### Test Performance
+
 ```bash
-python benchmark_cpu.py
+python test_package.py
 ```
 
 ## Documentation
 
 | Document | Description |
 |----------|-------------|
-| [QUICKSTART.md](QUICKSTART.md) | 5-minute getting started guide with CPU optimization |
-| [REFACTORING_SUMMARY.md](REFACTORING_SUMMARY.md) | Technical architecture overview |
+| [QUICKSTART.md](QUICKSTART.md) | 5-minute getting started guide |
 | [notebooks/MIGRATION_GUIDE.md](notebooks/MIGRATION_GUIDE.md) | Update existing notebooks |
-| [notebooks/example_usage.ipynb](notebooks/example_usage.ipynb) | Detailed examples |
+| [notebooks/example_usage.ipynb](notebooks/example_usage.ipynb) | Detailed API examples |
 
 ## Architecture
 
@@ -236,10 +236,8 @@ Eris/
 ├── requirements.txt           # Dependencies
 ├── setup.py                   # Installation config
 ├── test_package.py            # Structure verification
-├── benchmark_cpu.py           # Performance testing
 ├── README.md                  # This file
-├── QUICKSTART.md             # Quick start guide
-└── REFACTORING_SUMMARY.md    # Technical details
+└── QUICKSTART.md             # Quick start guide
 ```
 
 ## Testing
@@ -344,7 +342,6 @@ Contributions welcome! Areas of interest:
 
 - Check [QUICKSTART.md](QUICKSTART.md) for getting started and common issues
 - Report bugs via GitHub Issues
-- Run `python benchmark_cpu.py` for performance testing
 - Contact: [your-email@example.com]
 
 ## Citation

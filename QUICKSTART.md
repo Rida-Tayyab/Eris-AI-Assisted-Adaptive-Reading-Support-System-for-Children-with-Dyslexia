@@ -307,20 +307,25 @@ os.environ["ERIS_DEVICE"] = "cuda"
 # Must set BEFORE importing eris
 from eris import assess
 ```
-First call is slow because models are downloaded (~500MB total). Subsequent calls are fast because models stay cached in memory.
+## Performance Expectations
 
-**Warm-up:**
-```python
-from eris.models import load_pasketti
-load_pasketti()  # Download once at startup
-```
+Expected CPU performance on modern processors (Intel i5/i7, AMD Ryzen 5/7):
+
+| Component | Real-Time Factor | Example |
+|-----------|------------------|---------|
+| Pasketti (phonemes) | 3-5x | 5s audio = 15-25s processing |
+| Nemotron (words) | 1-2x | 5s audio = 5-10s processing |
+| Combined pipeline | 4-6x | 5s audio = 20-30s processing |
+
+*Real-time factor = processing time / audio duration*
+
+First call is slow because models are downloaded (~500MB total). Subsequent calls are fast because models stay cached in memory.
 
 ## Next Steps
 
-- Review `REFACTORING_SUMMARY.md` for architecture details
 - Check `notebooks/example_usage.ipynb` for full examples
-- Read `README.md` for project background
-- See `notebooks/MIGRATION_GUIDE.md` to update old code
+- Read `README.md` for project overview and architecture
+- See `notebooks/MIGRATION_GUIDE.md` to update old notebooks
 
 ## Support
 
