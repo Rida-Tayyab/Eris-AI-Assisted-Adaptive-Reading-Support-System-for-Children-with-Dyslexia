@@ -5,6 +5,9 @@ __pycache__/
 .venv/
 venv/
 env/
+*.egg-info/
+dist/
+build/
 
 # Jupyter
 .ipynb_checkpoints/
@@ -25,6 +28,8 @@ data/
 recordings/
 outputs/*
 !outputs/.gitkeep
+eris_output/
+*_pasketti_eris_report.json
 
 # OS and editor
 .DS_Store
