@@ -1,0 +1,36 @@
+# ERIS — AI-Assisted Adaptive Reading Support System
+# Core dependencies with pinned versions from tested notebook runs
+
+# Deep learning frameworks
+torch>=2.0.0
+transformers==4.57.6
+
+# Pasketti phoneme recognition model (WavLM-CTC)
+# Model: drivendata/pasketti-phonetic
+# Loaded via transformers, no separate install needed
+
+# Audio processing
+librosa>=0.10.0
+soundfile>=0.12.0
+scipy>=1.10.0
+
+# NeMo for Nemotron ASR
+# NOTE: nemo_toolkit[asr] has complex dependencies (CUDA, apex, etc.)
+# Install separately if needed for Nemotron word-level ASR:
+# pip install nemo_toolkit[asr]
+
+# Text-to-phoneme (eSpeak backend)
+# Requires espeak-ng system package:
+# Ubuntu/Debian: apt-get install espeak-ng
+# macOS: brew install espeak-ng
+# Windows: download from https://github.com/espeak-ng/espeak-ng/releases
+phonemizer>=3.2.0
+
+# Core utilities
+numpy>=1.24.0
+pandas>=1.5.0
+accelerate>=0.20.0
+safetensors>=0.3.0
+
+# Dataset loading (for testing/evaluation)
+datasets>=2.14.0

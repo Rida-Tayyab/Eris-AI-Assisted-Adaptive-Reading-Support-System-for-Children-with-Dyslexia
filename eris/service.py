@@ -1,0 +1,121 @@
+"""
+service.py — High-level API for ERIS reading assessment.
+
+This is the integration surface: import from here, not from internal modules.
+Models load once on first use, then stay warm.
+
+Usage:
+    from eris.service import assess, start_session
+    
+    # Single segment assessment
+    result = assess(audio_16k, "the cat sat on the mat", recording_id="segment_001")
+    
+    # Multi-segment session with deadline enforcement
+    session = start_session(deadline_s=3.0)
+    result = session.process_segment("seg_1", audio_16k, reference_text)
+"""
+from eris import models, phone_branch, pipeline as eris_pipeline
+
+
+# Global pipeline instance, initialized on first use
+_pipeline = None
+
+
+def _build_pipeline():
+    """Build the full ERIS pipeline (word + phone branches)."""
+    # Load Pasketti model
+    pasketti = models.load_pasketti()
+    
+    # Load Nemotron word ASR
+    word_asr = models.load_nemotron()
+    
+    # Create phone branch function that closes over loaded model
+    def phone_fn(audio, text, sid):
+        return phone_branch.run_pasketti_eris(
+            audio, text, sid,
+            model=pasketti["model"],
+            processor=pasketti["processor"],
+            vocab=pasketti["vocab"],
+            id_to_token=pasketti["id_to_token"],
+            blank_id=pasketti["blank_id"],
+            device=pasketti["device"],
+            save_report=False,
+            verbose=False
+        )
+    
+    return eris_pipeline.ERISSegmentPipeline(word_asr, phone_fn)
+
+
+def get_pipeline():
+    """Get or create the global ERIS pipeline instance."""
+    global _pipeline
+    if _pipeline is None:
+        _pipeline = _build_pipeline()
+    return _pipeline
+
+
+def assess(audio_16k, reference_text, recording_id="assessment"):
+    """
+    Run ERIS assessment on a single audio segment.
+    
+    Parameters:
+        audio_16k: float32 mono numpy array at 16kHz
+        reference_text: the text the child was expected to read
+        recording_id: identifier for this recording/segment
+    
+    Returns:
+        dict with segment_id, status, candidate_errors, word_events, timing, summary, etc.
+    """
+    pipeline = get_pipeline()
+    return pipeline.run(audio_16k, reference_text, recording_id)
+
+
+def start_session(deadline_s=3.0, on_segment_done=None):
+    """
+    Start a multi-segment reading session with deadline enforcement.
+    
+    Parameters:
+        deadline_s: time budget for processing each segment (None = just measure)
+        on_segment_done: callback(result, profile) called after each segment
+    
+    Returns:
+        ReadingSession instance with .process_segment() method
+    """
+    pipeline = get_pipeline()
+    return eris_pipeline.ReadingSession(
+        pipeline,
+        deadline_s=deadline_s,
+        on_segment_done=on_segment_done
+    )
+
+
+def assess_phone_only(audio_16k, reference_text, recording_id="assessment", save_report=False, verbose=False, output_dir=None):
+    """
+    Run only the phone branch (Pasketti), without word-level ASR.
+    
+    Useful for debugging or when word-level errors are not needed.
+    
+    Parameters:
+        audio_16k: float32 mono numpy array at 16kHz
+        reference_text: the text the child was expected to read
+        recording_id: identifier for this recording/segment
+        save_report: whether to save JSON report to disk
+        verbose: whether to print summary
+        output_dir: where to save reports (default: cwd/eris_output)
+    
+    Returns:
+        phone branch report dict (see phone_branch.run_pasketti_eris)
+    """
+    pasketti = models.load_pasketti()
+    return phone_branch.run_pasketti_eris(
+        audio_16k, reference_text, recording_id,
+        model=pasketti["model"],
+        processor=pasketti["processor"],
+        vocab=pasketti["vocab"],
+        id_to_token=pasketti["id_to_token"],
+        blank_id=pasketti["blank_id"],
+        device=pasketti["device"],
+        save_report=save_report,
+        verbose=verbose,
+        output_dir=output_dir
+    )
