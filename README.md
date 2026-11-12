@@ -106,8 +106,7 @@ python benchmark_cpu.py
 
 | Document | Description |
 |----------|-------------|
-| [QUICKSTART.md](QUICKSTART.md) | 5-minute getting started guide |
-| [CPU_USAGE.md](CPU_USAGE.md) | CPU optimization and performance tips |
+| [QUICKSTART.md](QUICKSTART.md) | 5-minute getting started guide with CPU optimization |
 | [REFACTORING_SUMMARY.md](REFACTORING_SUMMARY.md) | Technical architecture overview |
 | [notebooks/MIGRATION_GUIDE.md](notebooks/MIGRATION_GUIDE.md) | Update existing notebooks |
 | [notebooks/example_usage.ipynb](notebooks/example_usage.ipynb) | Detailed examples |
@@ -344,9 +343,9 @@ Contributions welcome! Areas of interest:
 
 ## 📞 Support
 
-- 📖 Check [QUICKSTART.md](QUICKSTART.md) for common issues
+- 📖 Check [QUICKSTART.md](QUICKSTART.md) for getting started and common issues
 - 🐛 Report bugs via GitHub Issues
-- 💡 See [CPU_USAGE.md](CPU_USAGE.md) for performance tips
+- 💡 Run `python benchmark_cpu.py` for performance testing
 - 📧 Contact: [your-email@example.com]
 
 ## 📊 Citation
