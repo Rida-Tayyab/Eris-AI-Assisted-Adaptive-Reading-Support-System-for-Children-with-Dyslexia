@@ -203,24 +203,6 @@ print(f"Missed deadlines: {session.profile['missed_deadlines']}")
 
 ## Testing
 
-### Verify Installation
-
-```bash
-python test_package.py
-```
-
-Expected output:
-```
-============================================================
-ERIS Package Structure Test
-============================================================
-✓ Imports: PASS
-✓ Structure: PASS
-✓ Documentation: PASS
-✓ API Signatures: PASS
-============================================================
-```
-
 ### Test with LibriSpeech (Adult Speech Baseline)
 
 ```python
@@ -331,7 +313,7 @@ First call is slow because models are downloaded (~500MB total). Subsequent call
 
 For issues, questions, or contributions:
 1. Check existing documentation
-2. Run `python test_package.py` to verify installation
+2. Verify installation: `python -c "from eris import assess; print('OK')"`
 3. Open an issue with error logs and system info
 
 ## License

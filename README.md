@@ -99,9 +99,7 @@ Expected CPU performance on modern processors (Intel i5/i7, AMD Ryzen 5/7):
 
 ### Test Performance
 
-```bash
-python test_package.py
-```
+Test with real audio to verify everything works.
 
 ## Documentation
 
@@ -235,22 +233,11 @@ Eris/
 ├── notebooks/                 # Examples and research notebooks
 ├── requirements.txt           # Dependencies
 ├── setup.py                   # Installation config
-├── test_package.py            # Structure verification
 ├── README.md                  # This file
 └── QUICKSTART.md             # Quick start guide
 ```
 
 ## Testing
-
-### Verify Installation
-```bash
-python test_package.py
-```
-
-### Benchmark Performance
-```bash
-python benchmark_cpu.py
-```
 
 ### Test with LibriSpeech (Adult Speech Baseline)
 ```python
