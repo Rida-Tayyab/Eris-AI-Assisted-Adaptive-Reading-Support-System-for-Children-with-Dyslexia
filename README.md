@@ -1,13 +1,13 @@
 # ERIS - AI-Assisted Adaptive Reading Support System
 
-> **Phoneme-level reading error detection for children with dyslexia**  
+> Phoneme-level reading error detection for children with dyslexia  
 > CPU-optimized • Production-ready Python package • No GPU required
 
 [![Python 3.8+](https://img.shields.io/badge/python-3.8+-blue.svg)](https://www.python.org/downloads/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
-[![CPU Optimized](https://img.shields.io/badge/CPU-Optimized-green.svg)](CPU_USAGE.md)
+[![CPU Optimized](https://img.shields.io/badge/CPU-Optimized-green.svg)]()
 
-## 🎯 What is ERIS?
+## What is ERIS?
 
 ERIS analyzes children's reading by combining:
 - **Word-level ASR** (Nemotron) - What was said: omissions, substitutions, insertions
@@ -15,16 +15,16 @@ ERIS analyzes children's reading by combining:
 
 The system provides **evidence-based assessment** with explicit confidence levels, designed for post-session analysis and adaptive learning interventions.
 
-## ✨ Key Features
+## Key Features
 
-- 🖥️ **CPU-First Design** - No GPU required, runs on standard computers
-- 📦 **Production Package** - Pip-installable, not notebook-dependent
-- ⚡ **Reasonable Performance** - 3-6x real-time on modern CPUs
-- 🎯 **Evidence-Based** - Distinguishes pronunciation variants from genuine errors
-- 📊 **Confidence Scoring** - High/medium/low reliability for each detection
-- 🔧 **Easy Integration** - Simple Python API for applications
+- **CPU-First Design** - No GPU required, runs on standard computers
+- **Production Package** - Pip-installable, not notebook-dependent
+- **Reasonable Performance** - 3-6x real-time on modern CPUs
+- **Evidence-Based** - Distinguishes pronunciation variants from genuine errors
+- **Confidence Scoring** - High/medium/low reliability for each detection
+- **Easy Integration** - Simple Python API for applications
 
-## 🚀 Quick Start
+## Quick Start
 
 ### Installation
 
@@ -85,7 +85,7 @@ Errors found: 3
     Reliability: medium
 ```
 
-## 📊 Performance
+## Performance
 
 Expected CPU performance on modern processors (Intel i5/i7, AMD Ryzen 5/7):
 
@@ -102,7 +102,7 @@ Expected CPU performance on modern processors (Intel i5/i7, AMD Ryzen 5/7):
 python benchmark_cpu.py
 ```
 
-## 📖 Documentation
+## Documentation
 
 | Document | Description |
 |----------|-------------|
@@ -111,7 +111,7 @@ python benchmark_cpu.py
 | [notebooks/MIGRATION_GUIDE.md](notebooks/MIGRATION_GUIDE.md) | Update existing notebooks |
 | [notebooks/example_usage.ipynb](notebooks/example_usage.ipynb) | Detailed examples |
 
-## 🏗️ Architecture
+## Architecture
 
 ### Package Structure
 
@@ -149,7 +149,7 @@ Result: {
 }
 ```
 
-## 🎓 Key Concepts
+## Key Concepts
 
 ### Evidence-Based Classification
 
@@ -177,13 +177,13 @@ Automatically filters out:
 - Function word variation ("a" = /eɪ/ or /ə/)
 - Diphthong off-glides
 
-**Still detects:**
+Still detects:
 - Consonant substitutions (k→t, f→v)
 - Final consonant deletion
 - Vowel substitutions in stressed syllables
 - Affrication, stopping of fricatives
 
-## 🔧 API Reference
+## API Reference
 
 ### Main Functions
 
@@ -227,7 +227,7 @@ from eris import assess
 # Now uses GPU
 ```
 
-## 📁 Repository Contents
+## Repository Contents
 
 ```
 Eris/
@@ -239,11 +239,10 @@ Eris/
 ├── benchmark_cpu.py           # Performance testing
 ├── README.md                  # This file
 ├── QUICKSTART.md             # Quick start guide
-├── CPU_USAGE.md              # CPU optimization
 └── REFACTORING_SUMMARY.md    # Technical details
 ```
 
-## 🧪 Testing
+## Testing
 
 ### Verify Installation
 ```bash
@@ -271,7 +270,7 @@ result = assess_phone_only(audio, example["text"], example["id"])
 print(f"Error rate: {result['summary']['error_rate_after_reduction_handling']:.2%}")
 ```
 
-## 🎯 Use Cases
+## Use Cases
 
 ### Post-Session Assessment
 Analyze completed reading sessions to identify:
@@ -291,7 +290,7 @@ Build learner profiles:
 - Error patterns vs adult baseline
 - Confidence-weighted metrics
 
-## 🚧 Current Limitations
+## Current Limitations
 
 1. **CPU Performance** - 4-6x real-time (use segments <1s for live intervention)
 2. **Adult Speech Optimized** - Validated on adult LibriSpeech, needs child-speech tuning
@@ -300,7 +299,7 @@ Build learner profiles:
 5. **No Visual Analysis** - Cannot detect visual reversals (b/d) from audio alone
 6. **Not Clinical** - Assessment tool, not a diagnostic instrument
 
-## 🔬 Technical Details
+## Technical Details
 
 ### Models Used
 
@@ -321,7 +320,7 @@ Build learner profiles:
 
 See [requirements.txt](requirements.txt) for complete list.
 
-## 🤝 Contributing
+## Contributing
 
 Contributions welcome! Areas of interest:
 - Child speech acoustic models
@@ -330,25 +329,25 @@ Contributions welcome! Areas of interest:
 - Performance optimization
 - Clinical validation
 
-## 📄 License
+## License
 
 [Add license information - e.g., MIT License]
 
-## 🙏 Acknowledgments
+## Acknowledgments
 
 - **Pasketti** - DrivenData phoneme recognition model
 - **Nemotron** - NVIDIA streaming ASR
 - **eSpeak-NG** - Open source text-to-speech
 - **LibriSpeech** - Adult speech baseline validation
 
-## 📞 Support
+## Support
 
-- 📖 Check [QUICKSTART.md](QUICKSTART.md) for getting started and common issues
-- 🐛 Report bugs via GitHub Issues
-- 💡 Run `python benchmark_cpu.py` for performance testing
-- 📧 Contact: [your-email@example.com]
+- Check [QUICKSTART.md](QUICKSTART.md) for getting started and common issues
+- Report bugs via GitHub Issues
+- Run `python benchmark_cpu.py` for performance testing
+- Contact: [your-email@example.com]
 
-## 📊 Citation
+## Citation
 
 If you use ERIS in your research, please cite:
 
@@ -363,4 +362,4 @@ If you use ERIS in your research, please cite:
 
 ---
 
-**Made with ❤️ for children with dyslexia**
+**Made with care for children with dyslexia**
