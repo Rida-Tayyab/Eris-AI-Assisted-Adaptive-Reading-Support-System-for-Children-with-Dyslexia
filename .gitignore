@@ -35,3 +35,8 @@ eris_output/
 .DS_Store
 Thumbs.db
 .vscode/
+.idea/
+.qodo/
+*.swp
+*.swo
+*~
