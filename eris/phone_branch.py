@@ -22,13 +22,13 @@ from eris import classifier as pc
 
 def run_pasketti_eris(audio_16k, reference_text, recording_id, *, 
                        model, processor, vocab, id_to_token, blank_id, device,
-                       save_report=True, verbose=True, output_dir=None):
+                       save_report=True, verbose=True, output_dir=None, reference_is_raw_phones=False):
     """
     Run Pasketti phoneme recognition and error classification on a single audio segment.
     
     Parameters:
         audio_16k: float32 mono numpy array at 16kHz
-        reference_text: the text the child was expected to read
+        reference_text: the text the child was expected to read (or raw IPA phone string if reference_is_raw_phones=True)
         recording_id: identifier for this recording/segment
         model: WavLMForCTC model instance (already on device, in eval mode)
         processor: Wav2Vec2Processor instance
@@ -39,6 +39,8 @@ def run_pasketti_eris(audio_16k, reference_text, recording_id, *,
         save_report: whether to write JSON report to disk
         verbose: whether to print summary
         output_dir: where to save reports (default: cwd/eris_output)
+        reference_is_raw_phones: if True, treat reference_text as a literal phone string to align against,
+                                 skipping eSpeak phonemization (for letter-sound tasks)
     
     Returns:
         dict with schema_version, recording, config, phone_events, candidate_errors, summary
@@ -64,21 +66,37 @@ def run_pasketti_eris(audio_16k, reference_text, recording_id, *,
     log_probs = log_softmax(logits, axis=-1)
     probs = np.exp(log_probs)
 
-    # --- expected phones from eSpeak, canonicalised, with a flat token-id target list
-    ref_words = [w.strip('.,!?\u201c\u201d"\'') for w in reference_text.split()]
-    ref_words = [w for w in ref_words if w]
-    word_phone_rows, flat_targets, flat_word_index = [], [], []
-    for wi, w in enumerate(ref_words):
-        phones = eris_fixes.espeak_word_phones(w)
-        phones = pc.refine_reference_phones(phones)   # affricate / r-coloured-schwa merge, ɜ/a -> vocab symbols
-        word_phone_rows.append({'word': w, 'word_index': wi, 'phones': phones})
+    # --- expected phones from eSpeak (or raw if reference_is_raw_phones=True), canonicalised, with a flat token-id target list
+    if reference_is_raw_phones:
+        # Treat reference_text as a literal phone string - use it directly without eSpeak
+        phones = [reference_text.strip()]
+        phones = pc.refine_reference_phones(phones)
+        word_phone_rows = [{'word': reference_text, 'word_index': 0, 'phones': phones}]
+        flat_targets, flat_word_index = [], []
         for p in phones:
             tid = vocab.get(p)
             if tid is None:
                 continue
             flat_targets.append(tid)
-            flat_word_index.append(wi)
-    missing = sorted({p for row in word_phone_rows for p in row['phones'] if p not in vocab})
+            flat_word_index.append(0)
+        missing = sorted({p for p in phones if p not in vocab})
+        ref_words = [reference_text]
+    else:
+        # Normal path: phonemize words through eSpeak
+        ref_words = [w.strip('.,!?\u201c\u201d"\'') for w in reference_text.split()]
+        ref_words = [w for w in ref_words if w]
+        word_phone_rows, flat_targets, flat_word_index = [], [], []
+        for wi, w in enumerate(ref_words):
+            phones = eris_fixes.espeak_word_phones(w)
+            phones = pc.refine_reference_phones(phones)   # affricate / r-coloured-schwa merge, ɜ/a -> vocab symbols
+            word_phone_rows.append({'word': w, 'word_index': wi, 'phones': phones})
+            for p in phones:
+                tid = vocab.get(p)
+                if tid is None:
+                    continue
+                flat_targets.append(tid)
+                flat_word_index.append(wi)
+        missing = sorted({p for row in word_phone_rows for p in row['phones'] if p not in vocab})
 
     if not flat_targets:
         raise ValueError(f'{recording_id}: no expected phones survived vocab filtering; check reference_text.')
