@@ -48,6 +48,10 @@ setup(
     ],
     python_requires=">=3.8",
     install_requires=requirements,
+    # NOTE: Base install (pip install .) runs in phone-only mode.
+    # For full word+phone analysis, install the [full] extra:
+    #   pip install -e ".[full]"
+    # The assess() API automatically falls back to phone-only if NeMo is missing.
     extras_require={
         "dev": [
             "pytest>=7.0.0",

@@ -44,7 +44,13 @@ brew install espeak-ng
 
 # Install Python package
 pip install -e .
+
+# Optional: Install NeMo for full word+phone analysis
+# (Without NeMo, assess() runs in phone-only mode)
+pip install -e ".[full]"
 ```
+
+**Note**: The basic install (`pip install -e .`) runs in phone-only mode. For full word-level error detection (omissions, substitutions, insertions), install the `[full]` extra which includes `nemo_toolkit[asr]`.
 
 ### Basic Usage
 
