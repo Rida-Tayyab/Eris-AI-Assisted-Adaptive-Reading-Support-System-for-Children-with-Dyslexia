@@ -293,6 +293,8 @@ class ERISSegmentPipeline:
         def _asr():
             t = time.perf_counter()
             try:
+                if self.word_asr is None:
+                    return None
                 return self.word_asr.transcribe_words(audio_16k)
             except Exception as e:                       # one branch failing must not kill the segment
                 errors["asr"] = f"{type(e).__name__}: {e}"
