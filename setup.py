@@ -60,5 +60,10 @@ setup(
             "ipykernel>=6.0.0",
             "matplotlib>=3.5.0",
         ],
+        "full": [
+            # NOTE: No validated version pin found in repo/notebooks/environment
+            # Using unpinned nemo_toolkit[asr] to match requirements.txt note
+            "nemo_toolkit[asr]",
+        ],
     },
 )

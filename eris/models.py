@@ -69,8 +69,24 @@ def load_nemotron(model_name="nvidia/nemotron-speech-streaming-en-0.6b", device=
     
     Note: Nemotron is optimized for streaming and works well on CPU.
           Processing time is typically ~1-2x real-time on modern CPUs.
+          
+    Requires: nemo_toolkit[asr]
+              Install with: pip install "nemo_toolkit[asr]"
+              Or use the [full] extra: pip install -e ".[full]"
+    
+    Raises:
+        ImportError: if nemo_toolkit is not installed
     """
-    from eris.pipeline import NemotronWordASR
+    try:
+        from eris.pipeline import NemotronWordASR
+    except ImportError as e:
+        raise ImportError(
+            "Nemotron ASR requires nemo_toolkit[asr], which is not installed.\n"
+            "Install it with:\n"
+            "  pip install 'nemo_toolkit[asr]'\n"
+            "Or install the full ERIS package with all optional dependencies:\n"
+            "  pip install -e '.[full]'"
+        ) from e
     
     if device == "auto":
         import torch
