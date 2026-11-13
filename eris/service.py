@@ -98,6 +98,11 @@ def get_pipeline(require_full=False):
     global _pipeline, _pipeline_mode
     if _pipeline is None:
         _pipeline, _pipeline_mode = _build_pipeline(require_full=require_full)
+    elif require_full and _pipeline_mode != "full":
+        raise ImportError(
+            "Full ERIS pipeline is not available; install nemo_toolkit[asr].\n"
+            "Install with: pip install 'nemo_toolkit[asr]' or pip install -e '.[full]'"
+        )
     return _pipeline
 
 

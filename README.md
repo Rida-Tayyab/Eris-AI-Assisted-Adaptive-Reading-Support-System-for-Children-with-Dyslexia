@@ -70,7 +70,10 @@ result = assess(audio, reference_text, recording_id="test_001")
 
 # 4. View results
 print(f"Status: {result['status']}")
-print(f"Word Error Rate: {result['summary']['wer']:.2%}")
+if result['summary']['wer'] is not None:
+    print(f"Word Error Rate: {result['summary']['wer']:.2%}")
+else:
+    print("Word Error Rate: unavailable (phone-only mode)")
 print(f"Errors found: {result['summary']['reportable_events']}")
 
 # 5. Inspect candidate errors
