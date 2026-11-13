@@ -53,6 +53,16 @@ def run_pasketti_eris(audio_16k, reference_text, recording_id, *,
     
     duration = len(audio_16k) / 16000
 
+    # vocab's keys are Pasketti's NATIVE token strings (e.g. "ɹ"), but expected phones coming
+    # out of espeak_word_phones()/refine_reference_phones() are already canonicalized (e.g. "r")
+    # via canon_phones. Looking those up directly in `vocab` finds nothing and silently drops
+    # the phone before alignment ever runs. Build one canonical -> token_id map, once, and use
+    # it for every expected-phone lookup instead of raw `vocab`.
+    canon_to_tid = {}
+    for tok, tid in vocab.items():
+        c = pc.canon_single(tok)
+        canon_to_tid.setdefault(c, tid)
+
     # --- Pasketti forward pass -> frame-level logits
     t0 = time.perf_counter()
     with torch.inference_mode():
@@ -73,12 +83,12 @@ def run_pasketti_eris(audio_16k, reference_text, recording_id, *,
         phones = pc.refine_reference_phones(phones)   # affricate / r-coloured-schwa merge, ɜ/a -> vocab symbols
         word_phone_rows.append({'word': w, 'word_index': wi, 'phones': phones})
         for p in phones:
-            tid = vocab.get(p)
+            tid = canon_to_tid.get(p)
             if tid is None:
                 continue
             flat_targets.append(tid)
             flat_word_index.append(wi)
-    missing = sorted({p for row in word_phone_rows for p in row['phones'] if p not in vocab})
+    missing = sorted({p for row in word_phone_rows for p in row['phones'] if p not in canon_to_tid})
 
     if not flat_targets:
         raise ValueError(f'{recording_id}: no expected phones survived vocab filtering; check reference_text.')

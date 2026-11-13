@@ -263,8 +263,9 @@ def classify_recording(comparison_rows):
         for r in comparison_rows
     ]
     candidate_errors = [
-        {"type": "phonological_substitution", "word": e.word, "word_index": e.word_index,
-         "expected": e.expected_phone, "observed": e.predicted_phone,
+        {"type": "phonological_omission" if e.predicted_phone == BLANK else "phonological_substitution",
+         "word": e.word, "word_index": e.word_index,
+         "expected": e.expected_phone, "observed": None if e.predicted_phone == BLANK else e.predicted_phone,
          "expected_confidence": round(e.expected_prob, 4),
          "observed_confidence": round(e.predicted_prob, 4),
          "start": e.start, "end": e.end, "review_required": e.review}

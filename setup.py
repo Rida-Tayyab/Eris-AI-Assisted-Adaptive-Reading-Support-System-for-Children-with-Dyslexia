@@ -61,9 +61,4 @@ setup(
             "matplotlib>=3.5.0",
         ],
     },
-    entry_points={
-        "console_scripts": [
-            "eris-test=test_package:main",
-        ],
-    },
 )
