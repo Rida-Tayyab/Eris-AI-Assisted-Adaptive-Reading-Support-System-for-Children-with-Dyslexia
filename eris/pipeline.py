@@ -152,7 +152,7 @@ def fuse(ref_words, word_events, extra_words, phone_report, cfg):
     candidate_errors, suppressed = [], []
 
     def phone_candidate(ce, word_status, reliability, note=None):
-        kind = "phonological_omission" if ce["observed"] == "<blank>" else "phonological_substitution"
+        kind = "phonological_omission" if ce["observed"] is None else "phonological_substitution"
         out = {"type": kind, "word": ce["word"], "word_index": ce["word_index"],
                "expected": ce["expected"], "observed": ce["observed"],
                "expected_confidence": ce["expected_confidence"], "observed_confidence": ce["observed_confidence"],
@@ -332,7 +332,7 @@ class ERISSegmentPipeline:
             candidate_errors = []
             if phone_report:
                 for ce in phone_report["candidate_errors"]:
-                    kind = "phonological_omission" if ce["observed"] == "<blank>" else "phonological_substitution"
+                    kind = "phonological_omission" if ce["observed"] is None else "phonological_substitution"
                     candidate_errors.append({"type": kind, "word": ce["word"], "word_index": ce["word_index"],
                                              "expected": ce["expected"], "observed": ce["observed"],
                                              "expected_confidence": ce["expected_confidence"],

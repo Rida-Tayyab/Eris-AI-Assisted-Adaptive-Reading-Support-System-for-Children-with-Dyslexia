@@ -24,17 +24,26 @@ Usage:
     result = session.process_segment("seg_1", audio_16k, reference_text)
 """
 from eris import models, phone_branch, pipeline as eris_pipeline
+import warnings
 
 
 # Global pipeline instance, initialized on first use
 _pipeline = None
+_pipeline_mode = None  # 'full' or 'phone_only'
 
 
-def _build_pipeline():
-    """Build the full ERIS pipeline (word + phone branches).
+def _build_pipeline(require_full=False):
+    """Build the ERIS pipeline (full or phone-only fallback).
     
     Models load on CPU by default. Set ERIS_DEVICE=cuda environment variable
     or pass device explicitly to use GPU.
+    
+    Parameters:
+        require_full: if True, raise ImportError if NeMo is missing.
+                      if False, fall back to phone-only mode with a warning.
+    
+    Returns:
+        (pipeline, mode) tuple where mode is 'full' or 'phone_only'
     """
     import os
     
@@ -44,8 +53,22 @@ def _build_pipeline():
     # Load Pasketti model
     pasketti = models.load_pasketti(device=device)
     
-    # Load Nemotron word ASR
-    word_asr = models.load_nemotron(device=device)
+    # Try to load Nemotron word ASR
+    word_asr = None
+    try:
+        word_asr = models.load_nemotron(device=device)
+        mode = 'full'
+    except ImportError as e:
+        if require_full:
+            raise
+        warnings.warn(
+            "NeMo Toolkit not installed. Running in phone-only mode (no word-level error detection).\n"
+            "Install with: pip install 'nemo_toolkit[asr]' or pip install -e '.[full]'\n"
+            f"Original error: {e}",
+            UserWarning,
+            stacklevel=3
+        )
+        mode = 'phone_only'
     
     # Create phone branch function that closes over loaded model
     def phone_fn(audio, text, sid):
@@ -61,30 +84,48 @@ def _build_pipeline():
             verbose=False
         )
     
-    return eris_pipeline.ERISSegmentPipeline(word_asr, phone_fn)
+    pipeline = eris_pipeline.ERISSegmentPipeline(word_asr, phone_fn)
+    return pipeline, mode
 
 
-def get_pipeline():
-    """Get or create the global ERIS pipeline instance."""
-    global _pipeline
+def get_pipeline(require_full=False):
+    """Get or create the global ERIS pipeline instance.
+    
+    Parameters:
+        require_full: if True, raise ImportError if NeMo is missing.
+                      if False (default), fall back to phone-only mode.
+    """
+    global _pipeline, _pipeline_mode
     if _pipeline is None:
-        _pipeline = _build_pipeline()
+        _pipeline, _pipeline_mode = _build_pipeline(require_full=require_full)
+    elif require_full and _pipeline_mode != "full":
+        raise ImportError(
+            "Full ERIS pipeline is not available; install nemo_toolkit[asr].\n"
+            "Install with: pip install 'nemo_toolkit[asr]' or pip install -e '.[full]'"
+        )
     return _pipeline
 
 
-def assess(audio_16k, reference_text, recording_id="assessment"):
+def assess(audio_16k, reference_text, recording_id="assessment", require_full=False):
     """
     Run ERIS assessment on a single audio segment.
+    
+    By default, this automatically falls back to phone-only mode if NeMo is not installed.
+    For full word+phone analysis, install nemo_toolkit[asr] or use pip install -e ".[full]"
     
     Parameters:
         audio_16k: float32 mono numpy array at 16kHz
         reference_text: the text the child was expected to read
         recording_id: identifier for this recording/segment
+        require_full: if True, raise ImportError if NeMo is missing instead of falling back
     
     Returns:
         dict with segment_id, status, candidate_errors, word_events, timing, summary, etc.
+        
+    Note: In phone-only mode (NeMo not installed), word_events will be empty and
+          candidate_errors will only contain phonological errors, not word-level omissions/substitutions.
     """
-    pipeline = get_pipeline()
+    pipeline = get_pipeline(require_full=require_full)
     return pipeline.run(audio_16k, reference_text, recording_id)
 
 

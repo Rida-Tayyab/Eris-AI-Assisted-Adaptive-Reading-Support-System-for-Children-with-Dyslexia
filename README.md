@@ -44,7 +44,13 @@ brew install espeak-ng
 
 # Install Python package
 pip install -e .
+
+# Optional: Install NeMo for full word+phone analysis
+# (Without NeMo, assess() runs in phone-only mode)
+pip install -e ".[full]"
 ```
+
+**Note**: The basic install (`pip install -e .`) runs in phone-only mode. For full word-level error detection (omissions, substitutions, insertions), install the `[full]` extra which includes `nemo_toolkit[asr]`.
 
 ### Basic Usage
 
@@ -64,7 +70,10 @@ result = assess(audio, reference_text, recording_id="test_001")
 
 # 4. View results
 print(f"Status: {result['status']}")
-print(f"Word Error Rate: {result['summary']['wer']:.2%}")
+if result['summary']['wer'] is not None:
+    print(f"Word Error Rate: {result['summary']['wer']:.2%}")
+else:
+    print("Word Error Rate: unavailable (phone-only mode)")
 print(f"Errors found: {result['summary']['reportable_events']}")
 
 # 5. Inspect candidate errors

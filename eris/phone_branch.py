@@ -55,6 +55,16 @@ def run_pasketti_eris(audio_16k, reference_text, recording_id, *,
     
     duration = len(audio_16k) / 16000
 
+    # vocab's keys are Pasketti's NATIVE token strings (e.g. "ɹ"), but expected phones coming
+    # out of espeak_word_phones()/refine_reference_phones() are already canonicalized (e.g. "r")
+    # via canon_phones. Looking those up directly in `vocab` finds nothing and silently drops
+    # the phone before alignment ever runs. Build one canonical -> token_id map, once, and use
+    # it for every expected-phone lookup instead of raw `vocab`.
+    canon_to_tid = {}
+    for tok, tid in vocab.items():
+        c = pc.canon_single(tok)
+        canon_to_tid.setdefault(c, tid)
+
     # --- Pasketti forward pass -> frame-level logits
     t0 = time.perf_counter()
     with torch.inference_mode():
@@ -66,37 +76,21 @@ def run_pasketti_eris(audio_16k, reference_text, recording_id, *,
     log_probs = log_softmax(logits, axis=-1)
     probs = np.exp(log_probs)
 
-    # --- expected phones from eSpeak (or raw if reference_is_raw_phones=True), canonicalised, with a flat token-id target list
-    if reference_is_raw_phones:
-        # Treat reference_text as a literal phone string - use it directly without eSpeak
-        phones = [reference_text.strip()]
-        phones = pc.refine_reference_phones(phones)
-        word_phone_rows = [{'word': reference_text, 'word_index': 0, 'phones': phones}]
-        flat_targets, flat_word_index = [], []
+    # --- expected phones from eSpeak, canonicalised, with a flat token-id target list
+    ref_words = [w.strip('.,!?\u201c\u201d"\'') for w in reference_text.split()]
+    ref_words = [w for w in ref_words if w]
+    word_phone_rows, flat_targets, flat_word_index = [], [], []
+    for wi, w in enumerate(ref_words):
+        phones = eris_fixes.espeak_word_phones(w)
+        phones = pc.refine_reference_phones(phones)   # affricate / r-coloured-schwa merge, ɜ/a -> vocab symbols
+        word_phone_rows.append({'word': w, 'word_index': wi, 'phones': phones})
         for p in phones:
-            tid = vocab.get(p)
+            tid = canon_to_tid.get(p)
             if tid is None:
                 continue
             flat_targets.append(tid)
-            flat_word_index.append(0)
-        missing = sorted({p for p in phones if p not in vocab})
-        ref_words = [reference_text]
-    else:
-        # Normal path: phonemize words through eSpeak
-        ref_words = [w.strip('.,!?\u201c\u201d"\'') for w in reference_text.split()]
-        ref_words = [w for w in ref_words if w]
-        word_phone_rows, flat_targets, flat_word_index = [], [], []
-        for wi, w in enumerate(ref_words):
-            phones = eris_fixes.espeak_word_phones(w)
-            phones = pc.refine_reference_phones(phones)   # affricate / r-coloured-schwa merge, ɜ/a -> vocab symbols
-            word_phone_rows.append({'word': w, 'word_index': wi, 'phones': phones})
-            for p in phones:
-                tid = vocab.get(p)
-                if tid is None:
-                    continue
-                flat_targets.append(tid)
-                flat_word_index.append(wi)
-        missing = sorted({p for row in word_phone_rows for p in row['phones'] if p not in vocab})
+            flat_word_index.append(wi)
+    missing = sorted({p for row in word_phone_rows for p in row['phones'] if p not in canon_to_tid})
 
     if not flat_targets:
         raise ValueError(f'{recording_id}: no expected phones survived vocab filtering; check reference_text.')

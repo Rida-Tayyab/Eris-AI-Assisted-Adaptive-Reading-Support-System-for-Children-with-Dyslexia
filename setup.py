@@ -48,6 +48,10 @@ setup(
     ],
     python_requires=">=3.8",
     install_requires=requirements,
+    # NOTE: Base install (pip install .) runs in phone-only mode.
+    # For full word+phone analysis, install the [full] extra:
+    #   pip install -e ".[full]"
+    # The assess() API automatically falls back to phone-only if NeMo is missing.
     extras_require={
         "dev": [
             "pytest>=7.0.0",
@@ -60,10 +64,10 @@ setup(
             "ipykernel>=6.0.0",
             "matplotlib>=3.5.0",
         ],
-    },
-    entry_points={
-        "console_scripts": [
-            "eris-test=test_package:main",
+        "full": [
+            # NOTE: No validated version pin found in repo/notebooks/environment
+            # Using unpinned nemo_toolkit[asr] to match requirements.txt note
+            "nemo_toolkit[asr]",
         ],
     },
 )
