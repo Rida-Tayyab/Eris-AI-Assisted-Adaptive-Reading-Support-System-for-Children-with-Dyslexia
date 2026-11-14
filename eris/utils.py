@@ -85,8 +85,11 @@ def parse_powsm(raw):
 
 def espeak_word_phones(word, voice="en-us"):
     """eSpeak-NG phones for ONE word (never a whole sentence), canonicalised."""
-    p = subprocess.run(["espeak-ng", "-q", "--ipa", "-v", voice, word], capture_output=True, text=True, timeout=30)
-    ipa = p.stdout.replace("‍", "").replace("_", "").strip()
+    p = subprocess.run(
+        ["espeak-ng", "-q", "--ipa", "-v", voice, word],
+        capture_output=True, encoding="utf-8", errors="replace", timeout=30,
+    )
+    ipa = (p.stdout or "").replace("‍", "").replace("_", "").strip()
     return canon_phones([ipa])
 
 
