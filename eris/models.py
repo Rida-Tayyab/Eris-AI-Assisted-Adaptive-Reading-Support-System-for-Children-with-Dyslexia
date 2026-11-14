@@ -77,8 +77,13 @@ def load_nemotron(model_name="nvidia/nemotron-speech-streaming-en-0.6b", device=
     Raises:
         ImportError: if nemo_toolkit is not installed
     """
+    if device == "auto":
+        import torch
+        device = "cuda" if torch.cuda.is_available() else "cpu"
+
     try:
         from eris.pipeline import NemotronWordASR
+        return NemotronWordASR(model_name=model_name, device=device, prompt=prompt)
     except ImportError as e:
         raise ImportError(
             "Nemotron ASR requires nemo_toolkit[asr], which is not installed.\n"
@@ -87,11 +92,6 @@ def load_nemotron(model_name="nvidia/nemotron-speech-streaming-en-0.6b", device=
             "Or install the full ERIS package with all optional dependencies:\n"
             "  pip install -e '.[full]'"
         ) from e
-    
-    if device == "auto":
-        import torch
-        device = "cuda" if torch.cuda.is_available() else "cpu"
-    
     return NemotronWordASR(model_name=model_name, device=device, prompt=prompt)
 
 

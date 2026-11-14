@@ -114,7 +114,7 @@ def run_pasketti_eris(audio_16k, reference_text, recording_id, *,
         predicted_phone = pc.canon_single(id_to_token[top_id])
         comparison.append({
             'word': word_phone_rows[wi]['word'], 'word_index': wi,
-            'expected': id_to_token[expected_tid], 'predicted': predicted_phone,
+            'expected': pc.canon_single(id_to_token[expected_tid]), 'predicted': predicted_phone,
             'expected_probability': float(span_probs[expected_tid]),
             'predicted_probability': float(span_probs[top_id]),
             'start': round(start_f * frame_seconds, 4), 'end': round(end_f * frame_seconds, 4),
