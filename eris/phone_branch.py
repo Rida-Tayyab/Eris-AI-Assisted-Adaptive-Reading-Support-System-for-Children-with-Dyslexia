@@ -22,13 +22,13 @@ from eris import classifier as pc
 
 def run_pasketti_eris(audio_16k, reference_text, recording_id, *, 
                        model, processor, vocab, id_to_token, blank_id, device,
-                       save_report=True, verbose=True, output_dir=None):
+                       save_report=True, verbose=True, output_dir=None, reference_is_raw_phones=False):
     """
     Run Pasketti phoneme recognition and error classification on a single audio segment.
     
     Parameters:
         audio_16k: float32 mono numpy array at 16kHz
-        reference_text: the text the child was expected to read
+        reference_text: the text the child was expected to read (or raw IPA phone string if reference_is_raw_phones=True)
         recording_id: identifier for this recording/segment
         model: WavLMForCTC model instance (already on device, in eval mode)
         processor: Wav2Vec2Processor instance
@@ -39,6 +39,8 @@ def run_pasketti_eris(audio_16k, reference_text, recording_id, *,
         save_report: whether to write JSON report to disk
         verbose: whether to print summary
         output_dir: where to save reports (default: cwd/eris_output)
+        reference_is_raw_phones: if True, treat reference_text as a literal phone string to align against,
+                                 skipping eSpeak phonemization (for letter-sound tasks)
     
     Returns:
         dict with schema_version, recording, config, phone_events, candidate_errors, summary
