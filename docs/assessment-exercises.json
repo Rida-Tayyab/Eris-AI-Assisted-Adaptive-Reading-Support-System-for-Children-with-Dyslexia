@@ -1,0 +1,4049 @@
+{
+  "meta": {
+    "version": "0.1-draft",
+    "status": "Draft content: needs review by the remedial therapist before real use.",
+    "audio": "16 kHz mono WAV, one clip per attempt, named <item_id>_<variant>.wav (see each attempt's `file`). Trim leading and trailing silence on passage clips.",
+    "benchmark_wpm_test_value": 60,
+    "fluency_good_fraction_of_benchmark": 0.8,
+    "how_to_read_expect": "`expect` describes what the pipeline should report. Values named `*_approx` are checks with tolerance, not exact outputs. status `unscorable` is a backend concept; eris_assessment returns only `correct`.",
+    "attempt_modes": {
+      "speech": "record audio and pass it to the engine call",
+      "tap": "no audio; pass the tapped value (or the app scores it)"
+    }
+  },
+  "items": [
+    {
+      "id": "MIC_01",
+      "stage": 1,
+      "task": "MIC",
+      "pool": "mic_check",
+      "response": "speech",
+      "level": null,
+      "prompt": {
+        "text": "Say hello!"
+      },
+      "target": "hello",
+      "scored": false,
+      "attempts": [
+        {
+          "variant": "correct",
+          "mode": "speech",
+          "file": "MIC_01_correct.wav",
+          "say": "hello",
+          "engine_call": null,
+          "expect": {
+            "status": "scored",
+            "correct": null,
+            "note": "unscored; checks the microphone only"
+          }
+        }
+      ]
+    },
+    {
+      "id": "PRAC_01",
+      "stage": 1,
+      "task": "1D",
+      "pool": "practice",
+      "response": "speech",
+      "level": null,
+      "prompt": {
+        "word": "pan"
+      },
+      "target": "pan",
+      "scored": false,
+      "attempts": [
+        {
+          "variant": "correct",
+          "mode": "speech",
+          "file": "PRAC_01_correct.wav",
+          "say": "pan",
+          "engine_call": null,
+          "expect": {
+            "status": "scored",
+            "correct": null,
+            "note": "unscored practice item"
+          }
+        }
+      ]
+    },
+    {
+      "id": "1A_01",
+      "stage": 1,
+      "task": "1A",
+      "pool": "core",
+      "response": "speech",
+      "level": null,
+      "prompt": {
+        "sounds": [
+          "m",
+          "a",
+          "n"
+        ]
+      },
+      "target": "man",
+      "attempts": [
+        {
+          "variant": "correct",
+          "mode": "speech",
+          "file": "1A_01_correct.wav",
+          "say": "man",
+          "engine_call": "administer_blending",
+          "expect": {
+            "status": "scored",
+            "correct": true
+          }
+        },
+        {
+          "variant": "error",
+          "mode": "speech",
+          "file": "1A_01_error.wav",
+          "say": "men",
+          "engine_call": "administer_blending",
+          "expect": {
+            "status": "scored",
+            "correct": false
+          }
+        },
+        {
+          "variant": "silent",
+          "mode": "speech",
+          "file": "1A_01_silent.wav",
+          "say": "(stay silent for 3 seconds)",
+          "engine_call": "administer_blending",
+          "expect": {
+            "status": "unscorable",
+            "correct": null,
+            "note": "backend marks silence unscorable; eris_assessment has no unscorable status"
+          }
+        },
+        {
+          "variant": "unsure",
+          "mode": "speech",
+          "file": "1A_01_unsure.wav",
+          "say": "umm... I don't know",
+          "engine_call": "administer_blending",
+          "expect": {
+            "status": "scored",
+            "correct": false,
+            "note": "a response, but not the target word"
+          }
+        }
+      ]
+    },
+    {
+      "id": "1A_02",
+      "stage": 1,
+      "task": "1A",
+      "pool": "core",
+      "response": "speech",
+      "level": null,
+      "prompt": {
+        "sounds": [
+          "s",
+          "i",
+          "t"
+        ]
+      },
+      "target": "sit",
+      "attempts": [
+        {
+          "variant": "correct",
+          "mode": "speech",
+          "file": "1A_02_correct.wav",
+          "say": "sit",
+          "engine_call": "administer_blending",
+          "expect": {
+            "status": "scored",
+            "correct": true
+          }
+        },
+        {
+          "variant": "error",
+          "mode": "speech",
+          "file": "1A_02_error.wav",
+          "say": "sat",
+          "engine_call": "administer_blending",
+          "expect": {
+            "status": "scored",
+            "correct": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "1A_03",
+      "stage": 1,
+      "task": "1A",
+      "pool": "reserve",
+      "response": "speech",
+      "level": null,
+      "prompt": {
+        "sounds": [
+          "p",
+          "e",
+          "n"
+        ]
+      },
+      "target": "pen",
+      "attempts": [
+        {
+          "variant": "correct",
+          "mode": "speech",
+          "file": "1A_03_correct.wav",
+          "say": "pen",
+          "engine_call": "administer_blending",
+          "expect": {
+            "status": "scored",
+            "correct": true
+          }
+        },
+        {
+          "variant": "error",
+          "mode": "speech",
+          "file": "1A_03_error.wav",
+          "say": "pin",
+          "engine_call": "administer_blending",
+          "expect": {
+            "status": "scored",
+            "correct": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "1A_04",
+      "stage": 1,
+      "task": "1A",
+      "pool": "reserve",
+      "response": "speech",
+      "level": null,
+      "prompt": {
+        "sounds": [
+          "d",
+          "o",
+          "g"
+        ]
+      },
+      "target": "dog",
+      "attempts": [
+        {
+          "variant": "correct",
+          "mode": "speech",
+          "file": "1A_04_correct.wav",
+          "say": "dog",
+          "engine_call": "administer_blending",
+          "expect": {
+            "status": "scored",
+            "correct": true
+          }
+        },
+        {
+          "variant": "error",
+          "mode": "speech",
+          "file": "1A_04_error.wav",
+          "say": "dig",
+          "engine_call": "administer_blending",
+          "expect": {
+            "status": "scored",
+            "correct": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "1B_01",
+      "stage": 1,
+      "task": "1B",
+      "pool": "core",
+      "response": "tap",
+      "level": null,
+      "prompt": {
+        "word": "cat",
+        "sounds": "k-a-t",
+        "sound_count": 3
+      },
+      "target": "cat",
+      "attempts": [
+        {
+          "variant": "tap_correct",
+          "mode": "tap",
+          "tapped": 3,
+          "engine_call": null,
+          "expect": {
+            "status": "scored",
+            "correct": true,
+            "note": "scored by the app/backend, not eris_assessment"
+          }
+        },
+        {
+          "variant": "tap_wrong",
+          "mode": "tap",
+          "tapped": 4,
+          "engine_call": null,
+          "expect": {
+            "status": "scored",
+            "correct": false
+          }
+        },
+        {
+          "variant": "speech_correct",
+          "mode": "speech",
+          "file": "1B_01_speech_correct.wav",
+          "say": "k ... a ... t",
+          "engine_call": "administer_segmenting",
+          "expect": {
+            "status": "scored",
+            "correct": true
+          }
+        },
+        {
+          "variant": "speech_error",
+          "mode": "speech",
+          "file": "1B_01_speech_error.wav",
+          "say": "cat (one word, no separate sounds)",
+          "engine_call": "administer_segmenting",
+          "expect": {
+            "status": "scored",
+            "correct": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "1B_02",
+      "stage": 1,
+      "task": "1B",
+      "pool": "core",
+      "response": "tap",
+      "level": null,
+      "prompt": {
+        "word": "ship",
+        "sounds": "sh-i-p",
+        "sound_count": 3
+      },
+      "target": "ship",
+      "attempts": [
+        {
+          "variant": "tap_correct",
+          "mode": "tap",
+          "tapped": 3,
+          "engine_call": null,
+          "expect": {
+            "status": "scored",
+            "correct": true,
+            "note": "scored by the app/backend, not eris_assessment"
+          }
+        },
+        {
+          "variant": "tap_wrong",
+          "mode": "tap",
+          "tapped": 4,
+          "engine_call": null,
+          "expect": {
+            "status": "scored",
+            "correct": false
+          }
+        },
+        {
+          "variant": "speech_correct",
+          "mode": "speech",
+          "file": "1B_02_speech_correct.wav",
+          "say": "sh ... i ... p",
+          "engine_call": "administer_segmenting",
+          "expect": {
+            "status": "scored",
+            "correct": true
+          }
+        },
+        {
+          "variant": "speech_error",
+          "mode": "speech",
+          "file": "1B_02_speech_error.wav",
+          "say": "s ... h ... i ... p (4 sounds)",
+          "engine_call": "administer_segmenting",
+          "expect": {
+            "status": "scored",
+            "correct": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "1B_03",
+      "stage": 1,
+      "task": "1B",
+      "pool": "reserve",
+      "response": "tap",
+      "level": null,
+      "prompt": {
+        "word": "me",
+        "sounds": "m-ee",
+        "sound_count": 2
+      },
+      "target": "me",
+      "attempts": [
+        {
+          "variant": "tap_correct",
+          "mode": "tap",
+          "tapped": 2,
+          "engine_call": null,
+          "expect": {
+            "status": "scored",
+            "correct": true,
+            "note": "scored by the app/backend, not eris_assessment"
+          }
+        },
+        {
+          "variant": "tap_wrong",
+          "mode": "tap",
+          "tapped": 3,
+          "engine_call": null,
+          "expect": {
+            "status": "scored",
+            "correct": false
+          }
+        },
+        {
+          "variant": "speech_correct",
+          "mode": "speech",
+          "file": "1B_03_speech_correct.wav",
+          "say": "m ... ee",
+          "engine_call": "administer_segmenting",
+          "expect": {
+            "status": "scored",
+            "correct": true
+          }
+        },
+        {
+          "variant": "speech_error",
+          "mode": "speech",
+          "file": "1B_03_speech_error.wav",
+          "say": "m ... ee ... e (3 sounds)",
+          "engine_call": "administer_segmenting",
+          "expect": {
+            "status": "scored",
+            "correct": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "1B_04",
+      "stage": 1,
+      "task": "1B",
+      "pool": "reserve",
+      "response": "tap",
+      "level": null,
+      "prompt": {
+        "word": "frog",
+        "sounds": "f-r-o-g",
+        "sound_count": 4
+      },
+      "target": "frog",
+      "attempts": [
+        {
+          "variant": "tap_correct",
+          "mode": "tap",
+          "tapped": 4,
+          "engine_call": null,
+          "expect": {
+            "status": "scored",
+            "correct": true,
+            "note": "scored by the app/backend, not eris_assessment"
+          }
+        },
+        {
+          "variant": "tap_wrong",
+          "mode": "tap",
+          "tapped": 5,
+          "engine_call": null,
+          "expect": {
+            "status": "scored",
+            "correct": false
+          }
+        },
+        {
+          "variant": "speech_correct",
+          "mode": "speech",
+          "file": "1B_04_speech_correct.wav",
+          "say": "f ... r ... o ... g",
+          "engine_call": "administer_segmenting",
+          "expect": {
+            "status": "scored",
+            "correct": true
+          }
+        },
+        {
+          "variant": "speech_error",
+          "mode": "speech",
+          "file": "1B_04_speech_error.wav",
+          "say": "f ... o ... g (3 sounds)",
+          "engine_call": "administer_segmenting",
+          "expect": {
+            "status": "scored",
+            "correct": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "1C_01",
+      "stage": 1,
+      "task": "1C",
+      "pool": "core",
+      "response": "choice",
+      "level": null,
+      "prompt": {
+        "grapheme": "m",
+        "options": [
+          "m",
+          "n",
+          "s"
+        ]
+      },
+      "target": "m",
+      "attempts": [
+        {
+          "variant": "choice_correct",
+          "mode": "tap",
+          "tapped": "m",
+          "engine_call": null,
+          "expect": {
+            "status": "scored",
+            "correct": true,
+            "note": "scored by the app/backend, not eris_assessment"
+          }
+        },
+        {
+          "variant": "choice_wrong",
+          "mode": "tap",
+          "tapped": "n",
+          "engine_call": null,
+          "expect": {
+            "status": "scored",
+            "correct": false
+          }
+        },
+        {
+          "variant": "speech_correct",
+          "mode": "speech",
+          "file": "1C_01_speech_correct.wav",
+          "say": "mmm",
+          "engine_call": "administer_letter_sound",
+          "expect": {
+            "status": "scored",
+            "correct": true,
+            "note": "say the sound, not the letter name"
+          }
+        },
+        {
+          "variant": "speech_error",
+          "mode": "speech",
+          "file": "1C_01_speech_error.wav",
+          "say": "em (the letter name)",
+          "engine_call": "administer_letter_sound",
+          "expect": {
+            "status": "scored",
+            "correct": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "1C_02",
+      "stage": 1,
+      "task": "1C",
+      "pool": "core",
+      "response": "choice",
+      "level": null,
+      "prompt": {
+        "grapheme": "sh",
+        "options": [
+          "sh",
+          "ch",
+          "th"
+        ]
+      },
+      "target": "sh",
+      "attempts": [
+        {
+          "variant": "choice_correct",
+          "mode": "tap",
+          "tapped": "sh",
+          "engine_call": null,
+          "expect": {
+            "status": "scored",
+            "correct": true,
+            "note": "scored by the app/backend, not eris_assessment"
+          }
+        },
+        {
+          "variant": "choice_wrong",
+          "mode": "tap",
+          "tapped": "ch",
+          "engine_call": null,
+          "expect": {
+            "status": "scored",
+            "correct": false
+          }
+        },
+        {
+          "variant": "speech_correct",
+          "mode": "speech",
+          "file": "1C_02_speech_correct.wav",
+          "say": "shh",
+          "engine_call": "administer_letter_sound",
+          "expect": {
+            "status": "scored",
+            "correct": true,
+            "note": "say the sound, not the letter name"
+          }
+        },
+        {
+          "variant": "speech_error",
+          "mode": "speech",
+          "file": "1C_02_speech_error.wav",
+          "say": "ch",
+          "engine_call": "administer_letter_sound",
+          "expect": {
+            "status": "scored",
+            "correct": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "1C_03",
+      "stage": 1,
+      "task": "1C",
+      "pool": "core",
+      "response": "choice",
+      "level": null,
+      "prompt": {
+        "grapheme": "t",
+        "options": [
+          "t",
+          "k",
+          "f"
+        ]
+      },
+      "target": "t",
+      "attempts": [
+        {
+          "variant": "choice_correct",
+          "mode": "tap",
+          "tapped": "t",
+          "engine_call": null,
+          "expect": {
+            "status": "scored",
+            "correct": true,
+            "note": "scored by the app/backend, not eris_assessment"
+          }
+        },
+        {
+          "variant": "choice_wrong",
+          "mode": "tap",
+          "tapped": "k",
+          "engine_call": null,
+          "expect": {
+            "status": "scored",
+            "correct": false
+          }
+        },
+        {
+          "variant": "speech_correct",
+          "mode": "speech",
+          "file": "1C_03_speech_correct.wav",
+          "say": "t (short sound)",
+          "engine_call": "administer_letter_sound",
+          "expect": {
+            "status": "scored",
+            "correct": true,
+            "note": "say the sound, not the letter name"
+          }
+        },
+        {
+          "variant": "speech_error",
+          "mode": "speech",
+          "file": "1C_03_speech_error.wav",
+          "say": "tee (the letter name)",
+          "engine_call": "administer_letter_sound",
+          "expect": {
+            "status": "scored",
+            "correct": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "1C_04",
+      "stage": 1,
+      "task": "1C",
+      "pool": "reserve",
+      "response": "choice",
+      "level": null,
+      "prompt": {
+        "grapheme": "ch",
+        "options": [
+          "ch",
+          "sh",
+          "j"
+        ]
+      },
+      "target": "ch",
+      "attempts": [
+        {
+          "variant": "choice_correct",
+          "mode": "tap",
+          "tapped": "ch",
+          "engine_call": null,
+          "expect": {
+            "status": "scored",
+            "correct": true,
+            "note": "scored by the app/backend, not eris_assessment"
+          }
+        },
+        {
+          "variant": "choice_wrong",
+          "mode": "tap",
+          "tapped": "sh",
+          "engine_call": null,
+          "expect": {
+            "status": "scored",
+            "correct": false
+          }
+        },
+        {
+          "variant": "speech_correct",
+          "mode": "speech",
+          "file": "1C_04_speech_correct.wav",
+          "say": "ch",
+          "engine_call": "administer_letter_sound",
+          "expect": {
+            "status": "scored",
+            "correct": true,
+            "note": "say the sound, not the letter name"
+          }
+        },
+        {
+          "variant": "speech_error",
+          "mode": "speech",
+          "file": "1C_04_speech_error.wav",
+          "say": "sh",
+          "engine_call": "administer_letter_sound",
+          "expect": {
+            "status": "scored",
+            "correct": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "1C_05",
+      "stage": 1,
+      "task": "1C",
+      "pool": "reserve",
+      "response": "choice",
+      "level": null,
+      "prompt": {
+        "grapheme": "s",
+        "options": [
+          "s",
+          "z",
+          "f"
+        ]
+      },
+      "target": "s",
+      "attempts": [
+        {
+          "variant": "choice_correct",
+          "mode": "tap",
+          "tapped": "s",
+          "engine_call": null,
+          "expect": {
+            "status": "scored",
+            "correct": true,
+            "note": "scored by the app/backend, not eris_assessment"
+          }
+        },
+        {
+          "variant": "choice_wrong",
+          "mode": "tap",
+          "tapped": "z",
+          "engine_call": null,
+          "expect": {
+            "status": "scored",
+            "correct": false
+          }
+        },
+        {
+          "variant": "speech_correct",
+          "mode": "speech",
+          "file": "1C_05_speech_correct.wav",
+          "say": "sss",
+          "engine_call": "administer_letter_sound",
+          "expect": {
+            "status": "scored",
+            "correct": true,
+            "note": "say the sound, not the letter name"
+          }
+        },
+        {
+          "variant": "speech_error",
+          "mode": "speech",
+          "file": "1C_05_speech_error.wav",
+          "say": "zzz",
+          "engine_call": "administer_letter_sound",
+          "expect": {
+            "status": "scored",
+            "correct": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "1D_01",
+      "stage": 1,
+      "task": "1D",
+      "pool": "core",
+      "response": "speech",
+      "level": null,
+      "prompt": {
+        "word": "sun"
+      },
+      "target": "sun",
+      "attempts": [
+        {
+          "variant": "correct",
+          "mode": "speech",
+          "file": "1D_01_correct.wav",
+          "say": "sun",
+          "engine_call": "administer_sight_word",
+          "expect": {
+            "status": "scored",
+            "correct": true
+          }
+        },
+        {
+          "variant": "error",
+          "mode": "speech",
+          "file": "1D_01_error.wav",
+          "say": "sin",
+          "engine_call": "administer_sight_word",
+          "expect": {
+            "status": "scored",
+            "correct": false,
+            "note": "substitution, close to target"
+          }
+        },
+        {
+          "variant": "slow_start",
+          "mode": "speech",
+          "file": "1D_01_slow_start.wav",
+          "say": "(wait about 3 seconds) sun",
+          "engine_call": "administer_sight_word",
+          "expect": {
+            "status": "scored",
+            "correct": true,
+            "note": "correct, but with a late first word: a hesitation signal"
+          }
+        }
+      ]
+    },
+    {
+      "id": "1D_02",
+      "stage": 1,
+      "task": "1D",
+      "pool": "core",
+      "response": "speech",
+      "level": null,
+      "prompt": {
+        "word": "bed"
+      },
+      "target": "bed",
+      "attempts": [
+        {
+          "variant": "correct",
+          "mode": "speech",
+          "file": "1D_02_correct.wav",
+          "say": "bed",
+          "engine_call": "administer_sight_word",
+          "expect": {
+            "status": "scored",
+            "correct": true
+          }
+        },
+        {
+          "variant": "error",
+          "mode": "speech",
+          "file": "1D_02_error.wav",
+          "say": "bad",
+          "engine_call": "administer_sight_word",
+          "expect": {
+            "status": "scored",
+            "correct": false,
+            "note": "substitution, close to target"
+          }
+        }
+      ]
+    },
+    {
+      "id": "1D_03",
+      "stage": 1,
+      "task": "1D",
+      "pool": "core",
+      "response": "speech",
+      "level": null,
+      "prompt": {
+        "word": "map"
+      },
+      "target": "map",
+      "attempts": [
+        {
+          "variant": "correct",
+          "mode": "speech",
+          "file": "1D_03_correct.wav",
+          "say": "map",
+          "engine_call": "administer_sight_word",
+          "expect": {
+            "status": "scored",
+            "correct": true
+          }
+        },
+        {
+          "variant": "error",
+          "mode": "speech",
+          "file": "1D_03_error.wav",
+          "say": "mop",
+          "engine_call": "administer_sight_word",
+          "expect": {
+            "status": "scored",
+            "correct": false,
+            "note": "substitution, close to target"
+          }
+        }
+      ]
+    },
+    {
+      "id": "1D_04",
+      "stage": 1,
+      "task": "1D",
+      "pool": "reserve",
+      "response": "speech",
+      "level": null,
+      "prompt": {
+        "word": "cup"
+      },
+      "target": "cup",
+      "attempts": [
+        {
+          "variant": "correct",
+          "mode": "speech",
+          "file": "1D_04_correct.wav",
+          "say": "cup",
+          "engine_call": "administer_sight_word",
+          "expect": {
+            "status": "scored",
+            "correct": true
+          }
+        },
+        {
+          "variant": "error",
+          "mode": "speech",
+          "file": "1D_04_error.wav",
+          "say": "pup",
+          "engine_call": "administer_sight_word",
+          "expect": {
+            "status": "scored",
+            "correct": false,
+            "note": "substitution, close to target"
+          }
+        }
+      ]
+    },
+    {
+      "id": "1D_05",
+      "stage": 1,
+      "task": "1D",
+      "pool": "reserve",
+      "response": "speech",
+      "level": null,
+      "prompt": {
+        "word": "pig"
+      },
+      "target": "pig",
+      "attempts": [
+        {
+          "variant": "correct",
+          "mode": "speech",
+          "file": "1D_05_correct.wav",
+          "say": "pig",
+          "engine_call": "administer_sight_word",
+          "expect": {
+            "status": "scored",
+            "correct": true
+          }
+        },
+        {
+          "variant": "error",
+          "mode": "speech",
+          "file": "1D_05_error.wav",
+          "say": "dog",
+          "engine_call": "administer_sight_word",
+          "expect": {
+            "status": "scored",
+            "correct": false,
+            "note": "substitution, not close to target (different word)"
+          }
+        }
+      ]
+    },
+    {
+      "id": "1E_01",
+      "stage": 1,
+      "task": "1E",
+      "pool": "core",
+      "response": "tap",
+      "level": null,
+      "prompt": {
+        "spoken_letter": "bee",
+        "options": [
+          "b",
+          "d",
+          "p",
+          "q"
+        ]
+      },
+      "target": "b",
+      "attempts": [
+        {
+          "variant": "tap_correct",
+          "mode": "tap",
+          "tapped": "b",
+          "engine_call": "record_letter_identification",
+          "expect": {
+            "status": "scored",
+            "correct": true
+          }
+        },
+        {
+          "variant": "tap_error",
+          "mode": "tap",
+          "tapped": "d",
+          "engine_call": "record_letter_identification",
+          "expect": {
+            "status": "scored",
+            "correct": false,
+            "note": "b/d confusion"
+          }
+        }
+      ]
+    },
+    {
+      "id": "1E_02",
+      "stage": 1,
+      "task": "1E",
+      "pool": "core",
+      "response": "tap",
+      "level": null,
+      "prompt": {
+        "spoken_letter": "dee",
+        "options": [
+          "b",
+          "d",
+          "p",
+          "q"
+        ]
+      },
+      "target": "d",
+      "attempts": [
+        {
+          "variant": "tap_correct",
+          "mode": "tap",
+          "tapped": "d",
+          "engine_call": "record_letter_identification",
+          "expect": {
+            "status": "scored",
+            "correct": true
+          }
+        },
+        {
+          "variant": "tap_error",
+          "mode": "tap",
+          "tapped": "b",
+          "engine_call": "record_letter_identification",
+          "expect": {
+            "status": "scored",
+            "correct": false,
+            "note": "b/d confusion"
+          }
+        }
+      ]
+    },
+    {
+      "id": "1E_03",
+      "stage": 1,
+      "task": "1E",
+      "pool": "reserve",
+      "response": "tap",
+      "level": null,
+      "prompt": {
+        "spoken_letter": "pee",
+        "options": [
+          "b",
+          "d",
+          "p",
+          "q"
+        ]
+      },
+      "target": "p",
+      "attempts": [
+        {
+          "variant": "tap_correct",
+          "mode": "tap",
+          "tapped": "p",
+          "engine_call": "record_letter_identification",
+          "expect": {
+            "status": "scored",
+            "correct": true
+          }
+        },
+        {
+          "variant": "tap_error",
+          "mode": "tap",
+          "tapped": "q",
+          "engine_call": "record_letter_identification",
+          "expect": {
+            "status": "scored",
+            "correct": false,
+            "note": "p/q confusion"
+          }
+        }
+      ]
+    },
+    {
+      "id": "1E_04",
+      "stage": 1,
+      "task": "1E",
+      "pool": "reserve",
+      "response": "tap",
+      "level": null,
+      "prompt": {
+        "spoken_letter": "cue",
+        "options": [
+          "b",
+          "d",
+          "p",
+          "q"
+        ]
+      },
+      "target": "q",
+      "attempts": [
+        {
+          "variant": "tap_correct",
+          "mode": "tap",
+          "tapped": "q",
+          "engine_call": "record_letter_identification",
+          "expect": {
+            "status": "scored",
+            "correct": true
+          }
+        },
+        {
+          "variant": "tap_error",
+          "mode": "tap",
+          "tapped": "p",
+          "engine_call": "record_letter_identification",
+          "expect": {
+            "status": "scored",
+            "correct": false,
+            "note": "p/q confusion"
+          }
+        }
+      ]
+    },
+    {
+      "id": "2A_01",
+      "stage": 2,
+      "task": "2A",
+      "pool": "ladder",
+      "response": "speech",
+      "level": 1,
+      "prompt": {
+        "word": "and"
+      },
+      "target": "and",
+      "attempts": [
+        {
+          "variant": "correct",
+          "mode": "speech",
+          "file": "2A_01_correct.wav",
+          "say": "and",
+          "engine_call": "administer_sight_word",
+          "expect": {
+            "status": "scored",
+            "correct": true,
+            "level": 1
+          }
+        },
+        {
+          "variant": "error",
+          "mode": "speech",
+          "file": "2A_01_error.wav",
+          "say": "an",
+          "engine_call": "administer_sight_word",
+          "expect": {
+            "status": "scored",
+            "correct": false,
+            "level": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "2A_02",
+      "stage": 2,
+      "task": "2A",
+      "pool": "ladder",
+      "response": "speech",
+      "level": 1,
+      "prompt": {
+        "word": "she"
+      },
+      "target": "she",
+      "attempts": [
+        {
+          "variant": "correct",
+          "mode": "speech",
+          "file": "2A_02_correct.wav",
+          "say": "she",
+          "engine_call": "administer_sight_word",
+          "expect": {
+            "status": "scored",
+            "correct": true,
+            "level": 1
+          }
+        },
+        {
+          "variant": "error",
+          "mode": "speech",
+          "file": "2A_02_error.wav",
+          "say": "see",
+          "engine_call": "administer_sight_word",
+          "expect": {
+            "status": "scored",
+            "correct": false,
+            "level": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "2A_03",
+      "stage": 2,
+      "task": "2A",
+      "pool": "ladder",
+      "response": "speech",
+      "level": 1,
+      "prompt": {
+        "word": "play"
+      },
+      "target": "play",
+      "attempts": [
+        {
+          "variant": "correct",
+          "mode": "speech",
+          "file": "2A_03_correct.wav",
+          "say": "play",
+          "engine_call": "administer_sight_word",
+          "expect": {
+            "status": "scored",
+            "correct": true,
+            "level": 1
+          }
+        },
+        {
+          "variant": "error",
+          "mode": "speech",
+          "file": "2A_03_error.wav",
+          "say": "plan",
+          "engine_call": "administer_sight_word",
+          "expect": {
+            "status": "scored",
+            "correct": false,
+            "level": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "2A_04",
+      "stage": 2,
+      "task": "2A",
+      "pool": "spare",
+      "response": "speech",
+      "level": 1,
+      "prompt": {
+        "word": "with"
+      },
+      "target": "with",
+      "attempts": [
+        {
+          "variant": "correct",
+          "mode": "speech",
+          "file": "2A_04_correct.wav",
+          "say": "with",
+          "engine_call": "administer_sight_word",
+          "expect": {
+            "status": "scored",
+            "correct": true,
+            "level": 1
+          }
+        },
+        {
+          "variant": "error",
+          "mode": "speech",
+          "file": "2A_04_error.wav",
+          "say": "wit",
+          "engine_call": "administer_sight_word",
+          "expect": {
+            "status": "scored",
+            "correct": false,
+            "level": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "2B_01",
+      "stage": 2,
+      "task": "2B",
+      "pool": "ladder",
+      "response": "speech",
+      "level": 2,
+      "prompt": {
+        "word": "from"
+      },
+      "target": "from",
+      "attempts": [
+        {
+          "variant": "correct",
+          "mode": "speech",
+          "file": "2B_01_correct.wav",
+          "say": "from",
+          "engine_call": "administer_sight_word",
+          "expect": {
+            "status": "scored",
+            "correct": true,
+            "level": 2
+          }
+        },
+        {
+          "variant": "error",
+          "mode": "speech",
+          "file": "2B_01_error.wav",
+          "say": "form",
+          "engine_call": "administer_sight_word",
+          "expect": {
+            "status": "scored",
+            "correct": false,
+            "level": 2
+          }
+        }
+      ]
+    },
+    {
+      "id": "2B_02",
+      "stage": 2,
+      "task": "2B",
+      "pool": "ladder",
+      "response": "speech",
+      "level": 2,
+      "prompt": {
+        "word": "stop"
+      },
+      "target": "stop",
+      "attempts": [
+        {
+          "variant": "correct",
+          "mode": "speech",
+          "file": "2B_02_correct.wav",
+          "say": "stop",
+          "engine_call": "administer_sight_word",
+          "expect": {
+            "status": "scored",
+            "correct": true,
+            "level": 2
+          }
+        },
+        {
+          "variant": "error",
+          "mode": "speech",
+          "file": "2B_02_error.wav",
+          "say": "step",
+          "engine_call": "administer_sight_word",
+          "expect": {
+            "status": "scored",
+            "correct": false,
+            "level": 2
+          }
+        }
+      ]
+    },
+    {
+      "id": "2B_03",
+      "stage": 2,
+      "task": "2B",
+      "pool": "ladder",
+      "response": "speech",
+      "level": 2,
+      "prompt": {
+        "word": "think"
+      },
+      "target": "think",
+      "attempts": [
+        {
+          "variant": "correct",
+          "mode": "speech",
+          "file": "2B_03_correct.wav",
+          "say": "think",
+          "engine_call": "administer_sight_word",
+          "expect": {
+            "status": "scored",
+            "correct": true,
+            "level": 2
+          }
+        },
+        {
+          "variant": "error",
+          "mode": "speech",
+          "file": "2B_03_error.wav",
+          "say": "sink",
+          "engine_call": "administer_sight_word",
+          "expect": {
+            "status": "scored",
+            "correct": false,
+            "level": 2
+          }
+        }
+      ]
+    },
+    {
+      "id": "2B_04",
+      "stage": 2,
+      "task": "2B",
+      "pool": "spare",
+      "response": "speech",
+      "level": 2,
+      "prompt": {
+        "word": "them"
+      },
+      "target": "them",
+      "attempts": [
+        {
+          "variant": "correct",
+          "mode": "speech",
+          "file": "2B_04_correct.wav",
+          "say": "them",
+          "engine_call": "administer_sight_word",
+          "expect": {
+            "status": "scored",
+            "correct": true,
+            "level": 2
+          }
+        },
+        {
+          "variant": "error",
+          "mode": "speech",
+          "file": "2B_04_error.wav",
+          "say": "then",
+          "engine_call": "administer_sight_word",
+          "expect": {
+            "status": "scored",
+            "correct": false,
+            "level": 2
+          }
+        }
+      ]
+    },
+    {
+      "id": "2C_01",
+      "stage": 2,
+      "task": "2C",
+      "pool": "ladder",
+      "response": "speech",
+      "level": 3,
+      "prompt": {
+        "word": "found"
+      },
+      "target": "found",
+      "attempts": [
+        {
+          "variant": "correct",
+          "mode": "speech",
+          "file": "2C_01_correct.wav",
+          "say": "found",
+          "engine_call": "administer_sight_word",
+          "expect": {
+            "status": "scored",
+            "correct": true,
+            "level": 3
+          }
+        },
+        {
+          "variant": "error",
+          "mode": "speech",
+          "file": "2C_01_error.wav",
+          "say": "fond",
+          "engine_call": "administer_sight_word",
+          "expect": {
+            "status": "scored",
+            "correct": false,
+            "level": 3
+          }
+        }
+      ]
+    },
+    {
+      "id": "2C_02",
+      "stage": 2,
+      "task": "2C",
+      "pool": "ladder",
+      "response": "speech",
+      "level": 3,
+      "prompt": {
+        "word": "sleep"
+      },
+      "target": "sleep",
+      "attempts": [
+        {
+          "variant": "correct",
+          "mode": "speech",
+          "file": "2C_02_correct.wav",
+          "say": "sleep",
+          "engine_call": "administer_sight_word",
+          "expect": {
+            "status": "scored",
+            "correct": true,
+            "level": 3
+          }
+        },
+        {
+          "variant": "error",
+          "mode": "speech",
+          "file": "2C_02_error.wav",
+          "say": "slip",
+          "engine_call": "administer_sight_word",
+          "expect": {
+            "status": "scored",
+            "correct": false,
+            "level": 3
+          }
+        }
+      ]
+    },
+    {
+      "id": "2C_03",
+      "stage": 2,
+      "task": "2C",
+      "pool": "ladder",
+      "response": "speech",
+      "level": 3,
+      "prompt": {
+        "word": "because"
+      },
+      "target": "because",
+      "attempts": [
+        {
+          "variant": "correct",
+          "mode": "speech",
+          "file": "2C_03_correct.wav",
+          "say": "because",
+          "engine_call": "administer_sight_word",
+          "expect": {
+            "status": "scored",
+            "correct": true,
+            "level": 3
+          }
+        },
+        {
+          "variant": "error",
+          "mode": "speech",
+          "file": "2C_03_error.wav",
+          "say": "be ... cuz (stops after the first part)",
+          "engine_call": "administer_sight_word",
+          "expect": {
+            "status": "scored",
+            "correct": false,
+            "level": 3
+          }
+        }
+      ]
+    },
+    {
+      "id": "2C_04",
+      "stage": 2,
+      "task": "2C",
+      "pool": "spare",
+      "response": "speech",
+      "level": 3,
+      "prompt": {
+        "word": "which"
+      },
+      "target": "which",
+      "attempts": [
+        {
+          "variant": "correct",
+          "mode": "speech",
+          "file": "2C_04_correct.wav",
+          "say": "which",
+          "engine_call": "administer_sight_word",
+          "expect": {
+            "status": "scored",
+            "correct": true,
+            "level": 3
+          }
+        },
+        {
+          "variant": "error",
+          "mode": "speech",
+          "file": "2C_04_error.wav",
+          "say": "wish",
+          "engine_call": "administer_sight_word",
+          "expect": {
+            "status": "scored",
+            "correct": false,
+            "level": 3
+          }
+        }
+      ]
+    },
+    {
+      "id": "2D_01",
+      "stage": 2,
+      "task": "2D",
+      "pool": "ladder",
+      "response": "speech",
+      "level": 4,
+      "prompt": {
+        "word": "together"
+      },
+      "target": "together",
+      "attempts": [
+        {
+          "variant": "correct",
+          "mode": "speech",
+          "file": "2D_01_correct.wav",
+          "say": "together",
+          "engine_call": "administer_sight_word",
+          "expect": {
+            "status": "scored",
+            "correct": true,
+            "level": 4
+          }
+        },
+        {
+          "variant": "error",
+          "mode": "speech",
+          "file": "2D_01_error.wav",
+          "say": "to ... get (stops, never finishes)",
+          "engine_call": "administer_sight_word",
+          "expect": {
+            "status": "scored",
+            "correct": false,
+            "level": 4
+          }
+        }
+      ]
+    },
+    {
+      "id": "2D_02",
+      "stage": 2,
+      "task": "2D",
+      "pool": "ladder",
+      "response": "speech",
+      "level": 4,
+      "prompt": {
+        "word": "laugh"
+      },
+      "target": "laugh",
+      "attempts": [
+        {
+          "variant": "correct",
+          "mode": "speech",
+          "file": "2D_02_correct.wav",
+          "say": "laugh",
+          "engine_call": "administer_sight_word",
+          "expect": {
+            "status": "scored",
+            "correct": true,
+            "level": 4
+          }
+        },
+        {
+          "variant": "error",
+          "mode": "speech",
+          "file": "2D_02_error.wav",
+          "say": "lag",
+          "engine_call": "administer_sight_word",
+          "expect": {
+            "status": "scored",
+            "correct": false,
+            "level": 4
+          }
+        }
+      ]
+    },
+    {
+      "id": "2D_03",
+      "stage": 2,
+      "task": "2D",
+      "pool": "ladder",
+      "response": "speech",
+      "level": 4,
+      "prompt": {
+        "word": "carry"
+      },
+      "target": "carry",
+      "attempts": [
+        {
+          "variant": "correct",
+          "mode": "speech",
+          "file": "2D_03_correct.wav",
+          "say": "carry",
+          "engine_call": "administer_sight_word",
+          "expect": {
+            "status": "scored",
+            "correct": true,
+            "level": 4
+          }
+        },
+        {
+          "variant": "error",
+          "mode": "speech",
+          "file": "2D_03_error.wav",
+          "say": "cherry",
+          "engine_call": "administer_sight_word",
+          "expect": {
+            "status": "scored",
+            "correct": false,
+            "level": 4
+          }
+        }
+      ]
+    },
+    {
+      "id": "2D_04",
+      "stage": 2,
+      "task": "2D",
+      "pool": "spare",
+      "response": "speech",
+      "level": 4,
+      "prompt": {
+        "word": "myself"
+      },
+      "target": "myself",
+      "attempts": [
+        {
+          "variant": "correct",
+          "mode": "speech",
+          "file": "2D_04_correct.wav",
+          "say": "myself",
+          "engine_call": "administer_sight_word",
+          "expect": {
+            "status": "scored",
+            "correct": true,
+            "level": 4
+          }
+        },
+        {
+          "variant": "error",
+          "mode": "speech",
+          "file": "2D_04_error.wav",
+          "say": "himself",
+          "engine_call": "administer_sight_word",
+          "expect": {
+            "status": "scored",
+            "correct": false,
+            "level": 4
+          }
+        }
+      ]
+    },
+    {
+      "id": "2E_01",
+      "stage": 2,
+      "task": "2E",
+      "pool": "nonword",
+      "response": "speech",
+      "level": null,
+      "prompt": {
+        "nonword": "zib",
+        "say_like": "rhymes with rib"
+      },
+      "target": "zib",
+      "attempts": [
+        {
+          "variant": "correct",
+          "mode": "speech",
+          "file": "2E_01_correct.wav",
+          "say": "zib",
+          "engine_call": "administer_nonword",
+          "expect": {
+            "status": "scored",
+            "correct": true,
+            "note": "evidence must have no word-level transcript"
+          }
+        },
+        {
+          "variant": "error",
+          "mode": "speech",
+          "file": "2E_01_error.wav",
+          "say": "zip",
+          "engine_call": "administer_nonword",
+          "expect": {
+            "status": "scored",
+            "correct": false,
+            "note": "turning the nonword into a real word counts as an error"
+          }
+        }
+      ]
+    },
+    {
+      "id": "2E_02",
+      "stage": 2,
+      "task": "2E",
+      "pool": "nonword",
+      "response": "speech",
+      "level": null,
+      "prompt": {
+        "nonword": "mep",
+        "say_like": "rhymes with step"
+      },
+      "target": "mep",
+      "attempts": [
+        {
+          "variant": "correct",
+          "mode": "speech",
+          "file": "2E_02_correct.wav",
+          "say": "mep",
+          "engine_call": "administer_nonword",
+          "expect": {
+            "status": "scored",
+            "correct": true,
+            "note": "evidence must have no word-level transcript"
+          }
+        },
+        {
+          "variant": "error",
+          "mode": "speech",
+          "file": "2E_02_error.wav",
+          "say": "map",
+          "engine_call": "administer_nonword",
+          "expect": {
+            "status": "scored",
+            "correct": false,
+            "note": "turning the nonword into a real word counts as an error"
+          }
+        }
+      ]
+    },
+    {
+      "id": "2E_03",
+      "stage": 2,
+      "task": "2E",
+      "pool": "nonword",
+      "response": "speech",
+      "level": null,
+      "prompt": {
+        "nonword": "vot",
+        "say_like": "rhymes with hot"
+      },
+      "target": "vot",
+      "attempts": [
+        {
+          "variant": "correct",
+          "mode": "speech",
+          "file": "2E_03_correct.wav",
+          "say": "vot",
+          "engine_call": "administer_nonword",
+          "expect": {
+            "status": "scored",
+            "correct": true,
+            "note": "evidence must have no word-level transcript"
+          }
+        },
+        {
+          "variant": "error",
+          "mode": "speech",
+          "file": "2E_03_error.wav",
+          "say": "vat",
+          "engine_call": "administer_nonword",
+          "expect": {
+            "status": "scored",
+            "correct": false,
+            "note": "turning the nonword into a real word counts as an error"
+          }
+        }
+      ]
+    },
+    {
+      "id": "2E_04",
+      "stage": 2,
+      "task": "2E",
+      "pool": "nonword",
+      "response": "speech",
+      "level": null,
+      "prompt": {
+        "nonword": "shup",
+        "say_like": "rhymes with cup"
+      },
+      "target": "shup",
+      "attempts": [
+        {
+          "variant": "correct",
+          "mode": "speech",
+          "file": "2E_04_correct.wav",
+          "say": "shup",
+          "engine_call": "administer_nonword",
+          "expect": {
+            "status": "scored",
+            "correct": true,
+            "note": "evidence must have no word-level transcript"
+          }
+        },
+        {
+          "variant": "error",
+          "mode": "speech",
+          "file": "2E_04_error.wav",
+          "say": "sup",
+          "engine_call": "administer_nonword",
+          "expect": {
+            "status": "scored",
+            "correct": false,
+            "note": "turning the nonword into a real word counts as an error"
+          }
+        }
+      ]
+    },
+    {
+      "id": "2E_05",
+      "stage": 2,
+      "task": "2E",
+      "pool": "spare",
+      "response": "speech",
+      "level": null,
+      "prompt": {
+        "nonword": "stib",
+        "say_like": "stib"
+      },
+      "target": "stib",
+      "attempts": [
+        {
+          "variant": "correct",
+          "mode": "speech",
+          "file": "2E_05_correct.wav",
+          "say": "stib",
+          "engine_call": "administer_nonword",
+          "expect": {
+            "status": "scored",
+            "correct": true,
+            "note": "evidence must have no word-level transcript"
+          }
+        },
+        {
+          "variant": "error",
+          "mode": "speech",
+          "file": "2E_05_error.wav",
+          "say": "stip",
+          "engine_call": "administer_nonword",
+          "expect": {
+            "status": "scored",
+            "correct": false,
+            "note": "turning the nonword into a real word counts as an error"
+          }
+        }
+      ]
+    },
+    {
+      "id": "2E_06",
+      "stage": 2,
+      "task": "2E",
+      "pool": "spare",
+      "response": "speech",
+      "level": null,
+      "prompt": {
+        "nonword": "frun",
+        "say_like": "rhymes with run"
+      },
+      "target": "frun",
+      "attempts": [
+        {
+          "variant": "correct",
+          "mode": "speech",
+          "file": "2E_06_correct.wav",
+          "say": "frun",
+          "engine_call": "administer_nonword",
+          "expect": {
+            "status": "scored",
+            "correct": true,
+            "note": "evidence must have no word-level transcript"
+          }
+        },
+        {
+          "variant": "error",
+          "mode": "speech",
+          "file": "2E_06_error.wav",
+          "say": "fun",
+          "engine_call": "administer_nonword",
+          "expect": {
+            "status": "scored",
+            "correct": false,
+            "note": "turning the nonword into a real word counts as an error"
+          }
+        }
+      ]
+    },
+    {
+      "id": "P1A",
+      "stage": 3,
+      "task": "S3",
+      "pool": "passage",
+      "response": "speech",
+      "level": 1,
+      "prompt": {
+        "title": "Sam's Dog"
+      },
+      "target": "Sam has a dog. The dog is big and red. Sam and the dog run to the van. The dog sits on the mat. Sam can pat the dog.",
+      "word_count": 29,
+      "attempts": [
+        {
+          "variant": "clean",
+          "mode": "speech",
+          "file": "P1A_clean.wav",
+          "say": "read every word, steady pace",
+          "engine_call": "administer_connected_text",
+          "expect": {
+            "status": "scored",
+            "correct": null,
+            "errors_planted": 0,
+            "accuracy_pct_approx": 100.0
+          }
+        },
+        {
+          "variant": "light_errors",
+          "mode": "speech",
+          "file": "P1A_light_errors.wav",
+          "say": "plant 2 errors: one substitution, one omission",
+          "engine_call": "administer_connected_text",
+          "expect": {
+            "status": "scored",
+            "correct": null,
+            "errors_planted": 2,
+            "accuracy_pct_approx": 93.1
+          }
+        },
+        {
+          "variant": "heavy_errors",
+          "mode": "speech",
+          "file": "P1A_heavy_errors.wav",
+          "say": "plant 9 errors: a mix of substitutions and omissions",
+          "engine_call": "administer_connected_text",
+          "expect": {
+            "status": "scored",
+            "correct": null,
+            "errors_planted": 9,
+            "accuracy_pct_approx": 69.0
+          }
+        }
+      ]
+    },
+    {
+      "id": "P1B",
+      "stage": 3,
+      "task": "S3",
+      "pool": "passage",
+      "response": "speech",
+      "level": 1,
+      "prompt": {
+        "title": "The Hen"
+      },
+      "target": "Meg has a hen. The hen sits in a pen. The sun is hot, so the hen has a sip. Then the hen lays an egg. Meg is glad.",
+      "word_count": 29,
+      "attempts": [
+        {
+          "variant": "clean",
+          "mode": "speech",
+          "file": "P1B_clean.wav",
+          "say": "read every word, steady pace",
+          "engine_call": "administer_connected_text",
+          "expect": {
+            "status": "scored",
+            "correct": null,
+            "errors_planted": 0,
+            "accuracy_pct_approx": 100.0
+          }
+        },
+        {
+          "variant": "light_errors",
+          "mode": "speech",
+          "file": "P1B_light_errors.wav",
+          "say": "plant 2 errors: one substitution, one omission",
+          "engine_call": "administer_connected_text",
+          "expect": {
+            "status": "scored",
+            "correct": null,
+            "errors_planted": 2,
+            "accuracy_pct_approx": 93.1
+          }
+        },
+        {
+          "variant": "heavy_errors",
+          "mode": "speech",
+          "file": "P1B_heavy_errors.wav",
+          "say": "plant 9 errors: a mix of substitutions and omissions",
+          "engine_call": "administer_connected_text",
+          "expect": {
+            "status": "scored",
+            "correct": null,
+            "errors_planted": 9,
+            "accuracy_pct_approx": 69.0
+          }
+        }
+      ]
+    },
+    {
+      "id": "P2A",
+      "stage": 3,
+      "task": "S3",
+      "pool": "passage",
+      "response": "speech",
+      "level": 2,
+      "prompt": {
+        "title": "The Fish Trip"
+      },
+      "target": "Ben and his dad went to the pond to fish. Ben put a worm on the hook. He felt a tug. Ben pulled hard and up came a big fish! It was shiny and wet. Ben gave the fish a quick look, then let it swim back.",
+      "word_count": 47,
+      "attempts": [
+        {
+          "variant": "clean",
+          "mode": "speech",
+          "file": "P2A_clean.wav",
+          "say": "read every word, steady pace",
+          "engine_call": "administer_connected_text",
+          "expect": {
+            "status": "scored",
+            "correct": null,
+            "errors_planted": 0,
+            "accuracy_pct_approx": 100.0
+          }
+        },
+        {
+          "variant": "light_errors",
+          "mode": "speech",
+          "file": "P2A_light_errors.wav",
+          "say": "plant 2 errors: one substitution, one omission",
+          "engine_call": "administer_connected_text",
+          "expect": {
+            "status": "scored",
+            "correct": null,
+            "errors_planted": 2,
+            "accuracy_pct_approx": 95.7
+          }
+        },
+        {
+          "variant": "heavy_errors",
+          "mode": "speech",
+          "file": "P2A_heavy_errors.wav",
+          "say": "plant 9 errors: a mix of substitutions and omissions",
+          "engine_call": "administer_connected_text",
+          "expect": {
+            "status": "scored",
+            "correct": null,
+            "errors_planted": 9,
+            "accuracy_pct_approx": 80.9
+          }
+        },
+        {
+          "variant": "planted_errors",
+          "mode": "speech",
+          "file": "P2A_planted_errors.wav",
+          "engine_call": "administer_connected_text",
+          "say": "Ben and his bad went to the pond to fish. Ben put a [pause 1.5 s] worm on the hook. He felt a tag. Ben pulled pulled hard and up came a fish! It saw shiny and wet. Ben gave the fish a quiet look, then let it swim right back.",
+          "expect": {
+            "status": "scored",
+            "correct": null,
+            "reference_words": 47,
+            "words_correct_approx": 42,
+            "accuracy_pct_approx": 89.4,
+            "note": "5 wrong reference words; lands just under 90% and inside the 85-95% borderline band. ASR may shift exact counts.",
+            "events": [
+              {
+                "sentence": 1,
+                "planted": "dad to bad",
+                "pipeline": [
+                  "word_substitution"
+                ],
+                "project_type": "visual_reversal"
+              },
+              {
+                "sentence": 2,
+                "planted": "1.5 s pause before worm",
+                "pipeline": [
+                  "long_pause"
+                ],
+                "project_type": "hesitation"
+              },
+              {
+                "sentence": 3,
+                "planted": "tug to tag",
+                "pipeline": [
+                  "word_substitution",
+                  "phonological_substitution"
+                ],
+                "project_type": "phonological_substitution"
+              },
+              {
+                "sentence": 4,
+                "planted": "pulled repeated; big left out",
+                "pipeline": [
+                  "repetition",
+                  "omission"
+                ],
+                "project_type": "repetition, omission"
+              },
+              {
+                "sentence": 5,
+                "planted": "was to saw",
+                "pipeline": [
+                  "word_substitution"
+                ],
+                "project_type": "visual_reversal"
+              },
+              {
+                "sentence": 6,
+                "planted": "quick to quiet; extra word right",
+                "pipeline": [
+                  "word_substitution",
+                  "insertion"
+                ],
+                "project_type": "whole_word_guessing"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "P2B",
+      "stage": 3,
+      "task": "S3",
+      "pool": "passage",
+      "response": "speech",
+      "level": 2,
+      "prompt": {
+        "title": "Rain Day"
+      },
+      "target": "It was a wet day, so Tess could not play on the swings. She got a box of crayons and a big sheet of paper. First she drew a black cloud. Next she drew a yellow sun. Then the rain stopped, and Tess ran out to the swings.",
+      "word_count": 48,
+      "attempts": [
+        {
+          "variant": "clean",
+          "mode": "speech",
+          "file": "P2B_clean.wav",
+          "say": "read every word, steady pace",
+          "engine_call": "administer_connected_text",
+          "expect": {
+            "status": "scored",
+            "correct": null,
+            "errors_planted": 0,
+            "accuracy_pct_approx": 100.0
+          }
+        },
+        {
+          "variant": "light_errors",
+          "mode": "speech",
+          "file": "P2B_light_errors.wav",
+          "say": "plant 2 errors: one substitution, one omission",
+          "engine_call": "administer_connected_text",
+          "expect": {
+            "status": "scored",
+            "correct": null,
+            "errors_planted": 2,
+            "accuracy_pct_approx": 95.8
+          }
+        },
+        {
+          "variant": "heavy_errors",
+          "mode": "speech",
+          "file": "P2B_heavy_errors.wav",
+          "say": "plant 9 errors: a mix of substitutions and omissions",
+          "engine_call": "administer_connected_text",
+          "expect": {
+            "status": "scored",
+            "correct": null,
+            "errors_planted": 9,
+            "accuracy_pct_approx": 81.2
+          }
+        }
+      ]
+    },
+    {
+      "id": "P3A",
+      "stage": 3,
+      "task": "S3",
+      "pool": "passage",
+      "response": "speech",
+      "level": 3,
+      "prompt": {
+        "title": "The Lost Kitten"
+      },
+      "target": "On Saturday morning, Mia heard a soft cry from under the porch. She knelt down and saw a tiny gray kitten, shaking in the cold rain. Mia wrapped it in her warm scarf and carried it inside. Her mother gave the kitten some milk. By evening the kitten was purring on the sofa, and Mia named it Pebble.",
+      "word_count": 58,
+      "attempts": [
+        {
+          "variant": "clean",
+          "mode": "speech",
+          "file": "P3A_clean.wav",
+          "say": "read every word, steady pace",
+          "engine_call": "administer_connected_text",
+          "expect": {
+            "status": "scored",
+            "correct": null,
+            "errors_planted": 0,
+            "accuracy_pct_approx": 100.0
+          }
+        },
+        {
+          "variant": "light_errors",
+          "mode": "speech",
+          "file": "P3A_light_errors.wav",
+          "say": "plant 2 errors: one substitution, one omission",
+          "engine_call": "administer_connected_text",
+          "expect": {
+            "status": "scored",
+            "correct": null,
+            "errors_planted": 2,
+            "accuracy_pct_approx": 96.6
+          }
+        },
+        {
+          "variant": "heavy_errors",
+          "mode": "speech",
+          "file": "P3A_heavy_errors.wav",
+          "say": "plant 9 errors: a mix of substitutions and omissions",
+          "engine_call": "administer_connected_text",
+          "expect": {
+            "status": "scored",
+            "correct": null,
+            "errors_planted": 9,
+            "accuracy_pct_approx": 84.5
+          }
+        }
+      ]
+    },
+    {
+      "id": "P3B",
+      "stage": 3,
+      "task": "S3",
+      "pool": "passage",
+      "response": "speech",
+      "level": 3,
+      "prompt": {
+        "title": "The Garden"
+      },
+      "target": "Every spring, Grandpa and Omar plant a vegetable garden behind the house. First they dig the soil and make straight rows. Then they drop tiny seeds into the ground and cover them gently. Each day Omar waters the plants. After a few weeks, green leaves push up through the dirt, and Omar jumps with excitement.",
+      "word_count": 55,
+      "attempts": [
+        {
+          "variant": "clean",
+          "mode": "speech",
+          "file": "P3B_clean.wav",
+          "say": "read every word, steady pace",
+          "engine_call": "administer_connected_text",
+          "expect": {
+            "status": "scored",
+            "correct": null,
+            "errors_planted": 0,
+            "accuracy_pct_approx": 100.0
+          }
+        },
+        {
+          "variant": "light_errors",
+          "mode": "speech",
+          "file": "P3B_light_errors.wav",
+          "say": "plant 2 errors: one substitution, one omission",
+          "engine_call": "administer_connected_text",
+          "expect": {
+            "status": "scored",
+            "correct": null,
+            "errors_planted": 2,
+            "accuracy_pct_approx": 96.4
+          }
+        },
+        {
+          "variant": "heavy_errors",
+          "mode": "speech",
+          "file": "P3B_heavy_errors.wav",
+          "say": "plant 9 errors: a mix of substitutions and omissions",
+          "engine_call": "administer_connected_text",
+          "expect": {
+            "status": "scored",
+            "correct": null,
+            "errors_planted": 9,
+            "accuracy_pct_approx": 83.6
+          }
+        }
+      ]
+    },
+    {
+      "id": "P4A",
+      "stage": 3,
+      "task": "S3",
+      "pool": "passage",
+      "response": "speech",
+      "level": 4,
+      "prompt": {
+        "title": "The Lighthouse"
+      },
+      "target": "For more than a hundred years, a lighthouse has stood on the rocky edge of the island. Every night, its bright beam sweeps across the dark water to warn sailors about the dangerous rocks. Long ago, a keeper had to climb the narrow stairs each evening to light the lamp. Today the light turns on by itself, but visitors still enjoy climbing to the top. From there, they can see ships sailing far away and watch the sun disappear into the sea.",
+      "word_count": 82,
+      "attempts": [
+        {
+          "variant": "clean",
+          "mode": "speech",
+          "file": "P4A_clean.wav",
+          "say": "read every word, steady pace",
+          "engine_call": "administer_connected_text",
+          "expect": {
+            "status": "scored",
+            "correct": null,
+            "errors_planted": 0,
+            "accuracy_pct_approx": 100.0
+          }
+        },
+        {
+          "variant": "light_errors",
+          "mode": "speech",
+          "file": "P4A_light_errors.wav",
+          "say": "plant 2 errors: one substitution, one omission",
+          "engine_call": "administer_connected_text",
+          "expect": {
+            "status": "scored",
+            "correct": null,
+            "errors_planted": 2,
+            "accuracy_pct_approx": 97.6
+          }
+        },
+        {
+          "variant": "heavy_errors",
+          "mode": "speech",
+          "file": "P4A_heavy_errors.wav",
+          "say": "plant 9 errors: a mix of substitutions and omissions",
+          "engine_call": "administer_connected_text",
+          "expect": {
+            "status": "scored",
+            "correct": null,
+            "errors_planted": 9,
+            "accuracy_pct_approx": 89.0
+          }
+        }
+      ]
+    },
+    {
+      "id": "P4B",
+      "stage": 3,
+      "task": "S3",
+      "pool": "passage",
+      "response": "speech",
+      "level": 4,
+      "prompt": {
+        "title": "Honey Bees"
+      },
+      "target": "Honey bees work together in a busy home called a hive. Each bee has a special job. Some bees collect sweet nectar from flowers, while others guard the entrance to protect the hive from enemies. Inside, young bees clean the cells and feed the babies. When a worker finds a good patch of flowers, she performs a little dance to tell the others where to go. Without this teamwork, the hive could not survive.",
+      "word_count": 74,
+      "attempts": [
+        {
+          "variant": "clean",
+          "mode": "speech",
+          "file": "P4B_clean.wav",
+          "say": "read every word, steady pace",
+          "engine_call": "administer_connected_text",
+          "expect": {
+            "status": "scored",
+            "correct": null,
+            "errors_planted": 0,
+            "accuracy_pct_approx": 100.0
+          }
+        },
+        {
+          "variant": "light_errors",
+          "mode": "speech",
+          "file": "P4B_light_errors.wav",
+          "say": "plant 2 errors: one substitution, one omission",
+          "engine_call": "administer_connected_text",
+          "expect": {
+            "status": "scored",
+            "correct": null,
+            "errors_planted": 2,
+            "accuracy_pct_approx": 97.3
+          }
+        },
+        {
+          "variant": "heavy_errors",
+          "mode": "speech",
+          "file": "P4B_heavy_errors.wav",
+          "say": "plant 9 errors: a mix of substitutions and omissions",
+          "engine_call": "administer_connected_text",
+          "expect": {
+            "status": "scored",
+            "correct": null,
+            "errors_planted": 9,
+            "accuracy_pct_approx": 87.8
+          }
+        }
+      ]
+    },
+    {
+      "id": "F1",
+      "stage": 4,
+      "task": "S4",
+      "pool": "fluency",
+      "response": "speech",
+      "level": null,
+      "passage": "P3A",
+      "benchmark_wpm": 60,
+      "target_seconds": 58,
+      "prompt": {
+        "title": "re-use clip from P3A"
+      },
+      "target": "On Saturday morning, Mia heard a soft cry from under the porch. She knelt down and saw a tiny gray kitten, shaking in the cold rain. Mia wrapped it in her warm scarf and carried it inside. Her mother gave the kitten some milk. By evening the kitten was purring on the sofa, and Mia named it Pebble.",
+      "attempts": [
+        {
+          "variant": "recording",
+          "mode": "speech",
+          "file": "F1_recording.wav",
+          "say": "read at a steady pace in about 58 s",
+          "engine_call": "administer_fluency",
+          "expect": {
+            "status": "scored",
+            "correct": null,
+            "note": "good means at least 80% of the benchmark",
+            "wpm_approx": 60,
+            "good": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "F2",
+      "stage": 4,
+      "task": "S4",
+      "pool": "fluency",
+      "response": "speech",
+      "level": null,
+      "passage": "P3A",
+      "benchmark_wpm": 60,
+      "target_seconds": 87,
+      "prompt": {
+        "title": "re-use clip from P3A"
+      },
+      "target": "On Saturday morning, Mia heard a soft cry from under the porch. She knelt down and saw a tiny gray kitten, shaking in the cold rain. Mia wrapped it in her warm scarf and carried it inside. Her mother gave the kitten some milk. By evening the kitten was purring on the sofa, and Mia named it Pebble.",
+      "attempts": [
+        {
+          "variant": "recording",
+          "mode": "speech",
+          "file": "F2_recording.wav",
+          "say": "read slowly in about 87 s, no long pauses",
+          "engine_call": "administer_fluency",
+          "expect": {
+            "status": "scored",
+            "correct": null,
+            "note": "good means at least 80% of the benchmark",
+            "wpm_approx": 40,
+            "good": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "F3",
+      "stage": 4,
+      "task": "S4",
+      "pool": "fluency",
+      "response": "speech",
+      "level": null,
+      "passage": "P2A",
+      "benchmark_wpm": 60,
+      "target_seconds": 31,
+      "prompt": {
+        "title": "re-use clip from P2A"
+      },
+      "target": "Ben and his dad went to the pond to fish. Ben put a worm on the hook. He felt a tug. Ben pulled hard and up came a big fish! It was shiny and wet. Ben gave the fish a quick look, then let it swim back.",
+      "attempts": [
+        {
+          "variant": "recording",
+          "mode": "speech",
+          "file": "F3_recording.wav",
+          "say": "read fast and smoothly in about 31 s",
+          "engine_call": "administer_fluency",
+          "expect": {
+            "status": "scored",
+            "correct": null,
+            "note": "good means at least 80% of the benchmark",
+            "wpm_approx": 91,
+            "good": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "F4",
+      "stage": 4,
+      "task": "S4",
+      "pool": "fluency",
+      "response": "speech",
+      "level": null,
+      "passage": "P3A",
+      "benchmark_wpm": 60,
+      "target_seconds": 58,
+      "prompt": {
+        "title": "re-use clip from P3A"
+      },
+      "target": "On Saturday morning, Mia heard a soft cry from under the porch. She knelt down and saw a tiny gray kitten, shaking in the cold rain. Mia wrapped it in her warm scarf and carried it inside. Her mother gave the kitten some milk. By evening the kitten was purring on the sofa, and Mia named it Pebble.",
+      "attempts": [
+        {
+          "variant": "recording",
+          "mode": "speech",
+          "file": "F4_recording.wav",
+          "say": "about 58 s total, with two 1.5 s pauses and one 0.6 s pause",
+          "engine_call": "administer_fluency",
+          "expect": {
+            "status": "scored",
+            "correct": null,
+            "note": "good means at least 80% of the benchmark",
+            "wpm_approx": 60,
+            "long_pause_count": 2
+          }
+        }
+      ]
+    },
+    {
+      "id": "F5",
+      "stage": 4,
+      "task": "S4",
+      "pool": "fluency",
+      "response": "speech",
+      "level": null,
+      "passage": "P2A",
+      "benchmark_wpm": 60,
+      "target_seconds": 47,
+      "prompt": {
+        "title": "re-use clip from P2A"
+      },
+      "target": "Ben and his dad went to the pond to fish. Ben put a worm on the hook. He felt a tug. Ben pulled hard and up came a big fish! It was shiny and wet. Ben gave the fish a quick look, then let it swim back.",
+      "attempts": [
+        {
+          "variant": "recording",
+          "mode": "speech",
+          "file": "F5_recording.wav",
+          "say": "about 47 s, say 'Ben pulled... pulled hard' and 'the pond... the pond'",
+          "engine_call": "administer_fluency",
+          "expect": {
+            "status": "scored",
+            "correct": null,
+            "note": "good means at least 80% of the benchmark",
+            "wpm_approx": 60,
+            "repetitions_min": 2
+          }
+        }
+      ]
+    },
+    {
+      "id": "P1A_Q1",
+      "stage": 5,
+      "task": "S5",
+      "pool": "question",
+      "response": "mcq",
+      "level": 1,
+      "passage": "P1A",
+      "question_type": "literal",
+      "prompt": {
+        "question": "What does Sam have?",
+        "options": [
+          "a dog",
+          "a cat",
+          "a van"
+        ]
+      },
+      "target": "a dog",
+      "attempts": [
+        {
+          "variant": "right",
+          "mode": "tap",
+          "tapped": "a dog",
+          "engine_call": "record_comprehension",
+          "expect": {
+            "status": "scored",
+            "correct": true
+          }
+        },
+        {
+          "variant": "wrong",
+          "mode": "tap",
+          "tapped": "a cat",
+          "engine_call": "record_comprehension",
+          "expect": {
+            "status": "scored",
+            "correct": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "P1A_Q2",
+      "stage": 5,
+      "task": "S5",
+      "pool": "question",
+      "response": "mcq",
+      "level": 1,
+      "passage": "P1A",
+      "question_type": "sequencing",
+      "prompt": {
+        "question": "After the dog ran to the van, what did it do?",
+        "options": [
+          "sat on the mat",
+          "ran home",
+          "ate"
+        ]
+      },
+      "target": "sat on the mat",
+      "attempts": [
+        {
+          "variant": "right",
+          "mode": "tap",
+          "tapped": "sat on the mat",
+          "engine_call": "record_comprehension",
+          "expect": {
+            "status": "scored",
+            "correct": true
+          }
+        },
+        {
+          "variant": "wrong",
+          "mode": "tap",
+          "tapped": "ran home",
+          "engine_call": "record_comprehension",
+          "expect": {
+            "status": "scored",
+            "correct": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "P1A_Q3",
+      "stage": 5,
+      "task": "S5",
+      "pool": "question",
+      "response": "mcq",
+      "level": 1,
+      "passage": "P1A",
+      "question_type": "inference",
+      "prompt": {
+        "question": "How does Sam feel about the dog?",
+        "options": [
+          "he likes it",
+          "he is cross",
+          "he is scared"
+        ]
+      },
+      "target": "he likes it",
+      "attempts": [
+        {
+          "variant": "right",
+          "mode": "tap",
+          "tapped": "he likes it",
+          "engine_call": "record_comprehension",
+          "expect": {
+            "status": "scored",
+            "correct": true
+          }
+        },
+        {
+          "variant": "wrong",
+          "mode": "tap",
+          "tapped": "he is cross",
+          "engine_call": "record_comprehension",
+          "expect": {
+            "status": "scored",
+            "correct": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "P1A_Q4",
+      "stage": 5,
+      "task": "S5",
+      "pool": "question",
+      "response": "mcq",
+      "level": 1,
+      "passage": "P1A",
+      "question_type": "main_idea",
+      "prompt": {
+        "question": "What is this story mostly about?",
+        "options": [
+          "Sam and his dog",
+          "a red van",
+          "a big mat"
+        ]
+      },
+      "target": "Sam and his dog",
+      "attempts": [
+        {
+          "variant": "right",
+          "mode": "tap",
+          "tapped": "Sam and his dog",
+          "engine_call": "record_comprehension",
+          "expect": {
+            "status": "scored",
+            "correct": true
+          }
+        },
+        {
+          "variant": "wrong",
+          "mode": "tap",
+          "tapped": "a red van",
+          "engine_call": "record_comprehension",
+          "expect": {
+            "status": "scored",
+            "correct": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "P1B_Q1",
+      "stage": 5,
+      "task": "S5",
+      "pool": "question",
+      "response": "mcq",
+      "level": 1,
+      "passage": "P1B",
+      "question_type": "literal",
+      "prompt": {
+        "question": "Where does the hen sit?",
+        "options": [
+          "in a pen",
+          "on a bed",
+          "in a van"
+        ]
+      },
+      "target": "in a pen",
+      "attempts": [
+        {
+          "variant": "right",
+          "mode": "tap",
+          "tapped": "in a pen",
+          "engine_call": "record_comprehension",
+          "expect": {
+            "status": "scored",
+            "correct": true
+          }
+        },
+        {
+          "variant": "wrong",
+          "mode": "tap",
+          "tapped": "on a bed",
+          "engine_call": "record_comprehension",
+          "expect": {
+            "status": "scored",
+            "correct": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "P1B_Q2",
+      "stage": 5,
+      "task": "S5",
+      "pool": "question",
+      "response": "mcq",
+      "level": 1,
+      "passage": "P1B",
+      "question_type": "sequencing",
+      "prompt": {
+        "question": "What did the hen do just before she laid an egg?",
+        "options": [
+          "had a sip",
+          "sat on Meg",
+          "ran away"
+        ]
+      },
+      "target": "had a sip",
+      "attempts": [
+        {
+          "variant": "right",
+          "mode": "tap",
+          "tapped": "had a sip",
+          "engine_call": "record_comprehension",
+          "expect": {
+            "status": "scored",
+            "correct": true
+          }
+        },
+        {
+          "variant": "wrong",
+          "mode": "tap",
+          "tapped": "sat on Meg",
+          "engine_call": "record_comprehension",
+          "expect": {
+            "status": "scored",
+            "correct": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "P1B_Q3",
+      "stage": 5,
+      "task": "S5",
+      "pool": "question",
+      "response": "mcq",
+      "level": 1,
+      "passage": "P1B",
+      "question_type": "inference",
+      "prompt": {
+        "question": "Why did the hen have a sip?",
+        "options": [
+          "the sun was hot",
+          "she was sad",
+          "Meg told her to"
+        ]
+      },
+      "target": "the sun was hot",
+      "attempts": [
+        {
+          "variant": "right",
+          "mode": "tap",
+          "tapped": "the sun was hot",
+          "engine_call": "record_comprehension",
+          "expect": {
+            "status": "scored",
+            "correct": true
+          }
+        },
+        {
+          "variant": "wrong",
+          "mode": "tap",
+          "tapped": "she was sad",
+          "engine_call": "record_comprehension",
+          "expect": {
+            "status": "scored",
+            "correct": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "P1B_Q4",
+      "stage": 5,
+      "task": "S5",
+      "pool": "question",
+      "response": "mcq",
+      "level": 1,
+      "passage": "P1B",
+      "question_type": "vocabulary",
+      "prompt": {
+        "question": "\"Meg is glad.\" What does glad mean?",
+        "options": [
+          "happy",
+          "cross",
+          "tired"
+        ]
+      },
+      "target": "happy",
+      "attempts": [
+        {
+          "variant": "right",
+          "mode": "tap",
+          "tapped": "happy",
+          "engine_call": "record_comprehension",
+          "expect": {
+            "status": "scored",
+            "correct": true
+          }
+        },
+        {
+          "variant": "wrong",
+          "mode": "tap",
+          "tapped": "cross",
+          "engine_call": "record_comprehension",
+          "expect": {
+            "status": "scored",
+            "correct": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "P2A_Q1",
+      "stage": 5,
+      "task": "S5",
+      "pool": "question",
+      "response": "mcq",
+      "level": 2,
+      "passage": "P2A",
+      "question_type": "literal",
+      "prompt": {
+        "question": "What did Ben put on the hook?",
+        "options": [
+          "a worm",
+          "bread",
+          "a stone"
+        ]
+      },
+      "target": "a worm",
+      "attempts": [
+        {
+          "variant": "right",
+          "mode": "tap",
+          "tapped": "a worm",
+          "engine_call": "record_comprehension",
+          "expect": {
+            "status": "scored",
+            "correct": true
+          }
+        },
+        {
+          "variant": "wrong",
+          "mode": "tap",
+          "tapped": "bread",
+          "engine_call": "record_comprehension",
+          "expect": {
+            "status": "scored",
+            "correct": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "P2A_Q2",
+      "stage": 5,
+      "task": "S5",
+      "pool": "question",
+      "response": "mcq",
+      "level": 2,
+      "passage": "P2A",
+      "question_type": "sequencing",
+      "prompt": {
+        "question": "What happened right after Ben felt a tug?",
+        "options": [
+          "he pulled hard",
+          "he went home",
+          "he let the fish go"
+        ]
+      },
+      "target": "he pulled hard",
+      "attempts": [
+        {
+          "variant": "right",
+          "mode": "tap",
+          "tapped": "he pulled hard",
+          "engine_call": "record_comprehension",
+          "expect": {
+            "status": "scored",
+            "correct": true
+          }
+        },
+        {
+          "variant": "wrong",
+          "mode": "tap",
+          "tapped": "he went home",
+          "engine_call": "record_comprehension",
+          "expect": {
+            "status": "scored",
+            "correct": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "P2A_Q3",
+      "stage": 5,
+      "task": "S5",
+      "pool": "question",
+      "response": "mcq",
+      "level": 2,
+      "passage": "P2A",
+      "question_type": "inference",
+      "prompt": {
+        "question": "Why do you think Ben let the fish swim back?",
+        "options": [
+          "he wanted it to be safe in the pond",
+          "the fish bit him",
+          "his dad said to eat it"
+        ]
+      },
+      "target": "he wanted it to be safe in the pond",
+      "attempts": [
+        {
+          "variant": "right",
+          "mode": "tap",
+          "tapped": "he wanted it to be safe in the pond",
+          "engine_call": "record_comprehension",
+          "expect": {
+            "status": "scored",
+            "correct": true
+          }
+        },
+        {
+          "variant": "wrong",
+          "mode": "tap",
+          "tapped": "the fish bit him",
+          "engine_call": "record_comprehension",
+          "expect": {
+            "status": "scored",
+            "correct": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "P2A_Q4",
+      "stage": 5,
+      "task": "S5",
+      "pool": "question",
+      "response": "mcq",
+      "level": 2,
+      "passage": "P2A",
+      "question_type": "vocabulary",
+      "prompt": {
+        "question": "What does shiny mean?",
+        "options": [
+          "bright and glossy",
+          "dull",
+          "heavy"
+        ]
+      },
+      "target": "bright and glossy",
+      "attempts": [
+        {
+          "variant": "right",
+          "mode": "tap",
+          "tapped": "bright and glossy",
+          "engine_call": "record_comprehension",
+          "expect": {
+            "status": "scored",
+            "correct": true
+          }
+        },
+        {
+          "variant": "wrong",
+          "mode": "tap",
+          "tapped": "dull",
+          "engine_call": "record_comprehension",
+          "expect": {
+            "status": "scored",
+            "correct": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "P2B_Q1",
+      "stage": 5,
+      "task": "S5",
+      "pool": "question",
+      "response": "mcq",
+      "level": 2,
+      "passage": "P2B",
+      "question_type": "literal",
+      "prompt": {
+        "question": "Why could Tess not play on the swings?",
+        "options": [
+          "it was a wet day",
+          "she was sick",
+          "the swings were broken"
+        ]
+      },
+      "target": "it was a wet day",
+      "attempts": [
+        {
+          "variant": "right",
+          "mode": "tap",
+          "tapped": "it was a wet day",
+          "engine_call": "record_comprehension",
+          "expect": {
+            "status": "scored",
+            "correct": true
+          }
+        },
+        {
+          "variant": "wrong",
+          "mode": "tap",
+          "tapped": "she was sick",
+          "engine_call": "record_comprehension",
+          "expect": {
+            "status": "scored",
+            "correct": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "P2B_Q2",
+      "stage": 5,
+      "task": "S5",
+      "pool": "question",
+      "response": "mcq",
+      "level": 2,
+      "passage": "P2B",
+      "question_type": "sequencing",
+      "prompt": {
+        "question": "What did Tess draw first?",
+        "options": [
+          "a black cloud",
+          "a yellow sun",
+          "the swings"
+        ]
+      },
+      "target": "a black cloud",
+      "attempts": [
+        {
+          "variant": "right",
+          "mode": "tap",
+          "tapped": "a black cloud",
+          "engine_call": "record_comprehension",
+          "expect": {
+            "status": "scored",
+            "correct": true
+          }
+        },
+        {
+          "variant": "wrong",
+          "mode": "tap",
+          "tapped": "a yellow sun",
+          "engine_call": "record_comprehension",
+          "expect": {
+            "status": "scored",
+            "correct": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "P2B_Q3",
+      "stage": 5,
+      "task": "S5",
+      "pool": "question",
+      "response": "mcq",
+      "level": 2,
+      "passage": "P2B",
+      "question_type": "inference",
+      "prompt": {
+        "question": "What do you think Tess wanted when she drew the sun?",
+        "options": [
+          "the rain to stop",
+          "more crayons",
+          "a bigger paper"
+        ]
+      },
+      "target": "the rain to stop",
+      "attempts": [
+        {
+          "variant": "right",
+          "mode": "tap",
+          "tapped": "the rain to stop",
+          "engine_call": "record_comprehension",
+          "expect": {
+            "status": "scored",
+            "correct": true
+          }
+        },
+        {
+          "variant": "wrong",
+          "mode": "tap",
+          "tapped": "more crayons",
+          "engine_call": "record_comprehension",
+          "expect": {
+            "status": "scored",
+            "correct": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "P2B_Q4",
+      "stage": 5,
+      "task": "S5",
+      "pool": "question",
+      "response": "mcq",
+      "level": 2,
+      "passage": "P2B",
+      "question_type": "vocabulary",
+      "prompt": {
+        "question": "What are crayons?",
+        "options": [
+          "sticks of colour for drawing",
+          "things to eat",
+          "toys to ride"
+        ]
+      },
+      "target": "sticks of colour for drawing",
+      "attempts": [
+        {
+          "variant": "right",
+          "mode": "tap",
+          "tapped": "sticks of colour for drawing",
+          "engine_call": "record_comprehension",
+          "expect": {
+            "status": "scored",
+            "correct": true
+          }
+        },
+        {
+          "variant": "wrong",
+          "mode": "tap",
+          "tapped": "things to eat",
+          "engine_call": "record_comprehension",
+          "expect": {
+            "status": "scored",
+            "correct": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "P3A_Q1",
+      "stage": 5,
+      "task": "S5",
+      "pool": "question",
+      "response": "mcq",
+      "level": 3,
+      "passage": "P3A",
+      "question_type": "literal",
+      "prompt": {
+        "question": "Where did Mia hear the cry?",
+        "options": [
+          "under the porch",
+          "in the kitchen",
+          "at school"
+        ]
+      },
+      "target": "under the porch",
+      "attempts": [
+        {
+          "variant": "right",
+          "mode": "tap",
+          "tapped": "under the porch",
+          "engine_call": "record_comprehension",
+          "expect": {
+            "status": "scored",
+            "correct": true
+          }
+        },
+        {
+          "variant": "wrong",
+          "mode": "tap",
+          "tapped": "in the kitchen",
+          "engine_call": "record_comprehension",
+          "expect": {
+            "status": "scored",
+            "correct": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "P3A_Q2",
+      "stage": 5,
+      "task": "S5",
+      "pool": "question",
+      "response": "mcq",
+      "level": 3,
+      "passage": "P3A",
+      "question_type": "sequencing",
+      "prompt": {
+        "question": "What did Mia do right after she saw the kitten?",
+        "options": [
+          "wrapped it in her scarf",
+          "gave it milk",
+          "named it Pebble"
+        ]
+      },
+      "target": "wrapped it in her scarf",
+      "attempts": [
+        {
+          "variant": "right",
+          "mode": "tap",
+          "tapped": "wrapped it in her scarf",
+          "engine_call": "record_comprehension",
+          "expect": {
+            "status": "scored",
+            "correct": true
+          }
+        },
+        {
+          "variant": "wrong",
+          "mode": "tap",
+          "tapped": "gave it milk",
+          "engine_call": "record_comprehension",
+          "expect": {
+            "status": "scored",
+            "correct": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "P3A_Q3",
+      "stage": 5,
+      "task": "S5",
+      "pool": "question",
+      "response": "mcq",
+      "level": 3,
+      "passage": "P3A",
+      "question_type": "inference",
+      "prompt": {
+        "question": "Why did Mia wrap the kitten in her scarf?",
+        "options": [
+          "to keep it warm",
+          "to hide it",
+          "to play with it"
+        ]
+      },
+      "target": "to keep it warm",
+      "attempts": [
+        {
+          "variant": "right",
+          "mode": "tap",
+          "tapped": "to keep it warm",
+          "engine_call": "record_comprehension",
+          "expect": {
+            "status": "scored",
+            "correct": true
+          }
+        },
+        {
+          "variant": "wrong",
+          "mode": "tap",
+          "tapped": "to hide it",
+          "engine_call": "record_comprehension",
+          "expect": {
+            "status": "scored",
+            "correct": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "P3A_Q4",
+      "stage": 5,
+      "task": "S5",
+      "pool": "question",
+      "response": "mcq",
+      "level": 3,
+      "passage": "P3A",
+      "question_type": "vocabulary",
+      "prompt": {
+        "question": "What does purring mean?",
+        "options": [
+          "a soft happy sound a cat makes",
+          "a loud bark",
+          "a cry of pain"
+        ]
+      },
+      "target": "a soft happy sound a cat makes",
+      "attempts": [
+        {
+          "variant": "right",
+          "mode": "tap",
+          "tapped": "a soft happy sound a cat makes",
+          "engine_call": "record_comprehension",
+          "expect": {
+            "status": "scored",
+            "correct": true
+          }
+        },
+        {
+          "variant": "wrong",
+          "mode": "tap",
+          "tapped": "a loud bark",
+          "engine_call": "record_comprehension",
+          "expect": {
+            "status": "scored",
+            "correct": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "P3B_Q1",
+      "stage": 5,
+      "task": "S5",
+      "pool": "question",
+      "response": "mcq",
+      "level": 3,
+      "passage": "P3B",
+      "question_type": "literal",
+      "prompt": {
+        "question": "Where is the garden?",
+        "options": [
+          "behind the house",
+          "at school",
+          "on the roof"
+        ]
+      },
+      "target": "behind the house",
+      "attempts": [
+        {
+          "variant": "right",
+          "mode": "tap",
+          "tapped": "behind the house",
+          "engine_call": "record_comprehension",
+          "expect": {
+            "status": "scored",
+            "correct": true
+          }
+        },
+        {
+          "variant": "wrong",
+          "mode": "tap",
+          "tapped": "at school",
+          "engine_call": "record_comprehension",
+          "expect": {
+            "status": "scored",
+            "correct": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "P3B_Q2",
+      "stage": 5,
+      "task": "S5",
+      "pool": "question",
+      "response": "mcq",
+      "level": 3,
+      "passage": "P3B",
+      "question_type": "sequencing",
+      "prompt": {
+        "question": "What do Grandpa and Omar do before they drop the seeds?",
+        "options": [
+          "dig the soil and make rows",
+          "water the plants",
+          "pick the leaves"
+        ]
+      },
+      "target": "dig the soil and make rows",
+      "attempts": [
+        {
+          "variant": "right",
+          "mode": "tap",
+          "tapped": "dig the soil and make rows",
+          "engine_call": "record_comprehension",
+          "expect": {
+            "status": "scored",
+            "correct": true
+          }
+        },
+        {
+          "variant": "wrong",
+          "mode": "tap",
+          "tapped": "water the plants",
+          "engine_call": "record_comprehension",
+          "expect": {
+            "status": "scored",
+            "correct": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "P3B_Q3",
+      "stage": 5,
+      "task": "S5",
+      "pool": "question",
+      "response": "mcq",
+      "level": 3,
+      "passage": "P3B",
+      "question_type": "inference",
+      "prompt": {
+        "question": "Why does Omar water the plants each day?",
+        "options": [
+          "so the plants can grow",
+          "because it is hot",
+          "because the soil is wet"
+        ]
+      },
+      "target": "so the plants can grow",
+      "attempts": [
+        {
+          "variant": "right",
+          "mode": "tap",
+          "tapped": "so the plants can grow",
+          "engine_call": "record_comprehension",
+          "expect": {
+            "status": "scored",
+            "correct": true
+          }
+        },
+        {
+          "variant": "wrong",
+          "mode": "tap",
+          "tapped": "because it is hot",
+          "engine_call": "record_comprehension",
+          "expect": {
+            "status": "scored",
+            "correct": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "P3B_Q4",
+      "stage": 5,
+      "task": "S5",
+      "pool": "question",
+      "response": "mcq",
+      "level": 3,
+      "passage": "P3B",
+      "question_type": "vocabulary",
+      "prompt": {
+        "question": "What does gently mean?",
+        "options": [
+          "in a soft, careful way",
+          "very fast",
+          "loudly"
+        ]
+      },
+      "target": "in a soft, careful way",
+      "attempts": [
+        {
+          "variant": "right",
+          "mode": "tap",
+          "tapped": "in a soft, careful way",
+          "engine_call": "record_comprehension",
+          "expect": {
+            "status": "scored",
+            "correct": true
+          }
+        },
+        {
+          "variant": "wrong",
+          "mode": "tap",
+          "tapped": "very fast",
+          "engine_call": "record_comprehension",
+          "expect": {
+            "status": "scored",
+            "correct": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "P4A_Q1",
+      "stage": 5,
+      "task": "S5",
+      "pool": "question",
+      "response": "mcq",
+      "level": 4,
+      "passage": "P4A",
+      "question_type": "literal",
+      "prompt": {
+        "question": "What does the beam warn sailors about?",
+        "options": [
+          "dangerous rocks",
+          "storms",
+          "other ships"
+        ]
+      },
+      "target": "dangerous rocks",
+      "attempts": [
+        {
+          "variant": "right",
+          "mode": "tap",
+          "tapped": "dangerous rocks",
+          "engine_call": "record_comprehension",
+          "expect": {
+            "status": "scored",
+            "correct": true
+          }
+        },
+        {
+          "variant": "wrong",
+          "mode": "tap",
+          "tapped": "storms",
+          "engine_call": "record_comprehension",
+          "expect": {
+            "status": "scored",
+            "correct": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "P4A_Q2",
+      "stage": 5,
+      "task": "S5",
+      "pool": "question",
+      "response": "mcq",
+      "level": 4,
+      "passage": "P4A",
+      "question_type": "sequencing",
+      "prompt": {
+        "question": "Which happened first in the lighthouse's history?",
+        "options": [
+          "a keeper lit the lamp by hand",
+          "the light began turning on by itself",
+          "visitors began climbing to the top"
+        ]
+      },
+      "target": "a keeper lit the lamp by hand",
+      "attempts": [
+        {
+          "variant": "right",
+          "mode": "tap",
+          "tapped": "a keeper lit the lamp by hand",
+          "engine_call": "record_comprehension",
+          "expect": {
+            "status": "scored",
+            "correct": true
+          }
+        },
+        {
+          "variant": "wrong",
+          "mode": "tap",
+          "tapped": "the light began turning on by itself",
+          "engine_call": "record_comprehension",
+          "expect": {
+            "status": "scored",
+            "correct": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "P4A_Q3",
+      "stage": 5,
+      "task": "S5",
+      "pool": "question",
+      "response": "mcq",
+      "level": 4,
+      "passage": "P4A",
+      "question_type": "inference",
+      "prompt": {
+        "question": "Why do visitors enjoy climbing to the top?",
+        "options": [
+          "they get a wide view of the sea",
+          "they are paid",
+          "they must light the lamp"
+        ]
+      },
+      "target": "they get a wide view of the sea",
+      "attempts": [
+        {
+          "variant": "right",
+          "mode": "tap",
+          "tapped": "they get a wide view of the sea",
+          "engine_call": "record_comprehension",
+          "expect": {
+            "status": "scored",
+            "correct": true
+          }
+        },
+        {
+          "variant": "wrong",
+          "mode": "tap",
+          "tapped": "they are paid",
+          "engine_call": "record_comprehension",
+          "expect": {
+            "status": "scored",
+            "correct": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "P4A_Q4",
+      "stage": 5,
+      "task": "S5",
+      "pool": "question",
+      "response": "mcq",
+      "level": 4,
+      "passage": "P4A",
+      "question_type": "vocabulary",
+      "prompt": {
+        "question": "What does dangerous mean?",
+        "options": [
+          "likely to cause harm",
+          "very old",
+          "very bright"
+        ]
+      },
+      "target": "likely to cause harm",
+      "attempts": [
+        {
+          "variant": "right",
+          "mode": "tap",
+          "tapped": "likely to cause harm",
+          "engine_call": "record_comprehension",
+          "expect": {
+            "status": "scored",
+            "correct": true
+          }
+        },
+        {
+          "variant": "wrong",
+          "mode": "tap",
+          "tapped": "very old",
+          "engine_call": "record_comprehension",
+          "expect": {
+            "status": "scored",
+            "correct": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "P4B_Q1",
+      "stage": 5,
+      "task": "S5",
+      "pool": "question",
+      "response": "mcq",
+      "level": 4,
+      "passage": "P4B",
+      "question_type": "literal",
+      "prompt": {
+        "question": "What is a bee's home called?",
+        "options": [
+          "a hive",
+          "a nest",
+          "a den"
+        ]
+      },
+      "target": "a hive",
+      "attempts": [
+        {
+          "variant": "right",
+          "mode": "tap",
+          "tapped": "a hive",
+          "engine_call": "record_comprehension",
+          "expect": {
+            "status": "scored",
+            "correct": true
+          }
+        },
+        {
+          "variant": "wrong",
+          "mode": "tap",
+          "tapped": "a nest",
+          "engine_call": "record_comprehension",
+          "expect": {
+            "status": "scored",
+            "correct": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "P4B_Q2",
+      "stage": 5,
+      "task": "S5",
+      "pool": "question",
+      "response": "mcq",
+      "level": 4,
+      "passage": "P4B",
+      "question_type": "sequencing",
+      "prompt": {
+        "question": "What does a worker bee do after she finds good flowers?",
+        "options": [
+          "dances to tell the others",
+          "cleans the cells",
+          "guards the entrance"
+        ]
+      },
+      "target": "dances to tell the others",
+      "attempts": [
+        {
+          "variant": "right",
+          "mode": "tap",
+          "tapped": "dances to tell the others",
+          "engine_call": "record_comprehension",
+          "expect": {
+            "status": "scored",
+            "correct": true
+          }
+        },
+        {
+          "variant": "wrong",
+          "mode": "tap",
+          "tapped": "cleans the cells",
+          "engine_call": "record_comprehension",
+          "expect": {
+            "status": "scored",
+            "correct": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "P4B_Q3",
+      "stage": 5,
+      "task": "S5",
+      "pool": "question",
+      "response": "mcq",
+      "level": 4,
+      "passage": "P4B",
+      "question_type": "inference",
+      "prompt": {
+        "question": "Why is teamwork important for the hive?",
+        "options": [
+          "each bee does a job the hive needs",
+          "bees are lonely",
+          "bees are fast"
+        ]
+      },
+      "target": "each bee does a job the hive needs",
+      "attempts": [
+        {
+          "variant": "right",
+          "mode": "tap",
+          "tapped": "each bee does a job the hive needs",
+          "engine_call": "record_comprehension",
+          "expect": {
+            "status": "scored",
+            "correct": true
+          }
+        },
+        {
+          "variant": "wrong",
+          "mode": "tap",
+          "tapped": "bees are lonely",
+          "engine_call": "record_comprehension",
+          "expect": {
+            "status": "scored",
+            "correct": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "P4B_Q4",
+      "stage": 5,
+      "task": "S5",
+      "pool": "question",
+      "response": "mcq",
+      "level": 4,
+      "passage": "P4B",
+      "question_type": "main_idea",
+      "prompt": {
+        "question": "What is this passage mostly about?",
+        "options": [
+          "how bees work together",
+          "how to make honey",
+          "why flowers are sweet"
+        ]
+      },
+      "target": "how bees work together",
+      "attempts": [
+        {
+          "variant": "right",
+          "mode": "tap",
+          "tapped": "how bees work together",
+          "engine_call": "record_comprehension",
+          "expect": {
+            "status": "scored",
+            "correct": true
+          }
+        },
+        {
+          "variant": "wrong",
+          "mode": "tap",
+          "tapped": "how to make honey",
+          "engine_call": "record_comprehension",
+          "expect": {
+            "status": "scored",
+            "correct": false
+          }
+        }
+      ]
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "A",
+      "stage1": "6 of 12 right",
+      "stage2": "not reached",
+      "stage3": "not reached",
+      "stage4": "not reached",
+      "stage5": "not reached",
+      "expected_profile": "Emerging Decoder"
+    },
+    {
+      "id": "B",
+      "stage1": "11 of 12",
+      "stage2": "L1 3/3, L2 2/3, L3 1/3 (stop)",
+      "stage3": "not reached",
+      "stage4": "not reached",
+      "stage5": "not reached",
+      "expected_profile": "Developing Decoder (decoding_level 2)"
+    },
+    {
+      "id": "B2",
+      "stage1": "11 of 12",
+      "stage2": "L1-L3 passed, nonwords 1 of 4",
+      "stage3": "not reached",
+      "stage4": "not reached",
+      "stage5": "not reached",
+      "expected_profile": "Developing Decoder"
+    },
+    {
+      "id": "C",
+      "stage1": "12 of 12",
+      "stage2": "L1-L3 passed, nonwords 3 of 4",
+      "stage3": "P3B with 9+ errors (below 85%)",
+      "stage4": "not reached",
+      "stage5": "not reached",
+      "expected_profile": "Developing Reader"
+    },
+    {
+      "id": "D",
+      "stage1": "12 of 12",
+      "stage2": "L1-L3 passed, nonwords 3 of 4",
+      "stage3": "P3A with 2 or fewer errors (96%+)",
+      "stage4": "F2 slow (about 40 WPM)",
+      "stage5": "not reached",
+      "expected_profile": "Growing Fluency"
+    },
+    {
+      "id": "E",
+      "stage1": "12 of 12",
+      "stage2": "L1-L4 passed, nonwords 4 of 4",
+      "stage3": "P3A with 2 or fewer errors",
+      "stage4": "F1 on pace, 0-1 long pauses",
+      "stage5": "4 of 4",
+      "expected_profile": "Independent Reader, good comprehension"
+    },
+    {
+      "id": "F",
+      "stage1": "12 of 12",
+      "stage2": "L1-L4 passed, nonwords 4 of 4",
+      "stage3": "P3A with 2 or fewer errors",
+      "stage4": "F1 on pace",
+      "stage5": "2 of 4",
+      "expected_profile": "Independent Reader, needs support"
+    },
+    {
+      "id": "G",
+      "stage1": "9 of 12, then both extra items right",
+      "stage2": "as E",
+      "stage3": "as E",
+      "stage4": "as E",
+      "stage5": "3 of 4",
+      "expected_profile": "Independent Reader (pass after extras)"
+    }
+  ]
+}
