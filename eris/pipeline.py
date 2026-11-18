@@ -34,10 +34,13 @@ STRIP_CHARS = '.,!?\u201c\u201d"\u2019\''   # identical to run_pasketti_eris so 
 
 DEFAULT_CFG = {
     "near_miss_similarity": 0.6,     # difflib ratio between reference word and heard word
-    "long_pause_s": 1.0,             # silence between consecutive heard words reported as a pause
+    "long_pause_s": 1.0,             # silence between consecutive heard words reported as a pause/hesitation
     "timing_tolerance_s": 0.5,       # max centre distance between ASR word span and Pasketti word span
     "low_asr_confidence": 0.5,       # only used if the backend supplies per-word confidence
     "parallel": True,                # run both branches concurrently
+    # Whole-word guessing detection thresholds
+    "guessing_length_tolerance": 2,      # max letter difference for "similar length" 
+    "guessing_max_correct_ratio": 0.5,   # if >50% phones correct, NOT guessing
 }
 
 
@@ -140,6 +143,9 @@ def _span(evs):
 
 def fuse(ref_words, word_events, extra_words, phone_report, cfg):
     """Combine word-level evidence with a run_pasketti_eris report. Returns (candidate_errors, suppressed)."""
+    # Import classifier for visual reversal and guessing detection
+    from eris import classifier as pc
+    
     phone_events_by_word = defaultdict(list)
     if phone_report:
         for pe in phone_report["phone_events"]:
@@ -177,17 +183,84 @@ def fuse(ref_words, word_events, extra_words, phone_report, cfg):
             continue
 
         if status == "substituted":
-            candidate_errors.append({"type": "word_substitution", "word": we["word"], "word_index": wi,
-                                     "heard": we["heard"], "similarity": we["similarity"],
-                                     "near_miss": we["near_miss"], "start": we["start"], "end": we["end"],
-                                     "evidence": ["asr"], "reliability": "low" if low_conf else "medium",
-                                     "review_required": True})
+            # Hierarchical classification: check higher-level patterns first to avoid double-counting
+            
+            # 1. Check for visual reversal (b↔d, p↔q, was↔saw)
+            is_reversal, reversal_conf, reversal_reason = pc.detect_visual_reversal(
+                we["word"], we["heard"], phone_evidence=word_cands
+            )
+            
+            if is_reversal and reversal_conf != "none":
+                candidate_errors.append({
+                    "type": "visual_reversal",
+                    "word": we["word"],
+                    "word_index": wi,
+                    "heard": we["heard"],
+                    "similarity": we["similarity"],
+                    "reversal_confidence": reversal_conf,
+                    "start": we["start"],
+                    "end": we["end"],
+                    "evidence": ["asr", "orthographic"],
+                    "reliability": reversal_conf,  # high/medium/low
+                    "review_required": reversal_conf != "high",
+                    "note": reversal_reason
+                })
+                # Suppress constituent phone errors - reversal explains the differences
+                for ce in word_cands:
+                    suppressed.append({**ce, "suppressed_reason": "word_classified_as_visual_reversal"})
+                continue
+            
+            # 2. Check for whole-word guessing (same first letter/length, no sounding-out)
+            word_phone_events = phone_events_by_word.get(wi, [])
+            is_guessing, guess_conf, guess_reason = pc.detect_whole_word_guessing(
+                we["word"], we["heard"], word_phone_events, cfg
+            )
+            
+            if is_guessing and guess_conf != "none":
+                candidate_errors.append({
+                    "type": "whole_word_guessing",
+                    "word": we["word"],
+                    "word_index": wi,
+                    "heard": we["heard"],
+                    "similarity": we["similarity"],
+                    "guessing_confidence": guess_conf,
+                    "phones_decoded": sum(1 for pe in word_phone_events if pe.get("category") == "match"),
+                    "total_phones": len(word_phone_events),
+                    "start": we["start"],
+                    "end": we["end"],
+                    "evidence": ["asr", "pasketti", "orthographic"],
+                    "reliability": guess_conf,  # medium/low
+                    "review_required": True,  # Always review guessing detections
+                    "note": guess_reason
+                })
+                # Suppress constituent phone errors - guessing explains the differences
+                for ce in word_cands:
+                    suppressed.append({**ce, "suppressed_reason": "word_classified_as_guessing"})
+                continue
+            
+            # 3. Default: word substitution + constituent phone errors (existing logic)
+            candidate_errors.append({
+                "type": "word_substitution",
+                "word": we["word"],
+                "word_index": wi,
+                "heard": we["heard"],
+                "similarity": we["similarity"],
+                "near_miss": we["near_miss"],
+                "start": we["start"],
+                "end": we["end"],
+                "evidence": ["asr"],
+                "reliability": "low" if low_conf else "medium",
+                "review_required": True
+            })
+            
             if we["near_miss"]:
+                # Near-miss: keep phone candidates as diagnostic (child mispronounced, ASR snapped to similar word)
                 for ce in word_cands:
                     candidate_errors.append(phone_candidate(
                         ce, "substituted", "medium",
                         note=f"ASR heard '{we['heard']}' (similar word); phone attribution is approximate"))
             else:
+                # Far substitution: different word heard, phone alignment meaningless
                 for ce in word_cands:
                     suppressed.append({**ce, "suppressed_reason": "different_word_heard"})
             continue
@@ -204,15 +277,46 @@ def fuse(ref_words, word_events, extra_words, phone_report, cfg):
             note = None if timing_ok else "ASR and Pasketti disagree on where this word is; alignment suspect"
             candidate_errors.append(phone_candidate(ce, "correct", reliability, note))
 
+        # Hesitation detection (pause before word)
         if we.get("pause_before_s") is not None and we["pause_before_s"] >= cfg["long_pause_s"]:
-            candidate_errors.append({"type": "long_pause", "word": we["word"], "word_index": wi,
-                                     "duration_s": we["pause_before_s"], "evidence": ["asr"],
-                                     "reliability": "medium", "review_required": False})
+            candidate_errors.append({
+                "type": "hesitation",
+                "word": we["word"],
+                "word_index": wi,
+                "duration_s": round(we["pause_before_s"], 3),
+                "start": we.get("start"),  # Start of the word after the pause
+                "evidence": ["asr"],
+                "reliability": "medium",
+                "review_required": False,  # Pause is objective measurement
+                "note": f"pause of {we['pause_before_s']:.2f}s before word (threshold: {cfg['long_pause_s']}s)"
+            })
 
+    # Extra words: repetitions and insertions
     for ex in extra_words:
-        candidate_errors.append({"type": ex["kind"], "heard": ex["heard"], "after_word_index": ex["after_word_index"],
-                                 "start": ex["start"], "end": ex["end"], "evidence": ["asr"],
-                                 "reliability": "medium", "review_required": True})
+        if ex["kind"] == "repetition":
+            candidate_errors.append({
+                "type": "repetition",
+                "heard": ex["heard"],
+                "after_word_index": ex["after_word_index"],
+                "start": ex["start"],
+                "end": ex["end"],
+                "evidence": ["asr"],
+                "reliability": "medium",
+                "review_required": True,  # May be normal disfluency vs. reading error
+                "note": "word repeated in transcript"
+            })
+        else:  # insertion
+            candidate_errors.append({
+                "type": ex["kind"],
+                "heard": ex["heard"],
+                "after_word_index": ex["after_word_index"],
+                "start": ex["start"],
+                "end": ex["end"],
+                "evidence": ["asr"],
+                "reliability": "medium",
+                "review_required": True
+            })
+    
     return candidate_errors, suppressed
 
 
