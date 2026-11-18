@@ -51,54 +51,54 @@ def test_phonological_omission():
 def test_visual_reversal_bd():
     """Test b→d visual reversal"""
     print("Testing visual_reversal (b→d)...")
-    is_rev, conf, reason = pc.detect_visual_reversal("bad", "dad")
-    assert is_rev == True, "Expected reversal to be detected"
-    assert conf in ["medium", "low", "high"], f"Unexpected confidence: {conf}"
+    is_candidate, conf, reason = pc.detect_visual_reversal("bad", "dad")
+    assert is_candidate == True, "Expected reversal candidate to be detected"
+    assert conf == "candidate", f"Expected 'candidate' confidence, got {conf}"
     print(f"  ✓ visual_reversal test passed (confidence: {conf}, reason: {reason})")
 
 def test_visual_reversal_was_saw():
     """Test was/saw known pair"""
     print("Testing visual_reversal (was/saw)...")
-    is_rev, conf, reason = pc.detect_visual_reversal("was", "saw")
-    assert is_rev == True
-    assert conf == "high", f"Expected high confidence for known pair, got {conf}"
+    is_candidate, conf, reason = pc.detect_visual_reversal("was", "saw")
+    assert is_candidate == True
+    assert conf == "candidate", f"Expected 'candidate' confidence for known pair, got {conf}"
     print(f"  ✓ was/saw reversal test passed")
 
 def test_visual_reversal_negative():
     """Test that unrelated substitutions are not reversals"""
     print("Testing visual_reversal negative case...")
-    is_rev, conf, reason = pc.detect_visual_reversal("house", "horse")
-    assert is_rev == False, "Unrelated words should not be detected as reversal"
+    is_candidate, conf, reason = pc.detect_visual_reversal("house", "horse")
+    assert is_candidate == False, "Unrelated words should not be detected as reversal"
     print("  ✓ negative case test passed")
 
 def test_whole_word_guessing_positive():
     """Test guessing detection with low decoding"""
     print("Testing whole_word_guessing (positive case)...")
     phone_events = [
-        {"category": "match", "expected_phone": "h"},
-        {"category": "error_candidate", "expected_phone": "aʊ", "predicted_phone": "ɔ"},
-        {"category": "error_candidate", "expected_phone": "s", "predicted_phone": "r"},
-        {"category": "error_candidate", "expected_phone": "ə", "predicted_phone": "s"},
+        {"category": "match", "expected_phone": "h", "expected_prob": 0.80},
+        {"category": "error_candidate", "expected_phone": "aʊ", "predicted_phone": "ɔ", "expected_prob": 0.10},
+        {"category": "error_candidate", "expected_phone": "s", "predicted_phone": "r", "expected_prob": 0.12},
+        {"category": "error_candidate", "expected_phone": "ə", "predicted_phone": "s", "expected_prob": 0.08},
     ]
     cfg = {"guessing_max_correct_ratio": 0.5, "guessing_length_tolerance": 2}
     
-    is_guess, conf, reason = pc.detect_whole_word_guessing("house", "horse", phone_events, cfg)
-    assert is_guess == True, f"Expected guessing, reason: {reason}"
-    assert conf in ["low", "medium"], f"Unexpected confidence: {conf}"
+    is_candidate, conf, reason = pc.detect_whole_word_guessing("house", "horse", phone_events, cfg)
+    assert is_candidate == True, f"Expected guessing candidate, reason: {reason}"
+    assert conf == "candidate", f"Expected 'candidate' confidence, got: {conf}"
     print(f"  ✓ guessing detection test passed (confidence: {conf})")
 
 def test_whole_word_guessing_negative():
     """Test that decoding attempts prevent guessing classification"""
     print("Testing whole_word_guessing (negative case)...")
     phone_events = [
-        {"category": "match", "expected_phone": "k"},
-        {"category": "match", "expected_phone": "æ"},
-        {"category": "error_candidate", "expected_phone": "t", "predicted_phone": "p"},
+        {"category": "match", "expected_phone": "k", "expected_prob": 0.85},
+        {"category": "match", "expected_phone": "æ", "expected_prob": 0.80},
+        {"category": "error_candidate", "expected_phone": "t", "predicted_phone": "p", "expected_prob": 0.15},
     ]
     cfg = {"guessing_max_correct_ratio": 0.5, "guessing_length_tolerance": 2}
     
-    is_guess, conf, reason = pc.detect_whole_word_guessing("cat", "cap", phone_events, cfg)
-    assert is_guess == False, f"Should not be guessing when phones decoded, reason: {reason}"
+    is_candidate, conf, reason = pc.detect_whole_word_guessing("cat", "cap", phone_events, cfg)
+    assert is_candidate == False, f"Should not be guessing when phones decoded, reason: {reason}"
     print("  ✓ negative guessing test passed")
 
 def test_whole_word_guessing_no_evidence():
@@ -106,8 +106,8 @@ def test_whole_word_guessing_no_evidence():
     print("Testing whole_word_guessing (no evidence)...")
     cfg = {"guessing_max_correct_ratio": 0.5, "guessing_length_tolerance": 2}
     
-    is_guess, conf, reason = pc.detect_whole_word_guessing("house", "horse", None, cfg)
-    assert is_guess == False, "Should not classify without phone evidence"
+    is_candidate, conf, reason = pc.detect_whole_word_guessing("house", "horse", None, cfg)
+    assert is_candidate == False, "Should not classify without phone evidence"
     assert "no_phone_evidence" in reason
     print("  ✓ no evidence test passed")
 

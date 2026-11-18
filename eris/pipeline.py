@@ -184,61 +184,64 @@ def fuse(ref_words, word_events, extra_words, phone_report, cfg):
 
         if status == "substituted":
             # Hierarchical classification: check higher-level patterns first to avoid double-counting
+            # IMPORTANT: Store suppressed phone evidence, don't delete it
             
             # 1. Check for visual reversal (b↔d, p↔q, was↔saw)
-            is_reversal, reversal_conf, reversal_reason = pc.detect_visual_reversal(
+            is_reversal_candidate, reversal_conf, reversal_reason = pc.detect_visual_reversal(
                 we["word"], we["heard"], phone_evidence=word_cands
             )
             
-            if is_reversal and reversal_conf != "none":
+            if is_reversal_candidate and reversal_conf == "candidate":
                 candidate_errors.append({
                     "type": "visual_reversal",
                     "word": we["word"],
                     "word_index": wi,
                     "heard": we["heard"],
                     "similarity": we["similarity"],
-                    "reversal_confidence": reversal_conf,
                     "start": we["start"],
                     "end": we["end"],
                     "evidence": ["asr", "orthographic"],
-                    "reliability": reversal_conf,  # high/medium/low
-                    "review_required": reversal_conf != "high",
+                    "reliability": "candidate",  # Always requires review
+                    "review_required": True,
                     "note": reversal_reason
                 })
-                # Suppress constituent phone errors - reversal explains the differences
+                # Suppress constituent phone errors - reversal candidate explains the pattern
+                # But KEEP the phone evidence for inspection
                 for ce in word_cands:
-                    suppressed.append({**ce, "suppressed_reason": "word_classified_as_visual_reversal"})
+                    suppressed.append({**ce, "suppressed_reason": "word_classified_as_visual_reversal_candidate"})
                 continue
             
-            # 2. Check for whole-word guessing (same first letter/length, no sounding-out)
+            # 2. Check for whole-word guessing (same first letter+length, no sounding-out)
             word_phone_events = phone_events_by_word.get(wi, [])
-            is_guessing, guess_conf, guess_reason = pc.detect_whole_word_guessing(
+            is_guessing_candidate, guess_conf, guess_reason = pc.detect_whole_word_guessing(
                 we["word"], we["heard"], word_phone_events, cfg
             )
             
-            if is_guessing and guess_conf != "none":
+            if is_guessing_candidate and guess_conf == "candidate":
                 candidate_errors.append({
                     "type": "whole_word_guessing",
                     "word": we["word"],
                     "word_index": wi,
                     "heard": we["heard"],
                     "similarity": we["similarity"],
-                    "guessing_confidence": guess_conf,
                     "phones_decoded": sum(1 for pe in word_phone_events if pe.get("category") == "match"),
                     "total_phones": len(word_phone_events),
                     "start": we["start"],
                     "end": we["end"],
                     "evidence": ["asr", "pasketti", "orthographic"],
-                    "reliability": guess_conf,  # medium/low
-                    "review_required": True,  # Always review guessing detections
+                    "reliability": "candidate",  # Always requires review
+                    "review_required": True,
                     "note": guess_reason
                 })
-                # Suppress constituent phone errors - guessing explains the differences
+                # Suppress constituent phone errors - guessing candidate explains the pattern
+                # But KEEP the phone evidence for inspection
                 for ce in word_cands:
-                    suppressed.append({**ce, "suppressed_reason": "word_classified_as_guessing"})
+                    suppressed.append({**ce, "suppressed_reason": "word_classified_as_guessing_candidate"})
                 continue
             
             # 3. Default: word substitution + constituent phone errors (existing logic)
+            # NOTE: word_substitution is NOT one of the six assessment error types
+            # It's an internal classification that coexists with phone-level errors
             candidate_errors.append({
                 "type": "word_substitution",
                 "word": we["word"],
@@ -250,7 +253,8 @@ def fuse(ref_words, word_events, extra_words, phone_report, cfg):
                 "end": we["end"],
                 "evidence": ["asr"],
                 "reliability": "low" if low_conf else "medium",
-                "review_required": True
+                "review_required": True,
+                "note": "word_level_substitution_without_specific_pattern"
             })
             
             if we["near_miss"]:
@@ -262,7 +266,7 @@ def fuse(ref_words, word_events, extra_words, phone_report, cfg):
             else:
                 # Far substitution: different word heard, phone alignment meaningless
                 for ce in word_cands:
-                    suppressed.append({**ce, "suppressed_reason": "different_word_heard"})
+                    suppressed.append({**ce, "suppressed_reason": "different_word_heard_phone_alignment_unreliable"})
             continue
 
         # status == correct

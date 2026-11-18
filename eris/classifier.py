@@ -24,13 +24,19 @@ from dataclasses import dataclass, field
 
 # ----------------------------------------------------------------------- visual reversal patterns
 # Grapheme pairs commonly confused due to visual similarity (mirror images, rotations).
-# These are LETTER pairs, not phone pairs - distinguishing visual from phonological confusion
-# requires orthographic evidence, not just phone substitution.
-VISUAL_REVERSAL_PAIRS = {
+# IMPORTANT: These are LETTER pairs, not phone pairs.
+# Phone /b/↔/d/ substitution alone is NOT proof of visual reversal - that could be phonological.
+# We need ORTHOGRAPHIC evidence (letter patterns in written form).
+VISUAL_REVERSAL_LETTER_PAIRS = {
     # Letter reversals (mirror images)
     ("b", "d"), ("d", "b"),
     ("p", "q"), ("q", "p"),
-    # Word reversals (where visually plausible)
+}
+
+# Known word pairs where reversal is orthographically plausible.
+# NOTE: These are CANDIDATES, not automatic proof of visual processing errors.
+# was→saw could also be ordinary substitution or ASR error.
+VISUAL_REVERSAL_WORD_PAIRS = {
     ("was", "saw"), ("saw", "was"),
     ("on", "no"), ("no", "on"),
 }
@@ -262,21 +268,29 @@ def classify_phone(word, word_index, expected_phone, predicted_phone,
 
 
 # ----------------------------------------------------------------------- visual reversal detection
-def detect_visual_reversal(expected_word, heard_word, phone_evidence=None):
+def detect_visual_reversal(expected_word, heard_word, phone_evidence=None, has_interaction_data=False):
     """
     Conservative visual reversal detector.
     
-    Visual reversals are letter confusions (b↔d, p↔q) due to visual similarity,
-    NOT phonological confusions. We need orthographic evidence, not just phone mismatches.
+    CRITICAL DISTINCTION:
+    - Visual reversal = letter confusion (b/d on page) due to visual processing
+    - Phonological /b/↔/d/ = sound confusion in speech
+    
+    These are DIFFERENT cognitive processes. Phone substitution alone is NOT proof of visual reversal.
+    We need ORTHOGRAPHIC evidence (letter patterns).
     
     Args:
         expected_word: reference word
         heard_word: recognized word (or None)
         phone_evidence: optional list of phone-level candidate errors for this word
+        has_interaction_data: whether we have explicit letter selection/tap data (future)
     
     Returns:
-        (is_reversal: bool, confidence: str, reason: str)
-        confidence: "high" | "medium" | "low" | "none"
+        (is_candidate: bool, confidence: str, reason: str)
+        confidence: "candidate" (always requires review) | "none"
+        
+    NOTE: We never return "high" confidence without explicit interaction data.
+          Even known pairs like was→saw could be ordinary substitution or ASR error.
     """
     if not heard_word or not expected_word:
         return (False, "none", "missing_word")
@@ -287,9 +301,18 @@ def detect_visual_reversal(expected_word, heard_word, phone_evidence=None):
     if exp_lower == heard_lower:
         return (False, "none", "words_match")
     
+    # Future: If we have explicit interaction data (letter tap coordinates, etc.)
+    # that shows incorrect b/d/p/q selection, that would be strong evidence.
+    # For now, we only have orthographic + ASR evidence.
+    if has_interaction_data:
+        # Would check explicit letter selection here
+        pass
+    
     # Known word-level reversal pairs (was/saw, on/no)
-    if (exp_lower, heard_lower) in VISUAL_REVERSAL_PAIRS:
-        return (True, "high", f"known_word_reversal_pair_{exp_lower}↔{heard_lower}")
+    # These are CANDIDATES, not proof - still requires review
+    if (exp_lower, heard_lower) in VISUAL_REVERSAL_WORD_PAIRS:
+        return (True, "candidate", 
+                f"known_reversal_pattern_{exp_lower}↔{heard_lower}_requires_review")
     
     # Single-letter difference at a known reversal pair position
     if len(exp_lower) == len(heard_lower):
@@ -297,40 +320,46 @@ def detect_visual_reversal(expected_word, heard_word, phone_evidence=None):
         
         if len(diffs) == 1:
             pos, e_ch, h_ch = diffs[0]
-            if (e_ch, h_ch) in VISUAL_REVERSAL_PAIRS:
-                # Single letter b→d or d→b or p→q or q→p
-                # Confidence depends on whether we have phone evidence
-                if phone_evidence:
-                    # Phone evidence available - can check if phones also show substitution
-                    # Upgrade to medium confidence
-                    return (True, "medium", f"single_letter_reversal_{e_ch}→{h_ch}_at_position_{pos}")
-                else:
-                    # No phone evidence - still plausible but lower confidence
-                    return (True, "low", f"possible_reversal_{e_ch}→{h_ch}_no_phone_confirmation")
+            if (e_ch, h_ch) in VISUAL_REVERSAL_LETTER_PAIRS:
+                # Single letter b→d, d→b, p→q, or q→p
+                # This is a candidate, but phone evidence doesn't upgrade confidence
+                # (phone /b/→/d/ could be phonological, not visual)
+                return (True, "candidate",
+                        f"single_letter_{e_ch}→{h_ch}_at_position_{pos}_requires_review")
     
     return (False, "none", "no_reversal_pattern_detected")
 
 
-# ----------------------------------------------------------------------- whole-word guessing detection
+# ----------------------------------------------------------------------- whole-word guessing detection  
 def detect_whole_word_guessing(expected_word, heard_word, phone_events, cfg):
     """
     Conservative whole-word guessing detector.
     
-    Definition: "Same first letter or similar length, no evidence of sounding-out."
+    Definition: Child guesses word from visual features (first letter, length)
+                without phonological decoding.
     
-    Requires BOTH:
-    1. Orthographic similarity (shared initial letter or similar length)
-    2. Evidence of NO phoneme-by-phoneme decoding (from phone_events)
+    Requires ALL of:
+    1. Reliable word-level ASR (expected and recognized words available)
+    2. Orthographic similarity meeting configured criterion
+    3. Reliable phone-level evidence available
+    4. Low proportion of correctly decoded phones (below threshold)
+    5. No clear evidence of initial phonological decoding
     
     Args:
         expected_word: reference word
-        heard_word: recognized word
+        heard_word: recognized word  
         phone_events: list of phone-level events for this word (from phone_branch)
+                     Must have reliable alignment to be usable
         cfg: configuration dict with guessing thresholds
     
     Returns:
-        (is_guessing: bool, confidence: str, reason: str)
-        confidence: "medium" | "low" | "none"
+        (is_candidate: bool, confidence: str, reason: str)
+        confidence: "candidate" (always requires review) | "none"
+        
+    NOTE: Guessing detection always requires review because:
+          - Missing evidence ≠ no decoding
+          - Low confidence alignment ≠ failed decoding  
+          - Child may sub-vocalize without detectable audio
     """
     if not heard_word or not expected_word:
         return (False, "none", "missing_word")
@@ -341,54 +370,63 @@ def detect_whole_word_guessing(expected_word, heard_word, phone_events, cfg):
     if exp_lower == heard_lower:
         return (False, "none", "words_match")
     
-    # Step 1: Check orthographic similarity
+    # Step 1: Check orthographic similarity (configurable criterion)
     same_first_letter = (exp_lower and heard_lower and exp_lower[0] == heard_lower[0])
     length_diff = abs(len(exp_lower) - len(heard_lower))
     similar_length = length_diff <= cfg.get("guessing_length_tolerance", 2)
     
-    if not (same_first_letter or similar_length):
-        return (False, "none", "insufficient_orthographic_similarity")
+    # Require BOTH for strong orthographic similarity
+    if not (same_first_letter and similar_length):
+        return (False, "none", "insufficient_orthographic_similarity_need_both_first_letter_and_length")
     
-    # Step 2: Check phone-level evidence for decoding attempts
+    # Step 2: Check phone-level evidence availability and reliability
     if not phone_events:
         # Critical: without phone evidence, we CANNOT confirm guessing
         # Missing evidence ≠ no decoding occurred
         return (False, "none", "no_phone_evidence_cannot_confirm_guessing")
     
-    # Count phones decoded correctly vs. total expected
+    # Check phone alignment reliability
+    # If phone branch was unreliable (many low-confidence events), can't use it
+    reliable_phone_events = [pe for pe in phone_events 
+                            if pe.get("category") not in ["error_candidate"] 
+                            or pe.get("expected_prob", 0) >= 0.05]  # LOW_EXPECTED_PROB threshold
+    
+    if len(reliable_phone_events) < len(phone_events) * 0.5:
+        # More than half of phone events are unreliable
+        return (False, "none", "phone_alignment_too_unreliable_to_assess_decoding")
+    
+    # Step 3: Count correctly decoded phones
     correct_phones = sum(1 for pe in phone_events if pe.get("category") == "match")
     total_expected = len(phone_events)
     
     if total_expected == 0:
-        return (False, "none", "no_phone_alignment_available")
+        return (False, "none", "no_phones_to_assess")
     
     correct_ratio = correct_phones / total_expected
     
-    # If majority of phones decoded correctly, this is NOT guessing
+    # Step 4: Apply decoding thresholds
+    # Define explicit confidence bands (resolving the 20-30% gap)
     max_correct_ratio = cfg.get("guessing_max_correct_ratio", 0.5)
-    if correct_ratio > max_correct_ratio:
-        return (False, "none", f"too_many_phones_decoded_{correct_phones}/{total_expected}_ratio_{correct_ratio:.2f}")
     
-    # Check if initial phones were decoded (strong evidence of phonological processing)
+    if correct_ratio >= max_correct_ratio:
+        # Too many phones decoded correctly
+        return (False, "none", 
+                f"too_many_phones_decoded_{correct_phones}/{total_expected}_ratio_{correct_ratio:.2f}_threshold_{max_correct_ratio}")
+    
+    # Step 5: Check initial phones (evidence of beginning to sound out)
     initial_phones = phone_events[:min(3, total_expected)]
     initial_correct = sum(1 for pe in initial_phones if pe.get("category") == "match")
     
     if initial_correct >= 2:
-        # First 2+ phones decoded correctly → likely phonological error, not guessing
-        return (False, "none", f"initial_phones_decoded_{initial_correct}/3_suggests_phonological_not_guessing")
+        # First 2+ phones decoded correctly → clear phonological processing
+        return (False, "none", 
+                f"initial_phones_decoded_{initial_correct}_of_{min(3, total_expected)}_suggests_phonological_not_guessing")
     
-    # Conservative positive classification
-    if same_first_letter and similar_length and correct_ratio < 0.3:
-        # Strong evidence: shared initial, similar length, minimal decoding
-        return (True, "medium", f"shared_initial_similar_length_low_decoding_{correct_phones}/{total_expected}")
-    elif same_first_letter and correct_ratio < 0.2:
-        # Moderate evidence: shared initial, very low decoding
-        return (True, "low", f"shared_initial_minimal_decoding_{correct_phones}/{total_expected}")
-    elif similar_length and correct_ratio < 0.2:
-        # Moderate evidence: similar length, very low decoding
-        return (True, "low", f"similar_length_minimal_decoding_{correct_phones}/{total_expected}")
-    
-    return (False, "none", "insufficient_evidence_for_guessing")
+    # Positive classification: all criteria met
+    # Always return "candidate" confidence (never "high" or "medium")
+    # because we cannot prove absence of decoding
+    return (True, "candidate",
+            f"orthographic_similarity_with_low_decoding_{correct_phones}/{total_expected}_ratio_{correct_ratio:.2f}_requires_review")
 
 
 # ----------------------------------------------------------------------- phone-level classification
