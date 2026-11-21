@@ -1,0 +1,19 @@
+# Scoped to the assessment backend and the exercise runner. The research packages and notebooks
+# are not linted here.
+include = ["backend/**/*.py", "scripts/**/*.py"]
+# Generated migrations are reviewed by hand but not reformatted.
+extend-exclude = ["backend/.venv", "backend/alembic/versions"]
+src = ["backend"]
+line-length = 100
+target-version = "py311"
+
+[lint]
+select = ["E", "F", "I", "UP", "B"]
+
+[lint.isort]
+known-first-party = ["app", "tests"]
+# backend/alembic/ is our migration folder; the import below is the installed library.
+known-third-party = ["alembic"]
+
+[lint.flake8-bugbear]
+extend-immutable-calls = ["fastapi.Depends", "fastapi.File", "fastapi.Form"]
