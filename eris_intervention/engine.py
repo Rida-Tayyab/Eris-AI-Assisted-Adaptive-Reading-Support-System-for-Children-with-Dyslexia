@@ -1,0 +1,76 @@
+"""eris_intervention/engine.py - SCRUM-105: orchestration for the vertical slice.
+
+Two entry points, matching the two halves of the detect -> intervene -> observe -> learn
+loop:
+    on_error_detected()    - called when the error-detection pipeline reports an error.
+    on_recovery_observed()  - called once the recovery window has passed and we know
+                              whether the same error_type recurred.
+
+Everything heavier (contextual features beyond error_type, discounting/fading,
+composite reward) is deliberately NOT here yet - this is the vertical slice: the crudest
+version of the full loop that still actually closes end to end, so every later upgrade
+(Thompson Sampling, personalization fading, composite reward) has a working baseline to
+beat. See test_vertical_slice.py for proof this loop actually learns, not just runs.
+"""
+from typing import Optional
+
+from .reward import observe_recovery
+from .selector import select_intervention
+
+LEARNING_RATE = 0.2  # eta in Q_new = Q_old + eta * (R - Q_old)
+
+
+def on_error_detected(
+    learner_state,
+    learner_matrix,
+    error_type: str,
+    item_id: str,
+    epsilon: float = 0.2,
+) -> Optional[str]:
+    """Picks an intervention for this error, logs it as pending (reward=None) in the
+    learner's intervention_history, bumps the raw error_profile count, and returns the
+    intervention_id to actually show - or None if nothing was eligible (caller must fall
+    back to showing no intervention, not crash)."""
+    intervention_id = select_intervention(error_type, learner_matrix, epsilon=epsilon)
+
+    learner_state["error_profile"][error_type] = (
+        learner_state["error_profile"].get(error_type, 0) + 1
+    )
+
+    if intervention_id is None:
+        return None
+
+    learner_state["intervention_history"].append({
+        "error_type": error_type,
+        "intervention_id": intervention_id,
+        "reward": None,
+    })
+    return intervention_id
+
+
+def on_recovery_observed(
+    learner_state,
+    learner_matrix,
+    error_type: str,
+    item_id: str,
+    recurred: bool,
+) -> Optional[float]:
+    """Fills in the reward for the most recent pending intervention of this error_type,
+    then updates learner_matrix[error_type][intervention_id] with the incremental
+    Q-update rule (Q_new = Q_old + eta * (R - Q_old)). Returns the new Q-value, or None
+    if there was no pending intervention to resolve (e.g. on_error_detected returned None
+    for this error last time - nothing was actually shown, so there's nothing to learn
+    from). item_id is accepted for future use (matching interventions to the specific
+    item they were triggered on, once multiple errors can be pending at once) - the MVP
+    loop assumes at most one pending intervention per error_type at a time.
+    """
+    record = observe_recovery(learner_state["intervention_history"], error_type, recurred)
+    if record is None:
+        return None
+
+    intervention_id = record["intervention_id"]
+    reward = record["reward"]
+    old_q = learner_matrix[error_type].get(intervention_id, 0.5)
+    new_q = old_q + LEARNING_RATE * (reward - old_q)
+    learner_matrix[error_type][intervention_id] = new_q
+    return new_q
