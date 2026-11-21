@@ -53,7 +53,10 @@ def load_pasketti(model_id="drivendata/pasketti-phonetic", device="cpu"):
     }
 
 
-@functools.lru_cache(maxsize=1)
+# Module-level cache for Nemotron model instances
+_nemotron_cache = {}
+
+
 def load_nemotron(model_name="nvidia/nemotron-speech-streaming-en-0.6b", device="cpu", prompt=None):
     """
     Load Nemotron word-level ASR model.
@@ -69,6 +72,7 @@ def load_nemotron(model_name="nvidia/nemotron-speech-streaming-en-0.6b", device=
     
     Note: Nemotron is optimized for streaming and works well on CPU.
           Processing time is typically ~1-2x real-time on modern CPUs.
+          Checkpoint loads once per (model_name, device) and is reused.
           
     Requires: nemo_toolkit[asr]
               Install with: pip install "nemo_toolkit[asr]"
@@ -81,18 +85,23 @@ def load_nemotron(model_name="nvidia/nemotron-speech-streaming-en-0.6b", device=
         import torch
         device = "cuda" if torch.cuda.is_available() else "cpu"
 
-    try:
-        from eris.pipeline import NemotronWordASR
-        return NemotronWordASR(model_name=model_name, device=device, prompt=prompt)
-    except ImportError as e:
-        raise ImportError(
-            "Nemotron ASR requires nemo_toolkit[asr], which is not installed.\n"
-            "Install it with:\n"
-            "  pip install 'nemo_toolkit[asr]'\n"
-            "Or install the full ERIS package with all optional dependencies:\n"
-            "  pip install -e '.[full]'"
-        ) from e
-    return NemotronWordASR(model_name=model_name, device=device, prompt=prompt)
+    # Cache key based on (model_name, device) only - prompt is constant in ERIS usage
+    cache_key = (model_name, device)
+    
+    if cache_key not in _nemotron_cache:
+        try:
+            from eris.pipeline import NemotronWordASR
+            _nemotron_cache[cache_key] = NemotronWordASR(model_name=model_name, device=device, prompt=prompt)
+        except ImportError as e:
+            raise ImportError(
+                "Nemotron ASR requires nemo_toolkit[asr], which is not installed.\n"
+                "Install it with:\n"
+                "  pip install 'nemo_toolkit[asr]'\n"
+                "Or install the full ERIS package with all optional dependencies:\n"
+                "  pip install -e '.[full]'"
+            ) from e
+    
+    return _nemotron_cache[cache_key]
 
 
 
