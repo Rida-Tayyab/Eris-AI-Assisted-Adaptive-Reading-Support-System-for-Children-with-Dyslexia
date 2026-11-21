@@ -7,6 +7,12 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![CPU Optimized](https://img.shields.io/badge/CPU-Optimized-green.svg)]()
 
+## Assessment backend
+
+The adaptive assessment module lives in [backend/](backend/README.md) (FastAPI, SQLAlchemy 2, Alembic, PostgreSQL 16).
+Quick start: `cp .env.example .env && docker compose up -d db`, then see [backend/README.md](backend/README.md).
+Project rules for contributors and Claude Code are in [CLAUDE.md](CLAUDE.md).
+
 ## What is ERIS?
 
 ERIS analyzes children's reading by combining:
