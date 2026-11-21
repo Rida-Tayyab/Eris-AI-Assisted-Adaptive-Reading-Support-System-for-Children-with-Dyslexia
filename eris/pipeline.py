@@ -501,7 +501,8 @@ class ReadingSession:
     def __init__(self, pipeline, deadline_s=None, on_segment_done=None):
         self.pipeline, self.deadline_s, self.on_segment_done = pipeline, deadline_s, on_segment_done
         self.results = []
-        self.profile = {"segments": 0, "word_status": defaultdict(int), "word_errors": defaultdict(int),
+        self.profile = {"segments": 0, "error_profile": defaultdict(int),
+                        "word_status": defaultdict(int), "word_errors": defaultdict(int),
                         "phone_opportunities": defaultdict(int), "phone_pairs": defaultdict(int),
                         "missed_deadlines": 0}
 
@@ -531,7 +532,19 @@ class ReadingSession:
             for pe in pb["phone_events"]:
                 if not res["word_events"] or pe["word_index"] in usable:
                     p["phone_opportunities"][pe["expected_phone"]] += 1
+        # Import ERROR_TYPE_NORMALIZATION to match intervention system's error type folding
+        # (phonological_omission -> phonological_substitution, since Evidence Table has no
+        # interventions studied specifically for phone omissions - same gap as word-level omission).
+        try:
+            from eris_intervention.session_bridge import ERROR_TYPE_NORMALIZATION
+        except ImportError:
+            ERROR_TYPE_NORMALIZATION = {}
         for c in res["candidate_errors"]:
+            # Tally error types with the SAME normalization used by intervention triggering,
+            # so the profile counts and the intervention policy agree on what counts as one error type.
+            error_type = c["type"]
+            normalized_type = ERROR_TYPE_NORMALIZATION.get(error_type, error_type)
+            p["error_profile"][normalized_type] += 1
             if c["type"].startswith("phonological"):
                 p["phone_pairs"][(c["expected"], c["observed"])] += 1
 
