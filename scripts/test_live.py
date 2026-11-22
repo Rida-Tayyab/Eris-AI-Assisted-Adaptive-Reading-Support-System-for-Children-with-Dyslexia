@@ -206,7 +206,9 @@ def main():
         print(f"# STAGE {stage_num}  ({len(stage_items)} item(s))")
         print(f"{'#' * 60}")
 
-        stage_results = [r for r in (test_item(engine, item, results_log) for item in stage_items) if r]
+        stage_results = [
+            r for r in (test_item(engine, item, results_log) for item in stage_items) if r
+        ]
 
         correct = sum(1 for r in stage_results if r.correct)
         print(f"\n--- Stage {stage_num} Summary ---")
