@@ -208,9 +208,13 @@ class InterventionController:
                         continue  # No eligible interventions left
                     
                     # Select from restricted list using bandit
-                    intervention_id = select_intervention(
-                        self.learner_matrix, error_type, restricted, self.epsilon
-                    )
+                    # Select from restricted using epsilon-greedy inline
+                    import random
+                    if random.random() < self.epsilon:
+                        intervention_id = random.choice(restricted)
+                    else:
+                        q_vals = self.learner_matrix.get(error_type, {})
+                        intervention_id = max(restricted, key=lambda x: q_vals.get(x, 0.5))
                     # Falls through to normal pending/history tracking below
                 else:
                     # Gap < 3s or timestamps unavailable - normal processing
