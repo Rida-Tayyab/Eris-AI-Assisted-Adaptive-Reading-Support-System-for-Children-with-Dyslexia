@@ -45,16 +45,11 @@ real-time streaming detection.
 """
 from typing import Any, Dict, List, Optional
 
+from eris.error_types import ERROR_TYPE_NORMALIZATION, NON_ERROR_TYPES
 from .engine import on_error_detected, on_recovery_observed
 
-# See DECISION 1 above.
-ERROR_TYPE_NORMALIZATION: Dict[str, str] = {
-    "phonological_omission": "phonological_substitution",
-}
-
-# word_substitution and insertion are NOT error types - they are internal diagnostic
-# categories that should not trigger interventions. Filter them out before processing.
-NON_ERROR_TYPES = {"word_substitution", "insertion"}
+# See DECISION 1 above - ERROR_TYPE_NORMALIZATION defined in eris/error_types.py
+# See NON_ERROR_TYPES comment in eris/error_types.py
 
 # hesitation is a valid error type, but intervention is intentionally paused pending
 # SCRUM-108 (real-time streaming support). Detection still happens and counts are
