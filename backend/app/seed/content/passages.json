@@ -1,0 +1,1089 @@
+{
+  "meta": {
+    "status": "Draft content: needs review by the remedial therapist before real use.",
+    "source": "docs/assessment-exercises.json (SCRUM-108) plus one new passage per level (P1C-P4C).",
+    "language": "en"
+  },
+  "passages": [
+    {
+      "seed_key": "P1A",
+      "level": 1,
+      "title": "Sam's Dog",
+      "text": "Sam has a dog. The dog is big and red. Sam and the dog run to the van. The dog sits on the mat. Sam can pat the dog.",
+      "word_count": 29,
+      "active": true,
+      "questions": [
+        {
+          "seed_key": "P1A_Q1",
+          "type": "literal",
+          "question": "What does Sam have?",
+          "options": [
+            {
+              "id": "a",
+              "text": "a cat"
+            },
+            {
+              "id": "b",
+              "text": "a dog"
+            },
+            {
+              "id": "c",
+              "text": "a van"
+            }
+          ],
+          "correct_option": "b"
+        },
+        {
+          "seed_key": "P1A_Q2",
+          "type": "sequencing",
+          "question": "After the dog ran to the van, what did it do?",
+          "options": [
+            {
+              "id": "a",
+              "text": "ran home"
+            },
+            {
+              "id": "b",
+              "text": "ate"
+            },
+            {
+              "id": "c",
+              "text": "sat on the mat"
+            }
+          ],
+          "correct_option": "c"
+        },
+        {
+          "seed_key": "P1A_Q3",
+          "type": "inference",
+          "question": "How does Sam feel about the dog?",
+          "options": [
+            {
+              "id": "a",
+              "text": "he likes it"
+            },
+            {
+              "id": "b",
+              "text": "he is cross"
+            },
+            {
+              "id": "c",
+              "text": "he is scared"
+            }
+          ],
+          "correct_option": "a"
+        },
+        {
+          "seed_key": "P1A_Q4",
+          "type": "main_idea",
+          "question": "What is this story mostly about?",
+          "options": [
+            {
+              "id": "a",
+              "text": "a red van"
+            },
+            {
+              "id": "b",
+              "text": "Sam and his dog"
+            },
+            {
+              "id": "c",
+              "text": "a big mat"
+            }
+          ],
+          "correct_option": "b"
+        }
+      ]
+    },
+    {
+      "seed_key": "P1B",
+      "level": 1,
+      "title": "The Hen",
+      "text": "Meg has a hen. The hen sits in a pen. The sun is hot, so the hen has a sip. Then the hen lays an egg. Meg is glad.",
+      "word_count": 29,
+      "active": true,
+      "questions": [
+        {
+          "seed_key": "P1B_Q1",
+          "type": "literal",
+          "question": "Where does the hen sit?",
+          "options": [
+            {
+              "id": "a",
+              "text": "on a bed"
+            },
+            {
+              "id": "b",
+              "text": "in a van"
+            },
+            {
+              "id": "c",
+              "text": "in a pen"
+            }
+          ],
+          "correct_option": "c"
+        },
+        {
+          "seed_key": "P1B_Q2",
+          "type": "sequencing",
+          "question": "What did the hen do just before she laid an egg?",
+          "options": [
+            {
+              "id": "a",
+              "text": "had a sip"
+            },
+            {
+              "id": "b",
+              "text": "sat on Meg"
+            },
+            {
+              "id": "c",
+              "text": "ran away"
+            }
+          ],
+          "correct_option": "a"
+        },
+        {
+          "seed_key": "P1B_Q3",
+          "type": "inference",
+          "question": "Why did the hen have a sip?",
+          "options": [
+            {
+              "id": "a",
+              "text": "she was sad"
+            },
+            {
+              "id": "b",
+              "text": "the sun was hot"
+            },
+            {
+              "id": "c",
+              "text": "Meg told her to"
+            }
+          ],
+          "correct_option": "b"
+        },
+        {
+          "seed_key": "P1B_Q4",
+          "type": "vocabulary",
+          "question": "\"Meg is glad.\" What does glad mean?",
+          "options": [
+            {
+              "id": "a",
+              "text": "cross"
+            },
+            {
+              "id": "b",
+              "text": "tired"
+            },
+            {
+              "id": "c",
+              "text": "happy"
+            }
+          ],
+          "correct_option": "c"
+        }
+      ]
+    },
+    {
+      "seed_key": "P1C",
+      "level": 1,
+      "title": "Tom's Bag",
+      "text": "Tom has a red bag. He puts a cup and a hat in the bag. Tom runs up the hill. He sits on a log and has a nap.",
+      "word_count": 29,
+      "active": true,
+      "questions": [
+        {
+          "seed_key": "P1C_Q1",
+          "type": "literal",
+          "question": "What colour is Tom's bag?",
+          "options": [
+            {
+              "id": "a",
+              "text": "red"
+            },
+            {
+              "id": "b",
+              "text": "blue"
+            },
+            {
+              "id": "c",
+              "text": "green"
+            }
+          ],
+          "correct_option": "a"
+        },
+        {
+          "seed_key": "P1C_Q2",
+          "type": "sequencing",
+          "question": "What does Tom do after he runs up the hill?",
+          "options": [
+            {
+              "id": "a",
+              "text": "goes to bed"
+            },
+            {
+              "id": "b",
+              "text": "sits on a log"
+            },
+            {
+              "id": "c",
+              "text": "gets a cup"
+            }
+          ],
+          "correct_option": "b"
+        },
+        {
+          "seed_key": "P1C_Q3",
+          "type": "inference",
+          "question": "Why do you think Tom has a nap?",
+          "options": [
+            {
+              "id": "a",
+              "text": "he is hungry"
+            },
+            {
+              "id": "b",
+              "text": "he is cold"
+            },
+            {
+              "id": "c",
+              "text": "he is tired"
+            }
+          ],
+          "correct_option": "c"
+        },
+        {
+          "seed_key": "P1C_Q4",
+          "type": "vocabulary",
+          "question": "What is a nap?",
+          "options": [
+            {
+              "id": "a",
+              "text": "a short sleep"
+            },
+            {
+              "id": "b",
+              "text": "a long walk"
+            },
+            {
+              "id": "c",
+              "text": "a big meal"
+            }
+          ],
+          "correct_option": "a"
+        }
+      ]
+    },
+    {
+      "seed_key": "P2A",
+      "level": 2,
+      "title": "The Fish Trip",
+      "text": "Ben and his dad went to the pond to fish. Ben put a worm on the hook. He felt a tug. Ben pulled hard and up came a big fish! It was shiny and wet. Ben gave the fish a quick look, then let it swim back.",
+      "word_count": 47,
+      "active": true,
+      "questions": [
+        {
+          "seed_key": "P2A_Q1",
+          "type": "literal",
+          "question": "What did Ben put on the hook?",
+          "options": [
+            {
+              "id": "a",
+              "text": "bread"
+            },
+            {
+              "id": "b",
+              "text": "a worm"
+            },
+            {
+              "id": "c",
+              "text": "a stone"
+            }
+          ],
+          "correct_option": "b"
+        },
+        {
+          "seed_key": "P2A_Q2",
+          "type": "sequencing",
+          "question": "What happened right after Ben felt a tug?",
+          "options": [
+            {
+              "id": "a",
+              "text": "he went home"
+            },
+            {
+              "id": "b",
+              "text": "he let the fish go"
+            },
+            {
+              "id": "c",
+              "text": "he pulled hard"
+            }
+          ],
+          "correct_option": "c"
+        },
+        {
+          "seed_key": "P2A_Q3",
+          "type": "inference",
+          "question": "Why do you think Ben let the fish swim back?",
+          "options": [
+            {
+              "id": "a",
+              "text": "he wanted it to be safe in the pond"
+            },
+            {
+              "id": "b",
+              "text": "the fish bit him"
+            },
+            {
+              "id": "c",
+              "text": "his dad said to eat it"
+            }
+          ],
+          "correct_option": "a"
+        },
+        {
+          "seed_key": "P2A_Q4",
+          "type": "vocabulary",
+          "question": "What does shiny mean?",
+          "options": [
+            {
+              "id": "a",
+              "text": "dull"
+            },
+            {
+              "id": "b",
+              "text": "bright and glossy"
+            },
+            {
+              "id": "c",
+              "text": "heavy"
+            }
+          ],
+          "correct_option": "b"
+        }
+      ]
+    },
+    {
+      "seed_key": "P2B",
+      "level": 2,
+      "title": "Rain Day",
+      "text": "It was a wet day, so Tess could not play on the swings. She got a box of crayons and a big sheet of paper. First she drew a black cloud. Next she drew a yellow sun. Then the rain stopped, and Tess ran out to the swings.",
+      "word_count": 48,
+      "active": true,
+      "questions": [
+        {
+          "seed_key": "P2B_Q1",
+          "type": "literal",
+          "question": "Why could Tess not play on the swings?",
+          "options": [
+            {
+              "id": "a",
+              "text": "she was sick"
+            },
+            {
+              "id": "b",
+              "text": "the swings were broken"
+            },
+            {
+              "id": "c",
+              "text": "it was a wet day"
+            }
+          ],
+          "correct_option": "c"
+        },
+        {
+          "seed_key": "P2B_Q2",
+          "type": "sequencing",
+          "question": "What did Tess draw first?",
+          "options": [
+            {
+              "id": "a",
+              "text": "a black cloud"
+            },
+            {
+              "id": "b",
+              "text": "a yellow sun"
+            },
+            {
+              "id": "c",
+              "text": "the swings"
+            }
+          ],
+          "correct_option": "a"
+        },
+        {
+          "seed_key": "P2B_Q3",
+          "type": "inference",
+          "question": "What do you think Tess wanted when she drew the sun?",
+          "options": [
+            {
+              "id": "a",
+              "text": "more crayons"
+            },
+            {
+              "id": "b",
+              "text": "the rain to stop"
+            },
+            {
+              "id": "c",
+              "text": "a bigger paper"
+            }
+          ],
+          "correct_option": "b"
+        },
+        {
+          "seed_key": "P2B_Q4",
+          "type": "vocabulary",
+          "question": "What are crayons?",
+          "options": [
+            {
+              "id": "a",
+              "text": "things to eat"
+            },
+            {
+              "id": "b",
+              "text": "toys to ride"
+            },
+            {
+              "id": "c",
+              "text": "sticks of colour for drawing"
+            }
+          ],
+          "correct_option": "c"
+        }
+      ]
+    },
+    {
+      "seed_key": "P2C",
+      "level": 2,
+      "title": "The Cake Sale",
+      "text": "Lily and her mom made a cake for the school sale. First they mixed the eggs and flour in a bowl. Then Mom put the cake in the oven. When it was ready, Lily spread pink icing on top. Lots of kids came to buy a slice, and Lily felt proud.",
+      "word_count": 51,
+      "active": true,
+      "questions": [
+        {
+          "seed_key": "P2C_Q1",
+          "type": "literal",
+          "question": "What did Lily and her mom make?",
+          "options": [
+            {
+              "id": "a",
+              "text": "a cake"
+            },
+            {
+              "id": "b",
+              "text": "a pie"
+            },
+            {
+              "id": "c",
+              "text": "bread"
+            }
+          ],
+          "correct_option": "a"
+        },
+        {
+          "seed_key": "P2C_Q2",
+          "type": "sequencing",
+          "question": "What did Mom do right after they mixed the eggs and flour?",
+          "options": [
+            {
+              "id": "a",
+              "text": "added pink icing"
+            },
+            {
+              "id": "b",
+              "text": "put the cake in the oven"
+            },
+            {
+              "id": "c",
+              "text": "sold a slice"
+            }
+          ],
+          "correct_option": "b"
+        },
+        {
+          "seed_key": "P2C_Q3",
+          "type": "inference",
+          "question": "Why did Lily feel proud?",
+          "options": [
+            {
+              "id": "a",
+              "text": "the cake was cold"
+            },
+            {
+              "id": "b",
+              "text": "Mom was cross"
+            },
+            {
+              "id": "c",
+              "text": "kids wanted to buy her cake"
+            }
+          ],
+          "correct_option": "c"
+        },
+        {
+          "seed_key": "P2C_Q4",
+          "type": "vocabulary",
+          "question": "What is icing?",
+          "options": [
+            {
+              "id": "a",
+              "text": "a sweet topping for a cake"
+            },
+            {
+              "id": "b",
+              "text": "a kind of flour"
+            },
+            {
+              "id": "c",
+              "text": "a cold drink"
+            }
+          ],
+          "correct_option": "a"
+        }
+      ]
+    },
+    {
+      "seed_key": "P3A",
+      "level": 3,
+      "title": "The Lost Kitten",
+      "text": "On Saturday morning, Mia heard a soft cry from under the porch. She knelt down and saw a tiny gray kitten, shaking in the cold rain. Mia wrapped it in her warm scarf and carried it inside. Her mother gave the kitten some milk. By evening the kitten was purring on the sofa, and Mia named it Pebble.",
+      "word_count": 58,
+      "active": true,
+      "questions": [
+        {
+          "seed_key": "P3A_Q1",
+          "type": "literal",
+          "question": "Where did Mia hear the cry?",
+          "options": [
+            {
+              "id": "a",
+              "text": "in the kitchen"
+            },
+            {
+              "id": "b",
+              "text": "under the porch"
+            },
+            {
+              "id": "c",
+              "text": "at school"
+            }
+          ],
+          "correct_option": "b"
+        },
+        {
+          "seed_key": "P3A_Q2",
+          "type": "sequencing",
+          "question": "What did Mia do right after she saw the kitten?",
+          "options": [
+            {
+              "id": "a",
+              "text": "gave it milk"
+            },
+            {
+              "id": "b",
+              "text": "named it Pebble"
+            },
+            {
+              "id": "c",
+              "text": "wrapped it in her scarf"
+            }
+          ],
+          "correct_option": "c"
+        },
+        {
+          "seed_key": "P3A_Q3",
+          "type": "inference",
+          "question": "Why did Mia wrap the kitten in her scarf?",
+          "options": [
+            {
+              "id": "a",
+              "text": "to keep it warm"
+            },
+            {
+              "id": "b",
+              "text": "to hide it"
+            },
+            {
+              "id": "c",
+              "text": "to play with it"
+            }
+          ],
+          "correct_option": "a"
+        },
+        {
+          "seed_key": "P3A_Q4",
+          "type": "vocabulary",
+          "question": "What does purring mean?",
+          "options": [
+            {
+              "id": "a",
+              "text": "a loud bark"
+            },
+            {
+              "id": "b",
+              "text": "a soft happy sound a cat makes"
+            },
+            {
+              "id": "c",
+              "text": "a cry of pain"
+            }
+          ],
+          "correct_option": "b"
+        }
+      ]
+    },
+    {
+      "seed_key": "P3B",
+      "level": 3,
+      "title": "The Garden",
+      "text": "Every spring, Grandpa and Omar plant a vegetable garden behind the house. First they dig the soil and make straight rows. Then they drop tiny seeds into the ground and cover them gently. Each day Omar waters the plants. After a few weeks, green leaves push up through the dirt, and Omar jumps with excitement.",
+      "word_count": 55,
+      "active": true,
+      "questions": [
+        {
+          "seed_key": "P3B_Q1",
+          "type": "literal",
+          "question": "Where is the garden?",
+          "options": [
+            {
+              "id": "a",
+              "text": "at school"
+            },
+            {
+              "id": "b",
+              "text": "on the roof"
+            },
+            {
+              "id": "c",
+              "text": "behind the house"
+            }
+          ],
+          "correct_option": "c"
+        },
+        {
+          "seed_key": "P3B_Q2",
+          "type": "sequencing",
+          "question": "What do Grandpa and Omar do before they drop the seeds?",
+          "options": [
+            {
+              "id": "a",
+              "text": "dig the soil and make rows"
+            },
+            {
+              "id": "b",
+              "text": "water the plants"
+            },
+            {
+              "id": "c",
+              "text": "pick the leaves"
+            }
+          ],
+          "correct_option": "a"
+        },
+        {
+          "seed_key": "P3B_Q3",
+          "type": "inference",
+          "question": "Why does Omar water the plants each day?",
+          "options": [
+            {
+              "id": "a",
+              "text": "because it is hot"
+            },
+            {
+              "id": "b",
+              "text": "so the plants can grow"
+            },
+            {
+              "id": "c",
+              "text": "because the soil is wet"
+            }
+          ],
+          "correct_option": "b"
+        },
+        {
+          "seed_key": "P3B_Q4",
+          "type": "vocabulary",
+          "question": "What does gently mean?",
+          "options": [
+            {
+              "id": "a",
+              "text": "very fast"
+            },
+            {
+              "id": "b",
+              "text": "loudly"
+            },
+            {
+              "id": "c",
+              "text": "in a soft, careful way"
+            }
+          ],
+          "correct_option": "c"
+        }
+      ]
+    },
+    {
+      "seed_key": "P3C",
+      "level": 3,
+      "title": "The River Visit",
+      "text": "Last Friday, Noah's class walked to the river to study the water. Each child carried a net and a small jar. Noah scooped up a tadpole and watched it wiggle in the jar. His teacher explained that tadpoles slowly grow into frogs. Before leaving, the class carefully poured the creatures back into the river.",
+      "word_count": 54,
+      "active": true,
+      "questions": [
+        {
+          "seed_key": "P3C_Q1",
+          "type": "literal",
+          "question": "Where did Noah's class walk to?",
+          "options": [
+            {
+              "id": "a",
+              "text": "the river"
+            },
+            {
+              "id": "b",
+              "text": "the zoo"
+            },
+            {
+              "id": "c",
+              "text": "the park"
+            }
+          ],
+          "correct_option": "a"
+        },
+        {
+          "seed_key": "P3C_Q2",
+          "type": "sequencing",
+          "question": "What did the class do just before they left?",
+          "options": [
+            {
+              "id": "a",
+              "text": "scooped up a tadpole"
+            },
+            {
+              "id": "b",
+              "text": "poured the creatures back into the river"
+            },
+            {
+              "id": "c",
+              "text": "carried nets and jars"
+            }
+          ],
+          "correct_option": "b"
+        },
+        {
+          "seed_key": "P3C_Q3",
+          "type": "inference",
+          "question": "Why did the class pour the creatures back into the river?",
+          "options": [
+            {
+              "id": "a",
+              "text": "they wanted to take them home"
+            },
+            {
+              "id": "b",
+              "text": "the jars were full of mud"
+            },
+            {
+              "id": "c",
+              "text": "the river is where they live"
+            }
+          ],
+          "correct_option": "c"
+        },
+        {
+          "seed_key": "P3C_Q4",
+          "type": "vocabulary",
+          "question": "What is a tadpole?",
+          "options": [
+            {
+              "id": "a",
+              "text": "a baby frog"
+            },
+            {
+              "id": "b",
+              "text": "a small bird"
+            },
+            {
+              "id": "c",
+              "text": "a kind of fish"
+            }
+          ],
+          "correct_option": "a"
+        }
+      ]
+    },
+    {
+      "seed_key": "P4A",
+      "level": 4,
+      "title": "The Lighthouse",
+      "text": "For more than a hundred years, a lighthouse has stood on the rocky edge of the island. Every night, its bright beam sweeps across the dark water to warn sailors about the dangerous rocks. Long ago, a keeper had to climb the narrow stairs each evening to light the lamp. Today the light turns on by itself, but visitors still enjoy climbing to the top. From there, they can see ships sailing far away and watch the sun disappear into the sea.",
+      "word_count": 82,
+      "active": true,
+      "questions": [
+        {
+          "seed_key": "P4A_Q1",
+          "type": "literal",
+          "question": "What does the beam warn sailors about?",
+          "options": [
+            {
+              "id": "a",
+              "text": "storms"
+            },
+            {
+              "id": "b",
+              "text": "dangerous rocks"
+            },
+            {
+              "id": "c",
+              "text": "other ships"
+            }
+          ],
+          "correct_option": "b"
+        },
+        {
+          "seed_key": "P4A_Q2",
+          "type": "sequencing",
+          "question": "Which happened first in the lighthouse's history?",
+          "options": [
+            {
+              "id": "a",
+              "text": "the light began turning on by itself"
+            },
+            {
+              "id": "b",
+              "text": "visitors began climbing to the top"
+            },
+            {
+              "id": "c",
+              "text": "a keeper lit the lamp by hand"
+            }
+          ],
+          "correct_option": "c"
+        },
+        {
+          "seed_key": "P4A_Q3",
+          "type": "inference",
+          "question": "Why do visitors enjoy climbing to the top?",
+          "options": [
+            {
+              "id": "a",
+              "text": "they get a wide view of the sea"
+            },
+            {
+              "id": "b",
+              "text": "they are paid"
+            },
+            {
+              "id": "c",
+              "text": "they must light the lamp"
+            }
+          ],
+          "correct_option": "a"
+        },
+        {
+          "seed_key": "P4A_Q4",
+          "type": "vocabulary",
+          "question": "What does dangerous mean?",
+          "options": [
+            {
+              "id": "a",
+              "text": "very old"
+            },
+            {
+              "id": "b",
+              "text": "likely to cause harm"
+            },
+            {
+              "id": "c",
+              "text": "very bright"
+            }
+          ],
+          "correct_option": "b"
+        }
+      ]
+    },
+    {
+      "seed_key": "P4B",
+      "level": 4,
+      "title": "Honey Bees",
+      "text": "Honey bees work together in a busy home called a hive. Each bee has a special job. Some bees collect sweet nectar from flowers, while others guard the entrance to protect the hive from enemies. Inside, young bees clean the cells and feed the babies. When a worker finds a good patch of flowers, she performs a little dance to tell the others where to go. Without this teamwork, the hive could not survive.",
+      "word_count": 74,
+      "active": true,
+      "questions": [
+        {
+          "seed_key": "P4B_Q1",
+          "type": "literal",
+          "question": "What is a bee's home called?",
+          "options": [
+            {
+              "id": "a",
+              "text": "a nest"
+            },
+            {
+              "id": "b",
+              "text": "a den"
+            },
+            {
+              "id": "c",
+              "text": "a hive"
+            }
+          ],
+          "correct_option": "c"
+        },
+        {
+          "seed_key": "P4B_Q2",
+          "type": "sequencing",
+          "question": "What does a worker bee do after she finds good flowers?",
+          "options": [
+            {
+              "id": "a",
+              "text": "dances to tell the others"
+            },
+            {
+              "id": "b",
+              "text": "cleans the cells"
+            },
+            {
+              "id": "c",
+              "text": "guards the entrance"
+            }
+          ],
+          "correct_option": "a"
+        },
+        {
+          "seed_key": "P4B_Q3",
+          "type": "inference",
+          "question": "Why is teamwork important for the hive?",
+          "options": [
+            {
+              "id": "a",
+              "text": "bees are lonely"
+            },
+            {
+              "id": "b",
+              "text": "each bee does a job the hive needs"
+            },
+            {
+              "id": "c",
+              "text": "bees are fast"
+            }
+          ],
+          "correct_option": "b"
+        },
+        {
+          "seed_key": "P4B_Q4",
+          "type": "main_idea",
+          "question": "What is this passage mostly about?",
+          "options": [
+            {
+              "id": "a",
+              "text": "how to make honey"
+            },
+            {
+              "id": "b",
+              "text": "why flowers are sweet"
+            },
+            {
+              "id": "c",
+              "text": "how bees work together"
+            }
+          ],
+          "correct_option": "c"
+        }
+      ]
+    },
+    {
+      "seed_key": "P4C",
+      "level": 4,
+      "title": "Life in the Desert",
+      "text": "Deserts are among the driest places on Earth, yet many animals live there. Camels store fat in their humps, which helps them travel for days without food. Small creatures, such as lizards, hide beneath rocks during the scorching afternoon heat and search for insects when the air cools at night. Plants like cactuses collect rainwater in thick stems, so they can survive long periods of drought. Although the desert seems empty, it is full of clever survivors.",
+      "word_count": 77,
+      "active": true,
+      "questions": [
+        {
+          "seed_key": "P4C_Q1",
+          "type": "literal",
+          "question": "Where do camels store fat?",
+          "options": [
+            {
+              "id": "a",
+              "text": "in their humps"
+            },
+            {
+              "id": "b",
+              "text": "in their legs"
+            },
+            {
+              "id": "c",
+              "text": "in their feet"
+            }
+          ],
+          "correct_option": "a"
+        },
+        {
+          "seed_key": "P4C_Q2",
+          "type": "sequencing",
+          "question": "What do lizards do before they search for insects at night?",
+          "options": [
+            {
+              "id": "a",
+              "text": "dig for water"
+            },
+            {
+              "id": "b",
+              "text": "hide beneath rocks"
+            },
+            {
+              "id": "c",
+              "text": "travel for days"
+            }
+          ],
+          "correct_option": "b"
+        },
+        {
+          "seed_key": "P4C_Q3",
+          "type": "inference",
+          "question": "Why do you think lizards hide during the afternoon?",
+          "options": [
+            {
+              "id": "a",
+              "text": "they are afraid of camels"
+            },
+            {
+              "id": "b",
+              "text": "they are sleeping"
+            },
+            {
+              "id": "c",
+              "text": "it is too hot to be outside"
+            }
+          ],
+          "correct_option": "c"
+        },
+        {
+          "seed_key": "P4C_Q4",
+          "type": "main_idea",
+          "question": "What is this passage mostly about?",
+          "options": [
+            {
+              "id": "a",
+              "text": "how living things survive in deserts"
+            },
+            {
+              "id": "b",
+              "text": "why camels have humps"
+            },
+            {
+              "id": "c",
+              "text": "how to grow a cactus"
+            }
+          ],
+          "correct_option": "a"
+        }
+      ]
+    }
+  ]
+}
