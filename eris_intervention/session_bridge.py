@@ -1,4 +1,4 @@
-"""eris_intervention/session_bridge.py - SCRUM-107 Phase 1-3: the live-session wiring
+﻿"""eris_intervention/session_bridge.py - SCRUM-107 Phase 1-3: the live-session wiring
 Kiro's investigation found was still missing (the "recovery tracker" - everything else
 turned out to already exist in eris/pipeline.py and eris/service.py).
 
@@ -36,6 +36,7 @@ not a clinically-chosen value.
 """
 from typing import Any, Dict, List, Optional
 
+from .eligibility import eligible_interventions_for
 from .engine import on_error_detected, on_recovery_observed
 
 # See DECISION 1 above.
@@ -70,7 +71,7 @@ def _compute_hesitation_gap(error: Dict[str, Any], result: Dict[str, Any]) -> Op
     Returns gap in seconds between the word before and word after the hesitation,
     or None if timestamps unavailable.
     
-    Word timestamp structure from transcribe_words(): {" word": str, "start": float, "end": float}
+    Word timestamp structure from transcribe_words(): {"word": str, "start": float, "end": float}
     """
     if error.get("type") != "hesitation":
         return None
@@ -176,7 +177,6 @@ class InterventionController:
                 continue
             handled_types.add(error_type)
 
-
             # Special handling for hesitation: tier by gap duration
             if error_type == "hesitation":
                 gap_duration = _compute_hesitation_gap(error, result)
@@ -197,25 +197,20 @@ class InterventionController:
                 
                 elif gap_duration is not None and gap_duration >= 3.0:
                     # Tier 1 (3s-6s): Bandit selection from restricted list (no pronunciation_playback)
-                    from .eligibility import eligible_interventions_for
-                    from .selector import select_intervention
-                    
                     eligible = eligible_interventions_for(error_type)
-                    # Remove pronunciation_playback - reserved for tier 2
                     restricted = [i for i in eligible if i != "pronunciation_playback"]
                     
                     if not restricted:
                         continue  # No eligible interventions left
                     
-                    # Select from restricted list using bandit
-                    # Select from restricted using epsilon-greedy inline
-                    import random
-                    if random.random() < self.epsilon:
-                        intervention_id = random.choice(restricted)
-                    else:
-                        q_vals = self.learner_matrix.get(error_type, {})
-                        intervention_id = max(restricted, key=lambda x: q_vals.get(x, 0.5))
-                    # Falls through to normal pending/history tracking below
+                    # Use on_error_detected() with restricted candidates - this ensures
+                    # proper logging to intervention_history so on_recovery_observed()
+                    # can resolve it later and update the Q-matrix
+                    intervention_id = on_error_detected(
+                        self.learner_state, self.learner_matrix,
+                        error_type, segment_id, epsilon=self.epsilon,
+                        candidates=restricted,
+                    )
                 else:
                     # Gap < 3s or timestamps unavailable - normal processing
                     intervention_id = on_error_detected(
@@ -228,6 +223,7 @@ class InterventionController:
                     self.learner_state, self.learner_matrix,
                     error_type, segment_id, epsilon=self.epsilon,
                 )
+            
             if intervention_id is None:
                 continue  # nothing eligible for this error_type - nothing to show
 
@@ -244,3 +240,4 @@ class InterventionController:
 
         self.last_interventions = triggered
         return triggered
+

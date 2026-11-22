@@ -1,4 +1,4 @@
-"""eris_intervention/engine.py - SCRUM-105: orchestration for the vertical slice.
+﻿"""eris_intervention/engine.py - SCRUM-105: orchestration for the vertical slice.
 
 Two entry points, matching the two halves of the detect -> intervene -> observe -> learn
 loop:
@@ -12,7 +12,7 @@ version of the full loop that still actually closes end to end, so every later u
 (Thompson Sampling, personalization fading, composite reward) has a working baseline to
 beat. See test_vertical_slice.py for proof this loop actually learns, not just runs.
 """
-from typing import Optional
+from typing import List, Optional
 
 from .reward import observe_recovery
 from .selector import select_intervention
@@ -26,12 +26,27 @@ def on_error_detected(
     error_type: str,
     item_id: str,
     epsilon: float = 0.2,
+    candidates: Optional[List[str]] = None,
 ) -> Optional[str]:
     """Picks an intervention for this error, logs it as pending (reward=None) in the
     learner's intervention_history, bumps the raw error_profile count, and returns the
     intervention_id to actually show - or None if nothing was eligible (caller must fall
-    back to showing no intervention, not crash)."""
-    intervention_id = select_intervention(error_type, learner_matrix, epsilon=epsilon)
+    back to showing no intervention, not crash).
+    
+    Args:
+        learner_state: State dict containing intervention_history and error_profile
+        learner_matrix: Q-value matrix for this learner
+        error_type: Type of error detected
+        item_id: Identifier for the item/segment where error occurred
+        epsilon: Exploration rate (default 0.2)
+        candidates: Optional list of intervention ids to select from. When provided,
+                   restricts selection to this list instead of all eligible interventions.
+                   When None (the default), behaves exactly as before - all existing call
+                   sites keep working unchanged.
+    """
+    intervention_id = select_intervention(
+        error_type, learner_matrix, epsilon=epsilon, candidates=candidates
+    )
 
     learner_state["error_profile"][error_type] = (
         learner_state["error_profile"].get(error_type, 0) + 1

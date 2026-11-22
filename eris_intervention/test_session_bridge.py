@@ -1,4 +1,4 @@
-"""Test for SCRUM-107's live-session recovery tracker (session_bridge.py).
+﻿"""Test for SCRUM-107's live-session recovery tracker (session_bridge.py).
 
 Uses fabricated `result` dicts shaped like eris/pipeline.py's fuse() output (per Kiro's
 investigation report), NOT invented from scratch - each candidate_errors entry has
@@ -275,9 +275,14 @@ def test_hesitation_mid_tier_3_to_6s():
     eligible = eligible_interventions_for("hesitation")
     assert intervention["intervention_id"] in eligible
     
+    # Should be logged to intervention_history (for Q-learning)
+    assert len(learner_state["intervention_history"]) == 1,         f"Expected 1 history entry, got {len(learner_state['intervention_history'])}"
+    
     # Should be in pending (tracked for recovery)
     assert len(controller._pending) == 1
     
+    print("hesitation with no timestamps uses fallback: PASSED")
+
     print(f"hesitation mid-tier (3.7s gap) selected {intervention['intervention_id']}: PASSED")
 
 
@@ -348,6 +353,8 @@ def test_hesitation_short_gap_normal_processing():
     assert len(controller.last_interventions) == 1
     assert len(controller._pending) == 1
     
+    print("hesitation with no timestamps uses fallback: PASSED")
+
     print("hesitation short gap (1.2s) uses normal processing: PASSED")
 
 
@@ -372,6 +379,59 @@ def test_hesitation_no_timestamps_fallback():
     
     print("hesitation with no timestamps uses fallback: PASSED")
 
+    
+
+def test_hesitation_mid_tier_learning_roundtrip():
+    """Proves mid-tier interventions actually update the Q-matrix after recovery observation."""
+    learner_state = new_learner_state()
+    learner_matrix = new_learner_matrix(build_shared_matrix())
+    controller = InterventionController(learner_state, learner_matrix, epsilon=0.0)
+    
+    # Segment 1: 3.7s hesitation triggers mid-tier intervention
+    result1 = {
+        "segment_id": "seg_1",
+        "asr": {
+            "words": [
+                {"word": "the", "start": 0.5, "end": 0.8},
+                {"word": "cat", "start": 4.5, "end": 5.0},  # 3.7s gap
+            ]
+        },
+        "candidate_errors": [
+            {"type": "hesitation", "word": "cat", "word_index": 1, "reliability": "medium"},
+        ],
+    }
+    
+    controller.on_segment_done(result1)
+    
+    # Capture which intervention was selected
+    assert len(controller.last_interventions) == 1
+    intervention_id = controller.last_interventions[0]["intervention_id"]
+    assert intervention_id != "pronunciation_playback", "Mid-tier should not select pronunciation_playback"
+    
+    # Capture Q-value before recovery
+    q_before = learner_matrix["hesitation"].get(intervention_id, 0.5)
+    
+    # Segment 2: No hesitation recurs (recovery observed)
+    result2 = {
+        "segment_id": "seg_2",
+        "asr": {"words": [{"word": "sat", "start": 0.0, "end": 0.5}]},
+        "candidate_errors": [],  # No errors - recovery!
+    }
+    
+    controller.on_segment_done(result2)
+    
+    # Q-value should have increased (reward=1.0 for recovery)
+    q_after = learner_matrix["hesitation"].get(intervention_id, 0.5)
+    assert q_after > q_before,         f"Q-value did not increase after recovery: {q_before} -> {q_after}"
+    
+    # The intervention should have been resolved (reward filled in)
+    history = learner_state["intervention_history"]
+    assert len(history) == 1
+    assert history[0]["reward"] is not None,         f"Reward was not filled in: {history[0]}"
+    assert history[0]["reward"] == 1.0, "Expected reward=1.0 for recovery"
+    
+    print(f"hesitation mid-tier learning roundtrip: Q({intervention_id}) {q_before:.3f} -> {q_after:.3f}: PASSED")
+
 
 if __name__ == "__main__":
     # Run all tests
@@ -381,4 +441,9 @@ if __name__ == "__main__":
     test_hesitation_severe_tier_6s_plus()
     test_hesitation_short_gap_normal_processing()
     test_hesitation_no_timestamps_fallback()
+    test_hesitation_mid_tier_learning_roundtrip()
     print("ALL NEW TESTS PASSED")
+
+
+
+
