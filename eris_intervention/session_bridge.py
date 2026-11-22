@@ -43,18 +43,70 @@ ERROR_TYPE_NORMALIZATION: Dict[str, str] = {
     "phonological_omission": "phonological_substitution",
 }
 
+# word_substitution and insertion are NOT error types - they are internal diagnostic
+# categories that should not trigger interventions. Filter them out before processing.
+NON_ERROR_TYPES = {"word_substitution", "insertion"}
+
 # See DECISION 2 above.
 DEFAULT_MIN_RELIABILITY = "medium"
 _RELIABILITY_RANK = {"low": 0, "candidate": 1, "medium": 2, "high": 3}
 
 
-def _normalize_error_type(raw_type: str) -> str:
+def _normalize_error_type(raw_type: str) -> Optional[str]:
+    """Normalize error type, returning None for non-error diagnostic categories."""
+    if raw_type in NON_ERROR_TYPES:
+        return None
     return ERROR_TYPE_NORMALIZATION.get(raw_type, raw_type)
 
 
 def _meets_reliability(error: Dict[str, Any], min_reliability: str) -> bool:
     threshold = _RELIABILITY_RANK.get(min_reliability, 2)
     return _RELIABILITY_RANK.get(error.get("reliability"), 0) >= threshold
+
+
+def _compute_hesitation_gap(error: Dict[str, Any], result: Dict[str, Any]) -> Optional[float]:
+    """Compute actual pause duration for a hesitation error from word timestamps.
+    
+    Returns gap in seconds between the word before and word after the hesitation,
+    or None if timestamps unavailable.
+    
+    Word timestamp structure from transcribe_words(): {" word": str, "start": float, "end": float}
+    """
+    if error.get("type") != "hesitation":
+        return None
+    
+    # Get word_index from the hesitation error
+    word_index = error.get("word_index")
+    if word_index is None:
+        return None
+    
+    # Get word timestamps from ASR
+    asr = result.get("asr")
+    if not asr or not asr.get("words"):
+        return None
+    
+    words = asr["words"]
+    
+    # Find the word at word_index (the word AFTER the hesitation)
+    if word_index >= len(words):
+        return None
+    
+    current_word = words[word_index]
+    if current_word.get("start") is None:
+        return None
+    
+    # Find the previous word (before the hesitation)
+    if word_index == 0:
+        # Hesitation before first word - use onset latency
+        return current_word["start"]
+    
+    prev_word = words[word_index - 1]
+    if prev_word.get("end") is None:
+        return None
+    
+    # Gap = start of current word - end of previous word
+    gap = current_word["start"] - prev_word["end"]
+    return max(0.0, gap)  # Ensure non-negative
 
 
 class InterventionController:
@@ -116,16 +168,62 @@ class InterventionController:
         handled_types = set()
         for error in candidate_errors:
             error_type = _normalize_error_type(error["type"])
+            if error_type is None:
+                continue  # Skip non-error diagnostic categories
             if error_type in handled_types:
                 continue
             if not _meets_reliability(error, self.min_reliability):
                 continue
             handled_types.add(error_type)
 
-            intervention_id = on_error_detected(
-                self.learner_state, self.learner_matrix,
-                error_type, segment_id, epsilon=self.epsilon,
-            )
+
+            # Special handling for hesitation: tier by gap duration
+            if error_type == "hesitation":
+                gap_duration = _compute_hesitation_gap(error, result)
+                
+                if gap_duration is not None and gap_duration >= 6.0:
+                    # Tier 2 (>= 6s): Force pronunciation_playback directly
+                    # This is a safety net, not a policy choice - do not log to history
+                    intervention_id = "pronunciation_playback"
+                    # Skip adding to pending - this is not tracked for Q-learning
+                    triggered.append({
+                        "error_type": error_type,
+                        "intervention_id": intervention_id,
+                        "word": error.get("word") or error.get("heard"),
+                        "segment_id": segment_id,
+                        "note": "forced_safety_net_6s_gap",
+                    })
+                    continue  # Skip normal processing and pending tracking
+                
+                elif gap_duration is not None and gap_duration >= 3.0:
+                    # Tier 1 (3s-6s): Bandit selection from restricted list (no pronunciation_playback)
+                    from .eligibility import eligible_interventions_for
+                    from .selector import select_intervention
+                    
+                    eligible = eligible_interventions_for(error_type)
+                    # Remove pronunciation_playback - reserved for tier 2
+                    restricted = [i for i in eligible if i != "pronunciation_playback"]
+                    
+                    if not restricted:
+                        continue  # No eligible interventions left
+                    
+                    # Select from restricted list using bandit
+                    intervention_id = select_intervention(
+                        self.learner_matrix, error_type, restricted, self.epsilon
+                    )
+                    # Falls through to normal pending/history tracking below
+                else:
+                    # Gap < 3s or timestamps unavailable - normal processing
+                    intervention_id = on_error_detected(
+                        self.learner_state, self.learner_matrix,
+                        error_type, segment_id, epsilon=self.epsilon,
+                    )
+            else:
+                # Non-hesitation: normal processing
+                intervention_id = on_error_detected(
+                    self.learner_state, self.learner_matrix,
+                    error_type, segment_id, epsilon=self.epsilon,
+                )
             if intervention_id is None:
                 continue  # nothing eligible for this error_type - nothing to show
 
