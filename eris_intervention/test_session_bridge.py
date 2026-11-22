@@ -27,12 +27,12 @@ def test_new_error_triggers_an_intervention():
     controller = InterventionController(state, matrix, recovery_window_segments=1)
 
     triggered = controller.on_segment_done(
-        _segment("seg_1", [_error("hesitation", "the")])
+        _segment("seg_1", [_error("repetition", "the")])
     )
 
     assert len(triggered) == 1
-    assert triggered[0]["error_type"] == "hesitation"
-    assert triggered[0]["intervention_id"] in matrix["hesitation"]
+    assert triggered[0]["error_type"] == "repetition"
+    assert triggered[0]["intervention_id"] in matrix["repetition"]
     assert len(controller._pending) == 1
     print("new error triggers an intervention: PASSED", triggered)
 
@@ -44,20 +44,20 @@ def test_recurrence_in_next_segment_counts_as_not_recovered():
     matrix = _fresh_matrix()
     controller = InterventionController(state, matrix, recovery_window_segments=1)
 
-    triggered = controller.on_segment_done(_segment("seg_1", [_error("hesitation", "the")]))
+    triggered = controller.on_segment_done(_segment("seg_1", [_error("repetition", "the")]))
     intervention_id = triggered[0]["intervention_id"]
-    q_before = matrix["hesitation"][intervention_id]
+    q_before = matrix["repetition"][intervention_id]
 
     # same error_type recurs on the very next segment
-    controller.on_segment_done(_segment("seg_2", [_error("hesitation", "cat")]))
+    controller.on_segment_done(_segment("seg_2", [_error("repetition", "cat")]))
 
-    q_after = matrix["hesitation"][intervention_id]
+    q_after = matrix["repetition"][intervention_id]
     assert q_after < q_before, f"expected Q to drop on recurrence, got {q_before} -> {q_after}"
-    # the old record got resolved (recurred=True), but hesitation is STILL present in
+    # the old record got resolved (recurred=True), but repetition is STILL present in
     # seg_2, so a brand new intervention gets triggered and re-queued in the same call -
     # _pending has exactly one entry again, just a fresh one, not the resolved one.
     assert len(controller._pending) == 1
-    assert controller._pending[0]["error_type"] == "hesitation"
+    assert controller._pending[0]["error_type"] == "repetition"
     print("recurrence drops Q and re-triggers a fresh pending record: PASSED", q_before, "->", q_after)
 
 
@@ -68,20 +68,20 @@ def test_no_recurrence_after_window_counts_as_recovered():
     matrix = _fresh_matrix()
     controller = InterventionController(state, matrix, recovery_window_segments=1)
 
-    triggered = controller.on_segment_done(_segment("seg_1", [_error("hesitation", "the")]))
+    triggered = controller.on_segment_done(_segment("seg_1", [_error("repetition", "the")]))
     intervention_id = triggered[0]["intervention_id"]
-    q_before = matrix["hesitation"][intervention_id]
+    q_before = matrix["repetition"][intervention_id]
 
-    # next segment has a DIFFERENT error type only - hesitation didn't recur
-    controller.on_segment_done(_segment("seg_2", [_error("repetition", "dog")]))
+    # next segment has a DIFFERENT error type only - repetition didn't recur
+    controller.on_segment_done(_segment("seg_2", [_error("omission", "dog")]))
 
-    q_after = matrix["hesitation"][intervention_id]
+    q_after = matrix["repetition"][intervention_id]
     assert q_after > q_before, f"expected Q to rise on recovery, got {q_before} -> {q_after}"
-    # hesitation's pending record is resolved and gone; repetition's NEW error in seg_2
+    # repetition's pending record is resolved and gone; omission's NEW error in seg_2
     # triggers its own fresh pending record, so _pending has one entry, just not
-    # hesitation's anymore.
+    # repetition's anymore.
     assert len(controller._pending) == 1
-    assert controller._pending[0]["error_type"] == "repetition"
+    assert controller._pending[0]["error_type"] == "omission"
     print("recovery raises Q and clears the resolved pending record: PASSED", q_before, "->", q_after)
 
 
@@ -108,7 +108,7 @@ def test_low_reliability_error_is_filtered_out_by_default():
     controller = InterventionController(state, matrix)  # default min_reliability="medium"
 
     triggered = controller.on_segment_done(
-        _segment("seg_1", [_error("hesitation", "the", reliability="low")])
+        _segment("seg_1", [_error("repetition", "the", reliability="low")])
     )
 
     assert triggered == [], "a low-reliability detection must not trigger an intervention"
@@ -122,7 +122,7 @@ def test_low_reliability_passes_when_threshold_lowered():
     controller = InterventionController(state, matrix, min_reliability="low")
 
     triggered = controller.on_segment_done(
-        _segment("seg_1", [_error("hesitation", "the", reliability="low")])
+        _segment("seg_1", [_error("repetition", "the", reliability="low")])
     )
 
     assert len(triggered) == 1, "lowering min_reliability should let 'low' through"
@@ -130,14 +130,14 @@ def test_low_reliability_passes_when_threshold_lowered():
 
 
 def test_at_most_one_intervention_per_error_type_per_segment():
-    """Two words both flagged hesitation in the SAME segment -> still only one
-    intervention decision for hesitation, not two."""
+    """Two words both flagged repetition in the SAME segment -> still only one
+    intervention decision for repetition, not two."""
     state = new_learner_state()
     matrix = _fresh_matrix()
     controller = InterventionController(state, matrix)
 
     triggered = controller.on_segment_done(
-        _segment("seg_1", [_error("hesitation", "the"), _error("hesitation", "cat")])
+        _segment("seg_1", [_error("repetition", "the"), _error("repetition", "cat")])
     )
 
     assert len(triggered) == 1
@@ -150,20 +150,20 @@ def test_recovery_window_of_two_waits_an_extra_segment():
     matrix = _fresh_matrix()
     controller = InterventionController(state, matrix, recovery_window_segments=2)
 
-    triggered = controller.on_segment_done(_segment("seg_1", [_error("hesitation", "the")]))
+    triggered = controller.on_segment_done(_segment("seg_1", [_error("repetition", "the")]))
     intervention_id = triggered[0]["intervention_id"]
-    q_before = matrix["hesitation"][intervention_id]
+    q_before = matrix["repetition"][intervention_id]
 
-    # segment 2: no errors at all, but window=2 means hesitation should still be pending
+    # segment 2: no errors at all, but window=2 means repetition should still be pending
     controller.on_segment_done(_segment("seg_2", []))
     assert len(controller._pending) == 1, "window=2 should not resolve after only 1 segment"
     assert controller._pending[0]["segments_waited"] == 1
-    assert matrix["hesitation"][intervention_id] == q_before, "Q must not change yet"
+    assert matrix["repetition"][intervention_id] == q_before, "Q must not change yet"
 
-    # segment 3: still no hesitation - window closes now
+    # segment 3: still no repetition - window closes now
     controller.on_segment_done(_segment("seg_3", []))
     assert controller._pending == []
-    assert matrix["hesitation"][intervention_id] > q_before
+    assert matrix["repetition"][intervention_id] > q_before
     print("recovery_window_segments=2 waits the extra segment: PASSED")
 
 
@@ -189,7 +189,7 @@ def test_word_substitution_filtered():
         "segment_id": "seg_1",
         "candidate_errors": [
             {"type": "word_substitution", "word": "test", "reliability": "medium"},
-            {"type": "hesitation", "word": "pause", "reliability": "medium"},
+            {"type": "repetition", "word": "pause", "reliability": "medium"},
         ],
     }
     
@@ -197,11 +197,11 @@ def test_word_substitution_filtered():
     
     # word_substitution should NOT trigger intervention
     assert len(controller.last_interventions) == 1, f"Expected 1, got {len(controller.last_interventions)}"
-    assert controller.last_interventions[0]["error_type"] == "hesitation"
+    assert controller.last_interventions[0]["error_type"] == "repetition"
     
     # word_substitution should NOT be in error_profile
     assert "word_substitution" not in learner_state["error_profile"]
-    assert learner_state["error_profile"].get("hesitation", 0) == 1
+    assert learner_state["error_profile"].get("repetition", 0) == 1
     
     print("word_substitution correctly filtered: PASSED")
 
@@ -228,119 +228,10 @@ def test_insertion_filtered():
     print("insertion correctly filtered: PASSED")
 
 
-# === TESTS FOR DURATION-TIERED HESITATION (FIX 2) ===
+# === TEST FOR DISABLED HESITATION (SCRUM-108 PENDING) ===
 
-def test_hesitation_mid_tier_3_to_6s():
-    """3-6s gap: selects from restricted list (no pronunciation_playback), logged to history."""
-    learner_state = new_learner_state()
-    learner_matrix = new_learner_matrix(build_shared_matrix())
-    controller = InterventionController(learner_state, learner_matrix, epsilon=0.0)
-    
-    result = {
-        "segment_id": "seg_1",
-        "asr": {
-            "words": [
-                {"word": "the", "start": 0.5, "end": 0.8},
-                {"word": "cat", "start": 4.5, "end": 5.0},  # 3.7s gap
-            ]
-        },
-        "candidate_errors": [
-            {"type": "hesitation", "word": "cat", "word_index": 1, "reliability": "medium"},
-        ],
-    }
-    
-    controller.on_segment_done(result)
-    
-    assert len(controller.last_interventions) == 1
-    intervention = controller.last_interventions[0]
-    
-    # Must NOT be pronunciation_playback (reserved for tier 2)
-    assert intervention["intervention_id"] != "pronunciation_playback",         f"Mid-tier used pronunciation_playback: {intervention['intervention_id']}"
-    
-    # Should be from hesitation's eligible list
-    from eris_intervention.eligibility import eligible_interventions_for
-    eligible = eligible_interventions_for("hesitation")
-    assert intervention["intervention_id"] in eligible
-    
-    # Should be logged to intervention_history (for Q-learning)
-    assert len(learner_state["intervention_history"]) == 1,         f"Expected 1 history entry, got {len(learner_state['intervention_history'])}"
-    
-    # Should be in pending (tracked for recovery)
-    assert len(controller._pending) == 1
-    print(f"hesitation mid-tier (3.7s gap) selected {intervention['intervention_id']}: PASSED")
-
-
-def test_hesitation_severe_tier_6s_plus():
-    """>=6s gap: forces pronunciation_playback, NOT logged to intervention_history."""
-    learner_state = new_learner_state()
-    learner_matrix = new_learner_matrix(build_shared_matrix())
-    controller = InterventionController(learner_state, learner_matrix)
-    
-    result = {
-        "segment_id": "seg_1",
-        "asr": {
-            "words": [
-                {"word": "the", "start": 0.5, "end": 0.8},
-                {"word": "cat", "start": 7.0, "end": 7.5},  # 6.2s gap
-            ]
-        },
-        "candidate_errors": [
-            {"type": "hesitation", "word": "cat", "word_index": 1, "reliability": "medium"},
-        ],
-    }
-    
-    history_before = len(learner_state["intervention_history"])
-    controller.on_segment_done(result)
-    history_after = len(learner_state["intervention_history"])
-    
-    assert len(controller.last_interventions) == 1
-    intervention = controller.last_interventions[0]
-    
-    # Must be pronunciation_playback (forced)
-    assert intervention["intervention_id"] == "pronunciation_playback",         f"Severe tier did not force pronunciation_playback: {intervention['intervention_id']}"
-    
-    # Should have "note" indicating forced
-    assert "note" in intervention
-    assert "forced_safety_net" in intervention["note"]
-    
-    # Should NOT be logged to intervention_history (deterministic safety net)
-    assert history_after == history_before,         f"Forced safety net was logged to history: {history_before} -> {history_after}"
-    
-    # Should NOT be in pending (not tracked for Q-learning)
-    assert len(controller._pending) == 0
-    
-    print("hesitation severe tier (6.2s gap) forced pronunciation_playback, not logged: PASSED")
-
-
-def test_hesitation_short_gap_normal_processing():
-    """<3s gap: normal processing, logged to history."""
-    learner_state = new_learner_state()
-    learner_matrix = new_learner_matrix(build_shared_matrix())
-    controller = InterventionController(learner_state, learner_matrix)
-    
-    result = {
-        "segment_id": "seg_1",
-        "asr": {
-            "words": [
-                {"word": "the", "start": 0.5, "end": 0.8},
-                {"word": "cat", "start": 2.0, "end": 2.5},  # 1.2s gap
-            ]
-        },
-        "candidate_errors": [
-            {"type": "hesitation", "word": "cat", "word_index": 1, "reliability": "medium"},
-        ],
-    }
-    
-    controller.on_segment_done(result)
-    
-    # Should process normally
-    assert len(controller.last_interventions) == 1
-    assert len(controller._pending) == 1
-    print("hesitation short gap (1.2s) uses normal processing: PASSED")
-
-
-def test_hesitation_no_timestamps_fallback():
-    """No timestamps: fallback to normal processing, no crash."""
+def test_hesitation_disabled_but_counted():
+    """Hesitation errors are detected and counted in error_profile, but produce NO intervention."""
     learner_state = new_learner_state()
     learner_matrix = new_learner_matrix(build_shared_matrix())
     controller = InterventionController(learner_state, learner_matrix)
@@ -348,70 +239,29 @@ def test_hesitation_no_timestamps_fallback():
     result = {
         "segment_id": "seg_1",
         "candidate_errors": [
-            {"type": "hesitation", "word": "cat", "reliability": "medium"},  # No word_index
+            {"type": "hesitation", "word": "cat", "reliability": "medium"},
+            {"type": "repetition", "word": "dog", "reliability": "medium"},
         ],
     }
     
     controller.on_segment_done(result)
     
-    # Should process normally despite missing timestamps
-    assert len(controller.last_interventions) == 1
-    assert len(controller._pending) == 1
+    # Hesitation should be counted in error_profile
+    assert learner_state["error_profile"].get("hesitation", 0) == 1,         f"Hesitation not counted in error_profile: {learner_state['error_profile']}"
     
-    print("hesitation with no timestamps uses fallback: PASSED")
-
+    # But NO intervention should be triggered for hesitation
+    assert len(controller.last_interventions) == 1,         f"Expected 1 intervention (repetition), got {len(controller.last_interventions)}"
+    assert controller.last_interventions[0]["error_type"] == "repetition",         "Only repetition should have triggered intervention"
     
-
-def test_hesitation_mid_tier_learning_roundtrip():
-    """Proves mid-tier interventions actually update the Q-matrix after recovery observation."""
-    learner_state = new_learner_state()
-    learner_matrix = new_learner_matrix(build_shared_matrix())
-    controller = InterventionController(learner_state, learner_matrix, epsilon=0.0)
+    # Hesitation should NOT be in intervention_history
+    assert len(learner_state["intervention_history"]) == 1,         f"Expected 1 history entry (repetition), got {len(learner_state['intervention_history'])}"
+    assert learner_state["intervention_history"][0]["error_type"] == "repetition"
     
-    # Segment 1: 3.7s hesitation triggers mid-tier intervention
-    result1 = {
-        "segment_id": "seg_1",
-        "asr": {
-            "words": [
-                {"word": "the", "start": 0.5, "end": 0.8},
-                {"word": "cat", "start": 4.5, "end": 5.0},  # 3.7s gap
-            ]
-        },
-        "candidate_errors": [
-            {"type": "hesitation", "word": "cat", "word_index": 1, "reliability": "medium"},
-        ],
-    }
+    # Hesitation should NOT be in pending
+    assert len(controller._pending) == 1,         f"Expected 1 pending (repetition), got {len(controller._pending)}"
+    assert controller._pending[0]["error_type"] == "repetition"
     
-    controller.on_segment_done(result1)
-    
-    # Capture which intervention was selected
-    assert len(controller.last_interventions) == 1
-    intervention_id = controller.last_interventions[0]["intervention_id"]
-    assert intervention_id != "pronunciation_playback", "Mid-tier should not select pronunciation_playback"
-    
-    # Capture Q-value before recovery
-    q_before = learner_matrix["hesitation"].get(intervention_id, 0.5)
-    
-    # Segment 2: No hesitation recurs (recovery observed)
-    result2 = {
-        "segment_id": "seg_2",
-        "asr": {"words": [{"word": "sat", "start": 0.0, "end": 0.5}]},
-        "candidate_errors": [],  # No errors - recovery!
-    }
-    
-    controller.on_segment_done(result2)
-    
-    # Q-value should have increased (reward=1.0 for recovery)
-    q_after = learner_matrix["hesitation"].get(intervention_id, 0.5)
-    assert q_after > q_before,         f"Q-value did not increase after recovery: {q_before} -> {q_after}"
-    
-    # The intervention should have been resolved (reward filled in)
-    history = learner_state["intervention_history"]
-    assert len(history) == 1
-    assert history[0]["reward"] is not None,         f"Reward was not filled in: {history[0]}"
-    assert history[0]["reward"] == 1.0, "Expected reward=1.0 for recovery"
-    
-    print(f"hesitation mid-tier learning roundtrip: Q({intervention_id}) {q_before:.3f} -> {q_after:.3f}: PASSED")
+    print("hesitation disabled but counted: PASSED")
 
 
 if __name__ == "__main__":
@@ -430,14 +280,5 @@ if __name__ == "__main__":
     # SCRUM-107 fixes
     test_word_substitution_filtered()
     test_insertion_filtered()
-    test_hesitation_mid_tier_3_to_6s()
-    test_hesitation_severe_tier_6s_plus()
-    test_hesitation_short_gap_normal_processing()
-    test_hesitation_no_timestamps_fallback()
-    test_hesitation_mid_tier_learning_roundtrip()
+    test_hesitation_disabled_but_counted()
     print("ALL NEW TESTS PASSED")
-
-
-
-
-

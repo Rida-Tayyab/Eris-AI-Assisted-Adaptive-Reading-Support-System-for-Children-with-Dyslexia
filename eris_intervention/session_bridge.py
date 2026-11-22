@@ -33,10 +33,18 @@ short for real reading sessions (a child might not hit the same error type again
 several segments just by chance, same-type errors might legitimately be rare within one
 segment). Configurable, but 1 is a placeholder to prove the wiring works end to end,
 not a clinically-chosen value.
+
+HESITATION INTERVENTION DISABLED - hesitation errors are still detected and counted in
+error_profile, but intervention is intentionally disabled pending real-time streaming
+support (SCRUM-108). The duration-tiered approach (3s/6s thresholds) built earlier was
+designed for REAL-TIME rescue (catching the child while stuck), but the post-segment
+implementation can only deliver help on the NEXT segment after the child has already
+finished the attempt. This doesn't achieve the actual goal, so it was deliberately
+reverted. Hesitation intervention will remain disabled until SCRUM-108 implements true
+real-time streaming detection.
 """
 from typing import Any, Dict, List, Optional
 
-from .eligibility import eligible_interventions_for
 from .engine import on_error_detected, on_recovery_observed
 
 # See DECISION 1 above.
@@ -47,6 +55,11 @@ ERROR_TYPE_NORMALIZATION: Dict[str, str] = {
 # word_substitution and insertion are NOT error types - they are internal diagnostic
 # categories that should not trigger interventions. Filter them out before processing.
 NON_ERROR_TYPES = {"word_substitution", "insertion"}
+
+# hesitation is a valid error type, but intervention is intentionally paused pending
+# SCRUM-108 (real-time streaming support). Detection still happens and counts are
+# tracked in error_profile for future use.
+DISABLED_ERROR_TYPES = {"hesitation"}
 
 # See DECISION 2 above.
 DEFAULT_MIN_RELIABILITY = "medium"
@@ -63,51 +76,6 @@ def _normalize_error_type(raw_type: str) -> Optional[str]:
 def _meets_reliability(error: Dict[str, Any], min_reliability: str) -> bool:
     threshold = _RELIABILITY_RANK.get(min_reliability, 2)
     return _RELIABILITY_RANK.get(error.get("reliability"), 0) >= threshold
-
-
-def _compute_hesitation_gap(error: Dict[str, Any], result: Dict[str, Any]) -> Optional[float]:
-    """Compute actual pause duration for a hesitation error from word timestamps.
-    
-    Returns gap in seconds between the word before and word after the hesitation,
-    or None if timestamps unavailable.
-    
-    Word timestamp structure from transcribe_words(): {"word": str, "start": float, "end": float}
-    """
-    if error.get("type") != "hesitation":
-        return None
-    
-    # Get word_index from the hesitation error
-    word_index = error.get("word_index")
-    if word_index is None:
-        return None
-    
-    # Get word timestamps from ASR
-    asr = result.get("asr")
-    if not asr or not asr.get("words"):
-        return None
-    
-    words = asr["words"]
-    
-    # Find the word at word_index (the word AFTER the hesitation)
-    if word_index >= len(words):
-        return None
-    
-    current_word = words[word_index]
-    if current_word.get("start") is None:
-        return None
-    
-    # Find the previous word (before the hesitation)
-    if word_index == 0:
-        # Hesitation before first word - use onset latency
-        return current_word["start"]
-    
-    prev_word = words[word_index - 1]
-    if prev_word.get("end") is None:
-        return None
-    
-    # Gap = start of current word - end of previous word
-    gap = current_word["start"] - prev_word["end"]
-    return max(0.0, gap)  # Ensure non-negative
 
 
 class InterventionController:
@@ -177,52 +145,18 @@ class InterventionController:
                 continue
             handled_types.add(error_type)
 
-            # Special handling for hesitation: tier by gap duration
-            if error_type == "hesitation":
-                gap_duration = _compute_hesitation_gap(error, result)
-                
-                if gap_duration is not None and gap_duration >= 6.0:
-                    # Tier 2 (>= 6s): Force pronunciation_playback directly
-                    # This is a safety net, not a policy choice - do not log to history
-                    intervention_id = "pronunciation_playback"
-                    # Skip adding to pending - this is not tracked for Q-learning
-                    triggered.append({
-                        "error_type": error_type,
-                        "intervention_id": intervention_id,
-                        "word": error.get("word") or error.get("heard"),
-                        "segment_id": segment_id,
-                        "note": "forced_safety_net_6s_gap",
-                    })
-                    continue  # Skip normal processing and pending tracking
-                
-                elif gap_duration is not None and gap_duration >= 3.0:
-                    # Tier 1 (3s-6s): Bandit selection from restricted list (no pronunciation_playback)
-                    eligible = eligible_interventions_for(error_type)
-                    restricted = [i for i in eligible if i != "pronunciation_playback"]
-                    
-                    if not restricted:
-                        continue  # No eligible interventions left
-                    
-                    # Use on_error_detected() with restricted candidates - this ensures
-                    # proper logging to intervention_history so on_recovery_observed()
-                    # can resolve it later and update the Q-matrix
-                    intervention_id = on_error_detected(
-                        self.learner_state, self.learner_matrix,
-                        error_type, segment_id, epsilon=self.epsilon,
-                        candidates=restricted,
-                    )
-                else:
-                    # Gap < 3s or timestamps unavailable - normal processing
-                    intervention_id = on_error_detected(
-                        self.learner_state, self.learner_matrix,
-                        error_type, segment_id, epsilon=self.epsilon,
-                    )
-            else:
-                # Non-hesitation: normal processing
-                intervention_id = on_error_detected(
-                    self.learner_state, self.learner_matrix,
-                    error_type, segment_id, epsilon=self.epsilon,
+            # Track disabled error types in error_profile but don't intervene
+            if error_type in DISABLED_ERROR_TYPES:
+                self.learner_state["error_profile"][error_type] = (
+                    self.learner_state["error_profile"].get(error_type, 0) + 1
                 )
+                continue  # Skip intervention for disabled error types
+
+            # Normal processing for all other error types
+            intervention_id = on_error_detected(
+                self.learner_state, self.learner_matrix,
+                error_type, segment_id, epsilon=self.epsilon,
+            )
             
             if intervention_id is None:
                 continue  # nothing eligible for this error_type - nothing to show
@@ -240,4 +174,3 @@ class InterventionController:
 
         self.last_interventions = triggered
         return triggered
-
