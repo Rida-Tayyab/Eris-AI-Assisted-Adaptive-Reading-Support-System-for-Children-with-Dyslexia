@@ -177,19 +177,6 @@ def test_returns_empty_list_when_no_candidate_errors():
     print("no candidate_errors -> empty triggered list, no crash: PASSED")
 
 
-if __name__ == "__main__":
-    test_new_error_triggers_an_intervention()
-    test_recurrence_in_next_segment_counts_as_not_recovered()
-    test_no_recurrence_after_window_counts_as_recovered()
-    test_phonological_omission_normalizes_to_substitution()
-    test_low_reliability_error_is_filtered_out_by_default()
-    test_low_reliability_passes_when_threshold_lowered()
-    test_at_most_one_intervention_per_error_type_per_segment()
-    test_recovery_window_of_two_waits_an_extra_segment()
-    test_returns_empty_list_when_no_candidate_errors()
-    print("\nALL session_bridge TESTS PASSED")
-
-
 # === TESTS FOR word_substitution FILTERING (FIX 1) ===
 
 def test_word_substitution_filtered():
@@ -280,9 +267,6 @@ def test_hesitation_mid_tier_3_to_6s():
     
     # Should be in pending (tracked for recovery)
     assert len(controller._pending) == 1
-    
-    print("hesitation with no timestamps uses fallback: PASSED")
-
     print(f"hesitation mid-tier (3.7s gap) selected {intervention['intervention_id']}: PASSED")
 
 
@@ -352,9 +336,6 @@ def test_hesitation_short_gap_normal_processing():
     # Should process normally
     assert len(controller.last_interventions) == 1
     assert len(controller._pending) == 1
-    
-    print("hesitation with no timestamps uses fallback: PASSED")
-
     print("hesitation short gap (1.2s) uses normal processing: PASSED")
 
 
@@ -434,7 +415,19 @@ def test_hesitation_mid_tier_learning_roundtrip():
 
 
 if __name__ == "__main__":
-    # Run all tests
+    # Original 9 tests
+    test_new_error_triggers_an_intervention()
+    test_recurrence_in_next_segment_counts_as_not_recovered()
+    test_no_recurrence_after_window_counts_as_recovered()
+    test_phonological_omission_normalizes_to_substitution()
+    test_low_reliability_error_is_filtered_out_by_default()
+    test_low_reliability_passes_when_threshold_lowered()
+    test_at_most_one_intervention_per_error_type_per_segment()
+    test_recovery_window_of_two_waits_an_extra_segment()
+    test_returns_empty_list_when_no_candidate_errors()
+    print("\nALL session_bridge TESTS PASSED\n")
+    
+    # SCRUM-107 fixes
     test_word_substitution_filtered()
     test_insertion_filtered()
     test_hesitation_mid_tier_3_to_6s()
@@ -443,6 +436,7 @@ if __name__ == "__main__":
     test_hesitation_no_timestamps_fallback()
     test_hesitation_mid_tier_learning_roundtrip()
     print("ALL NEW TESTS PASSED")
+
 
 
 
