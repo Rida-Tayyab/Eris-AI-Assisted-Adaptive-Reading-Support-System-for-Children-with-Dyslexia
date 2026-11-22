@@ -80,7 +80,7 @@ def test_items_carry_stage_task_level_and_active_flag(items):
     for item in items:
         assert item["stage_no"] in (1, 2)
         assert item["task_code"].startswith(("MIC", str(item["stage_no"])))
-        assert item["active"] is True
+        assert isinstance(item["active"], bool)
         assert item["prompt_json"] and item["expected_json"]
         if item["stage_no"] == 2 and item["task_code"] != "2E":
             assert item["level"] in (1, 2, 3, 4)
@@ -169,6 +169,10 @@ def _drop_core_1a(items, passages):
     items.remove(next(i for i in items if i["task_code"] == "1A" and i["pool"] == "core"))
 
 
+def _switch_off_a_core_item(items, passages):
+    next(i for i in items if i["seed_key"] == "1D_01")["active"] = False
+
+
 def _duplicate_key(items, passages):
     items[1]["seed_key"] = items[0]["seed_key"]
 
@@ -230,6 +234,7 @@ def _passages_get_shorter(items, passages):
 
 BREAKERS = [
     (_drop_core_1a, "core items"),
+    (_switch_off_a_core_item, "core items"),
     (_duplicate_key, "duplicate item seed_key"),
     (_duplicate_content, "duplicates"),
     (_repeat_option_id, "duplicate option ids"),

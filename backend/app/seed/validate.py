@@ -101,6 +101,8 @@ def _check_unique_keys(items, passages) -> list[str]:
 def _check_item_counts(items, config) -> list[str]:
     problems = []
     s1, s2 = config["stage1"], config["stage2"]
+    # Only active items count: "active": false in the seed switches an item off.
+    items = [i for i in items if i.get("active", True)]
     by_task_pool = Counter((i["task_code"], i["pool"]) for i in items)
 
     for task, expected in s1["item_counts"].items():
@@ -155,8 +157,8 @@ def _check_item_fields(items, config) -> list[str]:
     for item in items:
         key, task = item["seed_key"], item["task_code"]
         prompt, expected = item["prompt_json"], item["expected_json"]
-        if item.get("active", True) is not True:
-            problems.append(f"item {key}: seed items must be active")
+        if not isinstance(item.get("active"), bool):
+            problems.append(f"item {key}: active must be true or false")
         if not prompt.get("instruction") and "tts_text" not in prompt:
             problems.append(f"item {key}: prompt has no instruction")
         if task in response_types and prompt.get("response_type") != response_types[task]:
@@ -252,7 +254,7 @@ def _check_duplicates_and_words(items, passages, config, real_words) -> list[str
 def _check_passages(passages, config) -> list[str]:
     problems = []
     levels = config["stage2"]["levels"]
-    per_level = Counter(p["level"] for p in passages)
+    per_level = Counter(p["level"] for p in passages if p.get("active", True))
     for level in levels:
         if per_level[level] < MIN_PASSAGES_PER_LEVEL:
             problems.append(f"Level {level}: {per_level[level]} passages, "
@@ -267,6 +269,8 @@ def _check_passages(passages, config) -> list[str]:
                             f"has {actual} words")
         if not passage["title"].strip():
             problems.append(f"passage {key}: empty title")
+        if not isinstance(passage.get("active"), bool):
+            problems.append(f"passage {key}: active must be true or false")
     for field in ("title", "text"):
         for value, n in Counter(p[field] for p in passages).items():
             if n > 1:
