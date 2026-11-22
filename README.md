@@ -1,6 +1,7 @@
-# ERIS - AI-Assisted Adaptive Reading Support System
+﻿# ERIS - AI-Assisted Adaptive Reading Support System
 
-> Phoneme-level reading error detection for children with dyslexia  
+> Complete reading support system for children with dyslexia
+> Error detection • Psychometric assessment • Adaptive intervention
 > CPU-optimized • Production-ready Python package • No GPU required
 
 [![Python 3.8+](https://img.shields.io/badge/python-3.8+-blue.svg)](https://www.python.org/downloads/)
@@ -15,20 +16,124 @@ Project rules for contributors and Claude Code are in [CLAUDE.md](CLAUDE.md).
 
 ## What is ERIS?
 
-ERIS analyzes children's reading by combining:
-- **Word-level ASR** (Nemotron) - What was said: omissions, substitutions, insertions
-- **Phoneme-level analysis** (Pasketti) - How it was said: phonological errors
+ERIS is a comprehensive AI-powered reading support system that provides:
 
-The system provides **evidence-based assessment** with explicit confidence levels, designed for post-session analysis and adaptive learning interventions.
+1. **Real-Time Error Detection** (`eris/`) - Phoneme + word-level reading error analysis
+2. **Psychometric Assessment** (`eris_assessment/`) - Structured skill profiling tasks
+3. **Adaptive Intervention** (`eris_intervention/`) - Personalized Q-learning based intervention selection
 
-## Key Features
+The system combines phoneme-level analysis (Pasketti), word-level ASR (Nemotron), evidence-based assessment, and multi-armed bandit learning to provide individualized reading support.
 
-- **CPU-First Design** - No GPU required, runs on standard computers
-- **Production Package** - Pip-installable, not notebook-dependent
-- **Reasonable Performance** - 3-6x real-time on modern CPUs
-- **Evidence-Based** - Distinguishes pronunciation variants from genuine errors
-- **Confidence Scoring** - High/medium/low reliability for each detection
-- **Easy Integration** - Simple Python API for applications
+## System Architecture
+
+```
+┌─────────────────────────────────────────────────────────────┐
+│                    ERIS Reading Support                      │
+├─────────────────────────────────────────────────────────────┤
+│                                                              │
+│  ┌──────────────┐    ┌───────────────┐    ┌─────────────┐ │
+│  │   eris/      │───>│ eris_assess/  │───>│ eris_interv/│ │
+│  │              │    │               │    │             │ │
+│  │ Error        │    │ Skill         │    │ Adaptive    │ │
+│  │ Detection    │    │ Assessment    │    │ Learning    │ │
+│  └──────────────┘    └───────────────┘    └─────────────┘ │
+│       │                     │                     │         │
+│       v                     v                     v         │
+│  Candidate              Skill Profile      Personalized     │
+│  Errors                 (6 skills)         Interventions    │
+│                                                              │
+└─────────────────────────────────────────────────────────────┘
+```
+
+## Three Core Modules
+
+### 1. Error Detection (`eris/`)
+
+Real-time phoneme + word-level error analysis:
+
+```python
+from eris import assess
+
+result = assess(audio_16k, reference_text, recording_id="seg_001")
+
+# Returns candidate errors with confidence levels
+for error in result['candidate_errors']:
+    print(f"{error['type']}: {error['word']} - {error['reliability']}")
+```
+
+**Key Features:**
+- Word-level ASR (Nemotron) - omissions, substitutions, insertions
+- Phoneme-level analysis (Pasketti + eSpeak) - phonological errors
+- Evidence-based classification with reduction rules
+- Confidence scoring (high/medium/low)
+- 4-6x real-time on CPU
+
+**Error Types:** phonological_substitution, visual_reversal, whole_word_guessing, hesitation, repetition, omission
+
+👉 **See [eris/README.md](eris/README.md) for detailed documentation**
+
+### 2. Psychometric Assessment (`eris_assessment/`)
+
+Structured assessment tasks for skill profiling:
+
+```python
+from eris_assessment import AssessmentEngine
+
+engine = AssessmentEngine()
+
+# Administer tasks
+engine.administer_blending(audio, "cat", "item_001")
+engine.administer_nonword(audio, "blem", "item_002")
+engine.administer_fluency(audio, passage, "item_003", grade_wpm_benchmark=90)
+
+# Get skill profile
+profile = engine.profile
+# - phonological_awareness
+# - letter_sound_knowledge  
+# - sight_word_recognition
+# - decoding
+# - connected_text
+# - fluency
+```
+
+**Tasks:** Blending, Segmenting, Letter-Sound, Sight Word, Nonword Decoding, Connected Text, Fluency (WPM)
+
+👉 **See [eris_assessment/README.md](eris_assessment/README.md) for task details**
+
+### 3. Adaptive Intervention (`eris_intervention/`)
+
+Q-learning based personalized intervention selection:
+
+```python
+from eris import start_session
+from eris_intervention import InterventionController, new_learner_state, new_learner_matrix, build_shared_matrix
+
+# Create learner state and matrix
+learner_state = new_learner_state()
+learner_matrix = new_learner_matrix(build_shared_matrix())
+
+# Create controller
+controller = InterventionController(learner_state, learner_matrix, epsilon=0.2)
+
+# Start session with adaptive intervention
+session = start_session(deadline_s=3.0, on_segment_done=controller.on_segment_done)
+
+# Process segments - interventions triggered automatically
+result = session.process_segment("seg_1", audio, text)
+
+# Get what intervention was selected
+interventions = controller.last_interventions
+# [{'error_type': 'hesitation', 'intervention_id': 'syllable_highlight', ...}]
+```
+
+**Features:**
+- Multi-armed bandit (epsilon-greedy Q-learning)
+- Evidence-based priors from published research
+- Recovery tracking (learns from error recurrence)
+- Duration-tiered hesitation response (3s/6s thresholds)
+- Personalized to each learner
+
+👉 **See [eris_intervention/README.md](eris_intervention/README.md) for Q-learning details**
 
 ## Quick Start
 
@@ -52,13 +157,10 @@ brew install espeak-ng
 pip install -e .
 
 # Optional: Install NeMo for full word+phone analysis
-# (Without NeMo, assess() runs in phone-only mode)
 pip install -e ".[full]"
 ```
 
-**Note**: The basic install (`pip install -e .`) runs in phone-only mode. For full word-level error detection (omissions, substitutions, insertions), install the `[full]` extra which includes `nemo_toolkit[asr]`.
-
-### Basic Usage
+### Basic Usage - Error Detection
 
 ```python
 from eris import set_cpu_threads, assess
@@ -71,237 +173,258 @@ set_cpu_threads()
 audio, sr = librosa.load("recording.wav", sr=16000, mono=True)
 reference_text = "the cat sat on the mat"
 
-# 3. Run assessment (models download automatically on first run)
+# 3. Run assessment
 result = assess(audio, reference_text, recording_id="test_001")
 
 # 4. View results
 print(f"Status: {result['status']}")
-if result['summary']['wer'] is not None:
-    print(f"Word Error Rate: {result['summary']['wer']:.2%}")
-else:
-    print("Word Error Rate: unavailable (phone-only mode)")
-print(f"Errors found: {result['summary']['reportable_events']}")
+print(f"WER: {result['summary']['wer']:.2%}")
+print(f"Errors: {result['summary']['reportable_events']}")
 
-# 5. Inspect candidate errors
 for error in result['candidate_errors']:
-    if error['type'].startswith('phonological'):
-        print(f"  {error['word']}: {error['expected']} → {error['observed']}")
-        print(f"    Reliability: {error['reliability']}")
+    if error['reliability'] in ('high', 'medium'):
+        print(f"  {error['type']}: {error['word']}")
 ```
 
-**Output:**
+### Full System - Assessment to Intervention
+
+```python
+from eris import set_cpu_threads, start_session
+from eris_assessment import AssessmentEngine
+from eris_intervention import (
+    InterventionController, 
+    seed_learner_state_from_assessment,
+    new_learner_matrix,
+    build_shared_matrix
+)
+import librosa
+
+# Setup
+set_cpu_threads()
+
+# PHASE 1: Run assessment battery
+engine = AssessmentEngine()
+
+# ... administer assessment tasks ...
+# engine.administer_blending(audio, word, item_id)
+# engine.administer_nonword(audio, nonword, item_id)
+# etc.
+
+# PHASE 2: Seed intervention system from assessment
+learner_state = seed_learner_state_from_assessment(engine.profile)
+learner_matrix = new_learner_matrix(build_shared_matrix())
+
+# PHASE 3: Start adaptive intervention session
+controller = InterventionController(learner_state, learner_matrix)
+session = start_session(deadline_s=3.0, on_segment_done=controller.on_segment_done)
+
+# PHASE 4: Process reading segments
+for segment in reading_segments:
+    audio, _ = librosa.load(segment['audio_path'], sr=16000)
+    result = session.process_segment(segment['id'], audio, segment['text'])
+    
+    # Check what interventions were triggered
+    for intervention in controller.last_interventions:
+        print(f"Intervention: {intervention['intervention_id']} for {intervention['error_type']}")
+        # Show intervention to child...
+
+# PHASE 5: System learns from recovery patterns
+# Q-values automatically updated based on whether errors recur
 ```
-Status: final
-Word Error Rate: 0.00%
-Errors found: 3
-  cat: k → t
-    Reliability: high
-  sat: t → d
-    Reliability: medium
+
+## Data Flow
+
 ```
+Audio Recording
+    │
+    ├──> eris/ (Error Detection)
+    │    ├─> Word Branch (Nemotron ASR)
+    │    ├─> Phone Branch (Pasketti + eSpeak)
+    │    └─> Classifier (with reduction rules)
+    │         └─> candidate_errors [{type, word, reliability, ...}]
+    │
+    ├──> eris_assessment/ (Skill Profiling)
+    │    ├─> Blending, Segmenting (phonological awareness)
+    │    ├─> Nonword Decoding
+    │    ├─> Fluency (WPM, pausing)
+    │    └─> SkillProfile {6 skill categories}
+    │         └─> seed_learner_state_from_assessment()
+    │
+    └──> eris_intervention/ (Adaptive Learning)
+         ├─> on_error_detected() -> select_intervention()
+         │    └─> Epsilon-greedy Q-learning
+         ├─> Show intervention to child
+         ├─> on_recovery_observed() 
+         │    └─> Update Q-values based on recurrence
+         └─> Personalized intervention selection
+```
+
+## Key Features
+
+### Error Detection (eris/)
+- ✅ CPU-First Design - No GPU required, runs on standard computers
+- ✅ Reasonable Performance - 3-6x real-time on modern CPUs
+- ✅ Evidence-Based Classification - Distinguishes variants from errors
+- ✅ Confidence Scoring - High/medium/low reliability per detection
+- ✅ Production Package - Pip-installable, not notebook-dependent
+
+### Assessment (eris_assessment/)
+- ✅ Psychometric Tasks - Blending, segmenting, decoding, fluency
+- ✅ Skill Profiling - 6 core reading skill categories
+- ✅ Audio-Based Scoring - Automated ASR-based evaluation
+- ✅ Response Time Tracking - Optional millisecond timing
+- ✅ Fluency Metrics - WPM, accuracy, pause detection
+
+### Intervention (eris_intervention/)
+- ✅ Q-Learning Adaptation - Learns from recovery patterns
+- ✅ Evidence-Based Priors - Initial Q-values from research
+- ✅ Epsilon-Greedy Selection - Balances exploration/exploitation
+- ✅ Duration-Tiered Response - 3s/6s hesitation thresholds
+- ✅ Recovery Tracking - Detects if errors recur after intervention
 
 ## Performance
 
-Expected CPU performance on modern processors (Intel i5/i7, AMD Ryzen 5/7):
+**CPU Performance** (Intel i5/i7, AMD Ryzen 5/7):
 
-| Component | Real-Time Factor | Example |
-|-----------|------------------|---------|
-| Pasketti (phonemes) | 3-5x | 5s audio → 15-25s |
-| Nemotron (words) | 1-2x | 5s audio → 5-10s |
-| **Combined** | **4-6x** | **5s audio → 20-30s** |
+| Module | Real-Time Factor | 5s Audio Example |
+|--------|------------------|------------------|
+| eris (combined) | 4-6x | 20-30s |
+| eris_assessment | Inherits eris | 20-30s per task |
+| eris_intervention | <1ms overhead | Negligible |
 
-*Real-time factor = processing time / audio duration*
+**Optimization:**
+```python
+from eris import set_cpu_threads
 
-### Test Performance
+# Call once at startup
+set_cpu_threads()  # Auto-detects physical cores
+```
 
-Test with real audio to verify everything works.
+## Module Documentation
 
-## Documentation
+| Module | Purpose | Documentation |
+|--------|---------|---------------|
+| **eris/** | Error detection | [eris/README.md](eris/README.md) |
+| **eris_assessment/** | Skill assessment | [eris_assessment/README.md](eris_assessment/README.md) |
+| **eris_intervention/** | Adaptive learning | [eris_intervention/README.md](eris_intervention/README.md) |
 
-| Document | Description |
-|----------|-------------|
-| [QUICKSTART.md](QUICKSTART.md) | 5-minute getting started guide |
-| [notebooks/MIGRATION_GUIDE.md](notebooks/MIGRATION_GUIDE.md) | Update existing notebooks |
-| [notebooks/example_usage.ipynb](notebooks/example_usage.ipynb) | Detailed API examples |
-
-## Architecture
-
-### Package Structure
+## Repository Structure
 
 ```
 eris/
-├── __init__.py          # Main API
-├── service.py           # Integration layer
-├── models.py            # Singleton model loaders
-├── phone_branch.py      # Pasketti phoneme analysis
-├── pipeline.py          # Word + phone fusion
-├── classifier.py        # Error classification
-└── utils.py             # Core utilities (alignment, eSpeak, etc.)
-```
-
-### Data Flow
-
-```
-Audio Input (16kHz mono)
-    ↓
-ERISSegmentPipeline
-    ├→ Word Branch (Nemotron ASR)
-    │   └→ What was said: transcript, word times, omissions, substitutions
-    │
-    └→ Phone Branch (Pasketti + eSpeak)
-        └→ How it was said: expected vs observed phonemes
-    ↓
-Fusion Layer
-    └→ Combine evidence, assess reliability, filter false positives
-    ↓
-Result: {
-    word_events,      # Correct/substituted/omitted
-    candidate_errors, # Phonological + word-level
-    summary,          # WER, counts, statistics
-    timing            # Processing time, real-time factor
-}
-```
-
-## Key Concepts
-
-### Evidence-Based Classification
-
-ERIS distinguishes between:
-
-1. **Genuine Errors** - Actual reading difficulties
-2. **Pronunciation Variants** - Dialectal differences, connected speech (e.g., "cat" → /kæt/ or /kət/)
-3. **Model Artifacts** - System representation mismatches
-
-**Example:** Adult speech shows "error rate" of 40% before classification, <5% after applying reduction rules.
-
-### Confidence Levels
-
-Each detection includes reliability:
-- **High**: Both ASR and phoneme model agree, good timing
-- **Medium**: Some disagreement or near-miss word
-- **Low**: Significant disagreement or poor timing alignment
-
-### Phone Error Classification
-
-Automatically filters out:
-- Vowel reduction (unstressed "a" → schwa)
-- Connected speech (d-deletion, flapping, cot-caught merger)
-- Notation differences (r vs ɹ, IPA variants)
-- Function word variation ("a" = /eɪ/ or /ə/)
-- Diphthong off-glides
-
-Still detects:
-- Consonant substitutions (k→t, f→v)
-- Final consonant deletion
-- Vowel substitutions in stressed syllables
-- Affrication, stopping of fricatives
-
-## API Reference
-
-### Main Functions
-
-```python
-from eris import assess, assess_phone_only, start_session
-
-# Full assessment (word + phone)
-assess(audio_16k, reference_text, recording_id)
-
-# Phone-only (3x faster, no word ASR)
-assess_phone_only(audio_16k, reference_text, recording_id)
-
-# Multi-segment session with deadline
-session = start_session(deadline_s=3.0)
-result = session.process_segment(seg_id, audio, text)
-```
-
-### CPU Optimization
-
-```python
-from eris import set_cpu_threads, get_device_info
-
-# Optimize CPU threads (call once at startup)
-set_cpu_threads()  # Auto-detects physical cores
-
-# Check hardware
-info = get_device_info()
-print(f"Device: {info['device_name']}")
-print(f"Threads: {info['cpu_cores']}")
-```
-
-### GPU Usage (Optional)
-
-```python
-import os
-
-# Set before importing eris
-os.environ["ERIS_DEVICE"] = "cuda"
-
-from eris import assess
-# Now uses GPU
-```
-
-## Repository Contents
-
-```
-Eris/
-├── eris/                      # Main package
-├── notebooks/                 # Examples and research notebooks
-├── requirements.txt           # Dependencies
-├── setup.py                   # Installation config
-├── README.md                  # This file
-└── QUICKSTART.md             # Quick start guide
-```
-
-## Testing
-
-### Test with LibriSpeech (Adult Speech Baseline)
-```python
-from datasets import load_dataset
-from eris import assess_phone_only
-import numpy as np
-
-ds = load_dataset("librispeech_asr", "clean", split="test", streaming=True)
-example = next(iter(ds))
-
-audio = np.array(example["audio"]["array"], dtype=np.float32)
-result = assess_phone_only(audio, example["text"], example["id"])
-
-# Adult speech should have <5% error rate after reduction handling
-print(f"Error rate: {result['summary']['error_rate_after_reduction_handling']:.2%}")
+├── README.md                      # This file (project overview)
+├── requirements.txt               # Python dependencies
+├── setup.py                       # Package installation
+│
+├── eris/                          # Core error detection module
+│   ├── README.md                  # Module documentation
+│   ├── service.py                 # Main API (assess, start_session)
+│   ├── pipeline.py                # Word + phone fusion
+│   ├── classifier.py              # Error classification
+│   ├── models.py                  # Model loaders
+│   └── ...
+│
+├── eris_assessment/               # Assessment tasks module
+│   ├── README.md                  # Module documentation
+│   ├── engine.py                  # AssessmentEngine
+│   ├── scorers.py                 # Task scorers
+│   ├── nonword.py                 # Nonword decoding
+│   └── types.py                   # SkillProfile
+│
+├── eris_intervention/             # Adaptive intervention module
+│   ├── README.md                  # Module documentation
+│   ├── session_bridge.py          # InterventionController
+│   ├── engine.py                  # Q-learning core
+│   ├── selector.py                # Bandit selection
+│   ├── eligibility.py             # Error → intervention mappings
+│   ├── evidence_priors.py         # Research-based Q-values
+│   ├── matrix.py                  # Effectiveness matrix
+│   └── test_session_bridge.py     # Integration tests
+│
+└── notebooks/                     # Research and examples
+    ├── example_usage.ipynb
+    └── MIGRATION_GUIDE.md
 ```
 
 ## Use Cases
 
-### Post-Session Assessment
-Analyze completed reading sessions to identify:
-- Persistent phonological patterns
-- Word-level difficulties
-- Reading fluency metrics
+### 1. Post-Session Analysis
+```python
+from eris import assess
 
-### Adaptive Learning
-Use evidence to:
-- Select appropriate passage difficulty
-- Focus intervention on specific phoneme pairs
-- Track progress over time
+# Analyze completed reading session
+result = assess(audio, reference_text, recording_id)
 
-### Research
-Build learner profiles:
-- Phone pair frequencies
-- Error patterns vs adult baseline
-- Confidence-weighted metrics
+# Identify persistent patterns
+phonological_errors = [e for e in result['candidate_errors'] 
+                       if e['type'].startswith('phonological')]
+```
 
-## Current Limitations
+### 2. Adaptive Tutoring System
+```python
+from eris import start_session
+from eris_intervention import InterventionController
 
-1. **CPU Performance** - 4-6x real-time (use segments <1s for live intervention)
-2. **Adult Speech Optimized** - Validated on adult LibriSpeech, needs child-speech tuning
-3. **Post-Session Focus** - Not real-time streaming (yet)
-4. **English Only** - Currently supports en-US pronunciation
-5. **No Visual Analysis** - Cannot detect visual reversals (b/d) from audio alone
-6. **Not Clinical** - Assessment tool, not a diagnostic instrument
+# Real-time intervention during reading
+session = start_session(on_segment_done=controller.on_segment_done)
 
-## Technical Details
+for segment in reading_session:
+    result = session.process_segment(seg_id, audio, text)
+    
+    # Show selected interventions
+    for intervention in controller.last_interventions:
+        display_intervention(intervention['intervention_id'])
+```
 
-### Models Used
+### 3. Skill Assessment & Progress Tracking
+```python
+from eris_assessment import AssessmentEngine
+
+# Pre-assessment
+engine = AssessmentEngine()
+# ... administer tasks ...
+baseline_profile = engine.profile
+
+# Post-intervention (weeks later)
+engine2 = AssessmentEngine()
+# ... administer same tasks ...
+progress_profile = engine2.profile
+
+# Compare skill growth
+```
+
+### 4. Research & Validation
+```python
+from eris import assess_phone_only
+from datasets import load_dataset
+
+# Validate on adult baseline (LibriSpeech)
+ds = load_dataset("librispeech_asr", "clean", split="test", streaming=True)
+
+for sample in ds:
+    result = assess_phone_only(sample["audio"]["array"], sample["text"], sample["id"])
+    
+    # Adult speech: <5% error rate after reduction
+    error_rate = result['summary']['error_rate_after_reduction_handling']
+```
+
+## Testing
+
+```bash
+# Test error detection
+python -c "from eris import assess; print('ERIS detection loaded')"
+
+# Test assessment module
+python -c "from eris_assessment import AssessmentEngine; print('Assessment module loaded')"
+
+# Test intervention module (run full test suite)
+python -m eris_intervention.test_session_bridge
+# Expected: 16 PASSED tests
+```
+
+## Models & Dependencies
+
+### Models (auto-downloaded on first use)
 
 | Model | Purpose | Size | License |
 |-------|---------|------|---------|
@@ -311,23 +434,64 @@ Build learner profiles:
 
 ### Dependencies
 
+**Required:**
 - Python 3.8+
 - PyTorch (CPU)
 - Transformers 4.57.6
 - librosa, soundfile
-- NeMo Toolkit (optional, for Nemotron)
 - eSpeak-NG (system package)
 
+**Optional:**
+- nemo_toolkit[asr] (for full word+phone mode)
+- CUDA toolkit (for GPU acceleration)
+
 See [requirements.txt](requirements.txt) for complete list.
+
+## Current Status
+
+### Implemented ✅
+- Core error detection (word + phone)
+- Reduction rules for false positive filtering
+- Confidence scoring (high/medium/low)
+- Assessment task battery (6 skill categories)
+- Q-learning intervention selection
+- Evidence-based priors
+- Recovery tracking and Q-value updates
+- Duration-tiered hesitation (3s/6s)
+- Session-level integration
+
+### In Progress 🚧
+- Child speech acoustic model tuning
+- Real-time streaming detection
+- Expanded intervention library
+- Clinical validation studies
+
+### Planned 📋
+- Thompson Sampling / LinUCB policies (Phase 5)
+- Contextual features for Q-learning
+- Multi-intervention combos
+- Visual task assessment (letter naming, etc.)
+- Additional language support
+
+## Current Limitations
+
+1. **CPU Performance** - 4-6x real-time (use short segments for live intervention)
+2. **Adult Speech Tuned** - Validated on LibriSpeech adults, needs child-speech tuning
+3. **Post-Session Focus** - Not true real-time streaming (yet)
+4. **English Only** - Currently supports en-US pronunciation
+5. **No Visual Analysis** - Cannot detect b/d reversals from audio alone
+6. **Recovery Window = 1 Segment** - May need longer window for real sessions
+7. **Not Clinical** - Assessment tool, not a diagnostic instrument
 
 ## Contributing
 
 Contributions welcome! Areas of interest:
 - Child speech acoustic models
+- Real-time streaming optimization
 - Additional language support
-- Real-time streaming
-- Performance optimization
 - Clinical validation
+- Intervention effectiveness research
+- Performance optimization
 
 ## License
 
@@ -339,12 +503,7 @@ Contributions welcome! Areas of interest:
 - **Nemotron** - NVIDIA streaming ASR
 - **eSpeak-NG** - Open source text-to-speech
 - **LibriSpeech** - Adult speech baseline validation
-
-## Support
-
-- Check [QUICKSTART.md](QUICKSTART.md) for getting started and common issues
-- Report bugs via GitHub Issues
-- Contact: [your-email@example.com]
+- **Research Community** - Evidence-based intervention priors
 
 ## Citation
 
@@ -359,6 +518,12 @@ If you use ERIS in your research, please cite:
 }
 ```
 
+## Support
+
+- 📖 Check module-specific READMEs for detailed documentation
+- 🐛 Report bugs via GitHub Issues
+- 📧 Contact: [your-email@example.com]
+
 ---
 
-**Made with care for children with dyslexia**
+**Made with care for children with dyslexia** ❤️
