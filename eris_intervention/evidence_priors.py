@@ -60,6 +60,8 @@ EVIDENCE_PRIORS: Dict[Tuple[str, str], Tuple[float, int, str]] = {
     # supporting literature or explicitly accepts it as unresolved-by-evidence.
 }
 
+# The ONE neutral "we don't know yet" estimate for the whole module, for pairs with no
+# evidence-table row.
 DEFAULT_ESTIMATE = 0.5
 
 

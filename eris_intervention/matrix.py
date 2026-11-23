@@ -14,13 +14,14 @@ from copy import deepcopy
 from typing import Dict
 
 from .eligibility import ELIGIBLE_INTERVENTIONS
-from .evidence_priors import initial_estimate_for
+from .evidence_priors import DEFAULT_ESTIMATE, initial_estimate_for
 
 EffectivenessMatrix = Dict[str, Dict[str, float]]
 
-DEFAULT_INITIAL_ESTIMATE = 0.5  # fallback for use_evidence_priors=False, or for any pair
-                                 # the evidence table doesn't cover (e.g. every "omission"
-                                 # intervention right now - see evidence_priors.py)
+# Flat starting value for use_evidence_priors=False. Same value as the neutral default for
+# pairs the evidence table doesn't cover (e.g. every "omission" intervention right now) -
+# defined once, in evidence_priors.py.
+DEFAULT_INITIAL_ESTIMATE = DEFAULT_ESTIMATE
 
 
 def build_shared_matrix(

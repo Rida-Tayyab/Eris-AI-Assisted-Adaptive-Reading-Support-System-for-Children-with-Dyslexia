@@ -9,6 +9,7 @@ import random
 from typing import List, Optional
 
 from .candidates import generate_candidates
+from .evidence_priors import initial_estimate_for
 
 DEFAULT_EPSILON = 0.2  # 20% of the time, explore a random eligible intervention instead of
                         # the current best estimate - tune down as real data accumulates
@@ -52,7 +53,16 @@ def select_intervention(
     # Ties are broken randomly, not by dict/insertion order - otherwise one candidate
     # would win every tie forever just because it happens to come first, which silently
     # defeats exploration before any real data distinguishes the options.
+    # A candidate with no cell in this learner's matrix (e.g. a matrix saved before that
+    # intervention became eligible) is ranked at initial_estimate_for() - the value a
+    # brand-new learner's matrix would have started that cell at (its evidence prior, or
+    # the neutral DEFAULT_ESTIMATE if the evidence table has no row for it). The engine
+    # uses the same fallback, so a stale matrix behaves exactly like a fresh one.
     estimates = learner_matrix.get(error_type, {})
-    best_value = max(estimates.get(c, 0.0) for c in candidates)
-    best_candidates = [c for c in candidates if estimates.get(c, 0.0) == best_value]
+
+    def estimate(c):
+        return estimates.get(c, initial_estimate_for(error_type, c))
+
+    best_value = max(estimate(c) for c in candidates)
+    best_candidates = [c for c in candidates if estimate(c) == best_value]
     return rng.choice(best_candidates)

@@ -15,6 +15,7 @@ beat. See tests/test_vertical_slice.py for proof this loop actually learns, not 
 import random
 from typing import List, Optional
 
+from .evidence_priors import initial_estimate_for
 from .reward import observe_recovery
 from .selector import select_intervention
 
@@ -90,7 +91,11 @@ def on_recovery_observed(
 
     intervention_id = record["intervention_id"]
     reward = record["reward"]
-    old_q = learner_matrix[error_type].get(intervention_id, 0.5)
+    # Missing cell (stale matrix): start from what a fresh learner's matrix would hold -
+    # the same fallback select_intervention() ranks it at.
+    old_q = learner_matrix[error_type].get(
+        intervention_id, initial_estimate_for(error_type, intervention_id)
+    )
     new_q = old_q + LEARNING_RATE * (reward - old_q)
     learner_matrix[error_type][intervention_id] = new_q
     return new_q
