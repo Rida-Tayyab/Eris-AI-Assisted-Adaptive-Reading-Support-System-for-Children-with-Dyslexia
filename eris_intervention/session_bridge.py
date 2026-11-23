@@ -67,6 +67,7 @@ finished the attempt. This doesn't achieve the actual goal, so it was deliberate
 reverted. Hesitation intervention will remain disabled until SCRUM-108 implements true
 real-time streaming detection.
 """
+import copy
 import logging
 import random
 from typing import Any, Dict, List, Optional
@@ -101,6 +102,9 @@ COUNT_ONLY_BELOW_THRESHOLD = {"visual_reversal", "whole_word_guessing"}
 # See DECISION 2 above.
 DEFAULT_MIN_RELIABILITY = "medium"
 _RELIABILITY_RANK = {"low": 0, "candidate": 1, "medium": 2, "high": 3}
+
+# InterventionController.snapshot() format; bump when its shape changes (SCRUM-129).
+SNAPSHOT_VERSION = 1
 
 
 def _normalize_error_type(raw_type: str) -> Optional[str]:
@@ -185,6 +189,71 @@ class InterventionController:
                 "recorded as %r (not scored).", n_ended, OUTCOME_SESSION_ENDED,
             )
         return dict(self.unresolved_counts)
+
+    # --- persistence (SCRUM-129) ---------------------------------------------------------
+    # Over HTTP every segment is a separate request, so the controller's per-session state
+    # must survive between requests. snapshot() is plain JSON-safe data; restore() rebuilds
+    # an equivalent controller. The learner_state and learner_matrix are NOT in the
+    # snapshot - they belong to the child, not the session, and are persisted separately.
+    # The rng is not persisted either (production uses the global `random` module; tests
+    # pass a seeded one to restore()).
+
+    def snapshot(self) -> Dict[str, Any]:
+        """JSON-safe copy of this session's settings and runtime state."""
+        return copy.deepcopy({
+            "version": SNAPSHOT_VERSION,
+            "settings": {
+                "epsilon": self.epsilon,
+                "recovery_window_segments": self.recovery_window_segments,
+                "min_reliability": self.min_reliability,
+                "max_interventions_per_segment": self.max_interventions_per_segment,
+                "priority_weights": self.priority_weights,
+            },
+            "state": {
+                "pending": self._pending,
+                "last_interventions": self.last_interventions,
+                "unresolved_counts": self.unresolved_counts,
+                "closed": self._closed,
+                "segments_seen": self._segments_seen,
+                "type_segment_counts": self._type_segment_counts,
+            },
+        })
+
+    @classmethod
+    def restore(
+        cls,
+        snapshot: Dict[str, Any],
+        learner_state,
+        learner_matrix,
+        rng: Optional[random.Random] = None,
+    ) -> "InterventionController":
+        """Rebuild a controller from snapshot(). Uses the snapshot's settings, not the
+        current assessment_config.json, so a resumed session keeps the settings it started
+        with. Raises ValueError on an unknown version or a malformed snapshot."""
+        if not isinstance(snapshot, dict) or snapshot.get("version") != SNAPSHOT_VERSION:
+            raise ValueError(
+                f"unsupported controller snapshot version: "
+                f"{snapshot.get('version') if isinstance(snapshot, dict) else snapshot!r}"
+            )
+        try:
+            settings, state = snapshot["settings"], snapshot["state"]
+            controller = cls(learner_state, learner_matrix, rng=rng, **settings)
+            pending = copy.deepcopy(state["pending"])
+            for entry in pending:
+                if set(entry) != {"error_type", "intervention_id", "segments_waited"}:
+                    raise ValueError(f"malformed pending entry: {entry!r}")
+            unresolved = dict(state["unresolved_counts"])
+            if set(unresolved) != set(UNRESOLVED_OUTCOMES):
+                raise ValueError(f"malformed unresolved_counts: {unresolved!r}")
+            controller._pending = pending
+            controller.last_interventions = copy.deepcopy(state["last_interventions"])
+            controller.unresolved_counts = unresolved
+            controller._closed = bool(state["closed"])
+            controller._segments_seen = int(state["segments_seen"])
+            controller._type_segment_counts = dict(state["type_segment_counts"])
+        except (KeyError, TypeError) as exc:
+            raise ValueError(f"malformed controller snapshot: {exc!r}") from exc
+        return controller
 
     def on_segment_done(self, result: Dict[str, Any], profile: Optional[Dict[str, Any]] = None):
         if self._closed:
