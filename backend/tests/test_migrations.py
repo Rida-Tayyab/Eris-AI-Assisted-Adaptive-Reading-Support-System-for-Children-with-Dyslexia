@@ -3,7 +3,8 @@
 They run the real Alembic migration on a Postgres database whose name contains "test"
 (docker compose creates `eris_test`; override with TEST_DATABASE_URL). Start it with
 `docker compose up -d db`. If Postgres cannot be reached the tests are skipped, so run
-`pytest -q -rs` to see skips. The test database is emptied before and after each test.
+`pytest -q -rs` to see skips. With CI=true (as in GitHub Actions) they fail instead.
+The test database is emptied before and after each test.
 """
 import json
 import os
@@ -85,10 +86,13 @@ def engine() -> Iterator[Engine]:
             pass
     except OperationalError:
         eng.dispose()
-        pytest.skip(
+        message = (
             "Postgres test database not reachable. Is `docker compose up -d db` running, "
             "and does the eris_test database exist?"
         )
+        if os.environ.get("CI"):
+            pytest.fail(message)  # in CI a missing database must fail the run, never skip
+        pytest.skip(message)
     yield eng
     eng.dispose()
 

@@ -1,7 +1,8 @@
 """Tests for the seed loader (D1-4). Most need the Postgres test database, like the migration tests.
 
 Run `docker compose up -d db` first. If Postgres cannot be reached those tests are skipped, so
-run `pytest -q -rs` to see skips. The test database is emptied before and after each test.
+run `pytest -q -rs` to see skips (with CI=true, as in GitHub Actions, they fail instead).
+The test database is emptied before and after each test.
 """
 import copy
 import os
@@ -53,10 +54,13 @@ def engine() -> Iterator[Engine]:
             pass
     except OperationalError:
         eng.dispose()
-        pytest.skip(
+        message = (
             "Postgres test database not reachable. Is `docker compose up -d db` running, "
             "and does the eris_test database exist?"
         )
+        if os.environ.get("CI"):
+            pytest.fail(message)  # in CI a missing database must fail the run, never skip
+        pytest.skip(message)
     yield eng
     eng.dispose()
 
