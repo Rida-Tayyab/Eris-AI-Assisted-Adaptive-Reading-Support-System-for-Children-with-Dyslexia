@@ -333,6 +333,66 @@ def test_other_types_below_threshold_still_not_counted():
     print("other below-threshold types still not counted: PASSED")
 
 
+# === RECURRENCE USES THE SAME RELIABILITY THRESHOLD AS TRIGGERING ===
+
+def test_low_reliability_repeat_is_inconclusive():
+    """A repeat that is below min_reliability is INCONCLUSIVE: it must be scored neither
+    as recurred (Q down) nor as recovered (Q up). The pending record is cleared and no
+    recovery event is recorded - on_recovery_observed() is never called for it."""
+    state = new_learner_state()
+    matrix = _fresh_matrix()
+    controller = InterventionController(state, matrix, recovery_window_segments=1)
+
+    triggered = controller.on_segment_done(_segment("seg_1", [_error("repetition", "the")]))
+    intervention_id = triggered[0]["intervention_id"]
+    q_before = dict(matrix["repetition"])
+
+    controller.on_segment_done(_segment("seg_2", [
+        _error("repetition", "the", reliability="low"),
+    ]))
+
+    assert matrix["repetition"] == q_before, (
+        f"Q-values changed on an inconclusive repeat: {q_before} -> {matrix['repetition']}"
+    )
+    assert controller._pending == [], f"pending record not cleared: {controller._pending}"
+    assert state["intervention_history"] == [
+        {"error_type": "repetition", "intervention_id": intervention_id, "reward": None},
+    ], f"a recovery event was recorded: {state['intervention_history']}"
+
+    # And it stays unscored: a later quiet segment must not resolve it via the window.
+    controller.on_segment_done(_segment("seg_3", []))
+    assert matrix["repetition"] == q_before
+    assert state["intervention_history"][0]["reward"] is None
+    print("low-reliability repeat is inconclusive: PASSED")
+
+
+def test_reliable_repeat_still_counts_as_recurrence():
+    """Regression guard: a repeat that DOES meet min_reliability is still a recurrence."""
+    state = new_learner_state()
+    matrix = _fresh_matrix()
+    controller = InterventionController(state, matrix, recovery_window_segments=1)
+
+    controller.on_segment_done(_segment("seg_1", [_error("repetition", "the")]))
+    controller.on_segment_done(_segment("seg_2", [_error("repetition", "the", reliability="high")]))
+
+    assert state["intervention_history"][0]["reward"] == 0.0, state["intervention_history"]
+    print("reliable repeat still counts as recurrence: PASSED")
+
+
+def test_low_reliability_repeat_counts_when_threshold_lowered():
+    """The recurrence filter follows min_reliability, not a hard-coded level."""
+    state = new_learner_state()
+    controller = InterventionController(
+        state, _fresh_matrix(), recovery_window_segments=1, min_reliability="low",
+    )
+
+    controller.on_segment_done(_segment("seg_1", [_error("repetition", "the")]))
+    controller.on_segment_done(_segment("seg_2", [_error("repetition", "the", reliability="low")]))
+
+    assert state["intervention_history"][0]["reward"] == 0.0, state["intervention_history"]
+    print("low-reliability repeat counts when threshold lowered: PASSED")
+
+
 if __name__ == "__main__":
     # Original 9 tests
     test_new_error_triggers_an_intervention()
@@ -354,4 +414,7 @@ if __name__ == "__main__":
     test_candidate_reliability_types_counted_once_per_segment()
     test_candidate_reliability_types_trigger_without_double_count_when_threshold_lowered()
     test_other_types_below_threshold_still_not_counted()
+    test_low_reliability_repeat_is_inconclusive()
+    test_reliable_repeat_still_counts_as_recurrence()
+    test_low_reliability_repeat_counts_when_threshold_lowered()
     print("ALL NEW TESTS PASSED")

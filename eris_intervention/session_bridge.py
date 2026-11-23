@@ -26,6 +26,15 @@ interventions on "low" reliability detections. Default here is "medium" and abov
 min_reliability, but the default is a judgment call worth the team's sign-off, not a
 spec they handed us.
 
+RECURRENCE uses the same threshold, with three outcomes for a pending intervention:
+  - its error type reappears at or above min_reliability -> recurred (reward 0.0).
+  - it reappears ONLY below min_reliability -> INCONCLUSIVE: the pending record is
+    dropped and nothing is scored or updated. "No reliable evidence it recurred" is not
+    the same as "reliable evidence it did not recur" - and low-reliability detections
+    likely cluster on the children whose speech is hardest for the ASR, so scoring
+    them as success would bias exactly those children's Q-values upward.
+  - it does not reappear at all -> the recovery-window countdown below, unchanged.
+
 COUNTING IS NOT GATED ON RELIABILITY for visual_reversal and whole_word_guessing. The
 pipeline always emits these two as reliability "candidate" (the classifier says they
 always require review), so under the default threshold they never trigger an
@@ -118,19 +127,31 @@ class InterventionController:
         candidate_errors = result.get("candidate_errors", []) or []
         segment_id = result.get("segment_id", "unknown_segment")
 
-        error_types_this_segment = {
+        # Two views of this segment's errors (see "RECURRENCE" in the module docstring):
+        #   reliable_types - detections meeting min_reliability (same bar as triggering).
+        #   any_types      - every detection, regardless of reliability.
+        reliable_types = {
             _normalize_error_type(e["type"]) for e in candidate_errors
+            if _meets_reliability(e, self.min_reliability)
         }
+        any_types = {_normalize_error_type(e["type"]) for e in candidate_errors}
 
         # Step 1: resolve anything pending against THIS segment's errors.
         still_pending = []
         for pending in self._pending:
-            if pending["error_type"] in error_types_this_segment:
+            if pending["error_type"] in reliable_types:
                 on_recovery_observed(
                     self.learner_state, self.learner_matrix,
                     pending["error_type"], segment_id, recurred=True,
                 )
                 continue  # resolved - drop from pending
+
+            if pending["error_type"] in any_types:
+                # Inconclusive: the error type showed up again, but only below
+                # min_reliability. Weak evidence of a repeat is neither "recurred" nor
+                # "recovered", so drop the pending record without scoring it - no
+                # on_recovery_observed() call, no Q-value update either way.
+                continue
 
             pending["segments_waited"] += 1
             if pending["segments_waited"] >= self.recovery_window_segments:
