@@ -1,0 +1,1020 @@
+{
+  "meta": {
+    "status": "Draft content: needs review by the remedial therapist before real use.",
+    "source": "docs/assessment-exercises.json (SCRUM-108), with two homophone swaps (1D_01, 2C_04).",
+    "language": "en"
+  },
+  "items": [
+    {
+      "seed_key": "MIC_01",
+      "stage_no": 1,
+      "task_code": "MIC",
+      "pool": "mic_check",
+      "level": null,
+      "active": true,
+      "prompt_json": {
+        "response_type": "speech",
+        "instruction": "Say hello!",
+        "tts_text": "Say hello!"
+      },
+      "expected_json": {
+        "answer": "hello",
+        "accepted_variants": [
+          "hello"
+        ]
+      }
+    },
+    {
+      "seed_key": "PRAC_01",
+      "stage_no": 1,
+      "task_code": "1D",
+      "pool": "practice",
+      "level": null,
+      "active": true,
+      "prompt_json": {
+        "response_type": "speech",
+        "instruction": "Read this word out loud.",
+        "word": "pan"
+      },
+      "expected_json": {
+        "answer": "pan",
+        "accepted_variants": [
+          "pan"
+        ]
+      }
+    },
+    {
+      "seed_key": "1A_01",
+      "stage_no": 1,
+      "task_code": "1A",
+      "pool": "core",
+      "level": null,
+      "active": true,
+      "prompt_json": {
+        "response_type": "speech",
+        "instruction": "Listen to the sounds. Then say the word.",
+        "sounds": [
+          "m",
+          "a",
+          "n"
+        ],
+        "tts_text": "mmm... aah... nnn"
+      },
+      "expected_json": {
+        "answer": "man",
+        "accepted_variants": [
+          "man"
+        ]
+      }
+    },
+    {
+      "seed_key": "1A_02",
+      "stage_no": 1,
+      "task_code": "1A",
+      "pool": "core",
+      "level": null,
+      "active": true,
+      "prompt_json": {
+        "response_type": "speech",
+        "instruction": "Listen to the sounds. Then say the word.",
+        "sounds": [
+          "s",
+          "i",
+          "t"
+        ],
+        "tts_text": "sss... ih... t"
+      },
+      "expected_json": {
+        "answer": "sit",
+        "accepted_variants": [
+          "sit"
+        ]
+      }
+    },
+    {
+      "seed_key": "1A_03",
+      "stage_no": 1,
+      "task_code": "1A",
+      "pool": "reserve",
+      "level": null,
+      "active": true,
+      "prompt_json": {
+        "response_type": "speech",
+        "instruction": "Listen to the sounds. Then say the word.",
+        "sounds": [
+          "p",
+          "e",
+          "n"
+        ],
+        "tts_text": "p... eh... nnn"
+      },
+      "expected_json": {
+        "answer": "pen",
+        "accepted_variants": [
+          "pen"
+        ]
+      }
+    },
+    {
+      "seed_key": "1A_04",
+      "stage_no": 1,
+      "task_code": "1A",
+      "pool": "reserve",
+      "level": null,
+      "active": true,
+      "prompt_json": {
+        "response_type": "speech",
+        "instruction": "Listen to the sounds. Then say the word.",
+        "sounds": [
+          "d",
+          "o",
+          "g"
+        ],
+        "tts_text": "d... ah... g"
+      },
+      "expected_json": {
+        "answer": "dog",
+        "accepted_variants": [
+          "dog"
+        ]
+      }
+    },
+    {
+      "seed_key": "1B_01",
+      "stage_no": 1,
+      "task_code": "1B",
+      "pool": "core",
+      "level": null,
+      "active": true,
+      "prompt_json": {
+        "response_type": "tap",
+        "instruction": "How many sounds can you hear in this word? Tap the number.",
+        "word": "cat",
+        "picture": "cat",
+        "tts_text": "How many sounds are in the word cat?"
+      },
+      "expected_json": {
+        "answer": 3,
+        "sounds": [
+          "k",
+          "a",
+          "t"
+        ]
+      }
+    },
+    {
+      "seed_key": "1B_02",
+      "stage_no": 1,
+      "task_code": "1B",
+      "pool": "core",
+      "level": null,
+      "active": true,
+      "prompt_json": {
+        "response_type": "tap",
+        "instruction": "How many sounds can you hear in this word? Tap the number.",
+        "word": "ship",
+        "picture": "ship",
+        "tts_text": "How many sounds are in the word ship?"
+      },
+      "expected_json": {
+        "answer": 3,
+        "sounds": [
+          "sh",
+          "i",
+          "p"
+        ]
+      }
+    },
+    {
+      "seed_key": "1B_03",
+      "stage_no": 1,
+      "task_code": "1B",
+      "pool": "reserve",
+      "level": null,
+      "active": true,
+      "prompt_json": {
+        "response_type": "tap",
+        "instruction": "How many sounds can you hear in this word? Tap the number.",
+        "word": "me",
+        "picture": "me",
+        "tts_text": "How many sounds are in the word me?"
+      },
+      "expected_json": {
+        "answer": 2,
+        "sounds": [
+          "m",
+          "ee"
+        ]
+      }
+    },
+    {
+      "seed_key": "1B_04",
+      "stage_no": 1,
+      "task_code": "1B",
+      "pool": "reserve",
+      "level": null,
+      "active": true,
+      "prompt_json": {
+        "response_type": "tap",
+        "instruction": "How many sounds can you hear in this word? Tap the number.",
+        "word": "frog",
+        "picture": "frog",
+        "tts_text": "How many sounds are in the word frog?"
+      },
+      "expected_json": {
+        "answer": 4,
+        "sounds": [
+          "f",
+          "r",
+          "o",
+          "g"
+        ]
+      }
+    },
+    {
+      "seed_key": "1C_01",
+      "stage_no": 1,
+      "task_code": "1C",
+      "pool": "core",
+      "level": null,
+      "active": true,
+      "prompt_json": {
+        "response_type": "choice",
+        "instruction": "Listen to the sound. Tap the letters that make it.",
+        "grapheme": "m",
+        "options": [
+          "m",
+          "n",
+          "s"
+        ],
+        "tts_text": "mmm"
+      },
+      "expected_json": {
+        "answer": "m",
+        "accepted_variants": [
+          "m",
+          "mm",
+          "mmm"
+        ],
+        "distractors": [
+          "n",
+          "s"
+        ]
+      }
+    },
+    {
+      "seed_key": "1C_02",
+      "stage_no": 1,
+      "task_code": "1C",
+      "pool": "core",
+      "level": null,
+      "active": true,
+      "prompt_json": {
+        "response_type": "choice",
+        "instruction": "Listen to the sound. Tap the letters that make it.",
+        "grapheme": "sh",
+        "options": [
+          "sh",
+          "ch",
+          "th"
+        ],
+        "tts_text": "shh"
+      },
+      "expected_json": {
+        "answer": "sh",
+        "accepted_variants": [
+          "sh",
+          "shh"
+        ],
+        "distractors": [
+          "ch",
+          "th"
+        ]
+      }
+    },
+    {
+      "seed_key": "1C_03",
+      "stage_no": 1,
+      "task_code": "1C",
+      "pool": "core",
+      "level": null,
+      "active": true,
+      "prompt_json": {
+        "response_type": "choice",
+        "instruction": "Listen to the sound. Tap the letters that make it.",
+        "grapheme": "t",
+        "options": [
+          "t",
+          "k",
+          "f"
+        ],
+        "tts_text": "t"
+      },
+      "expected_json": {
+        "answer": "t",
+        "accepted_variants": [
+          "t"
+        ],
+        "distractors": [
+          "k",
+          "f"
+        ]
+      }
+    },
+    {
+      "seed_key": "1C_04",
+      "stage_no": 1,
+      "task_code": "1C",
+      "pool": "reserve",
+      "level": null,
+      "active": true,
+      "prompt_json": {
+        "response_type": "choice",
+        "instruction": "Listen to the sound. Tap the letters that make it.",
+        "grapheme": "ch",
+        "options": [
+          "ch",
+          "sh",
+          "j"
+        ],
+        "tts_text": "ch"
+      },
+      "expected_json": {
+        "answer": "ch",
+        "accepted_variants": [
+          "ch"
+        ],
+        "distractors": [
+          "sh",
+          "j"
+        ]
+      }
+    },
+    {
+      "seed_key": "1C_05",
+      "stage_no": 1,
+      "task_code": "1C",
+      "pool": "reserve",
+      "level": null,
+      "active": true,
+      "prompt_json": {
+        "response_type": "choice",
+        "instruction": "Listen to the sound. Tap the letters that make it.",
+        "grapheme": "s",
+        "options": [
+          "s",
+          "z",
+          "f"
+        ],
+        "tts_text": "sss"
+      },
+      "expected_json": {
+        "answer": "s",
+        "accepted_variants": [
+          "s",
+          "ss",
+          "sss"
+        ],
+        "distractors": [
+          "z",
+          "f"
+        ]
+      }
+    },
+    {
+      "seed_key": "1D_01",
+      "stage_no": 1,
+      "task_code": "1D",
+      "pool": "core",
+      "level": null,
+      "active": true,
+      "prompt_json": {
+        "response_type": "speech",
+        "instruction": "Read this word out loud.",
+        "word": "hot"
+      },
+      "expected_json": {
+        "answer": "hot",
+        "accepted_variants": [
+          "hot"
+        ]
+      }
+    },
+    {
+      "seed_key": "1D_02",
+      "stage_no": 1,
+      "task_code": "1D",
+      "pool": "core",
+      "level": null,
+      "active": true,
+      "prompt_json": {
+        "response_type": "speech",
+        "instruction": "Read this word out loud.",
+        "word": "bed"
+      },
+      "expected_json": {
+        "answer": "bed",
+        "accepted_variants": [
+          "bed"
+        ]
+      }
+    },
+    {
+      "seed_key": "1D_03",
+      "stage_no": 1,
+      "task_code": "1D",
+      "pool": "core",
+      "level": null,
+      "active": true,
+      "prompt_json": {
+        "response_type": "speech",
+        "instruction": "Read this word out loud.",
+        "word": "map"
+      },
+      "expected_json": {
+        "answer": "map",
+        "accepted_variants": [
+          "map"
+        ]
+      }
+    },
+    {
+      "seed_key": "1D_04",
+      "stage_no": 1,
+      "task_code": "1D",
+      "pool": "reserve",
+      "level": null,
+      "active": true,
+      "prompt_json": {
+        "response_type": "speech",
+        "instruction": "Read this word out loud.",
+        "word": "cup"
+      },
+      "expected_json": {
+        "answer": "cup",
+        "accepted_variants": [
+          "cup"
+        ]
+      }
+    },
+    {
+      "seed_key": "1D_05",
+      "stage_no": 1,
+      "task_code": "1D",
+      "pool": "reserve",
+      "level": null,
+      "active": true,
+      "prompt_json": {
+        "response_type": "speech",
+        "instruction": "Read this word out loud.",
+        "word": "pig"
+      },
+      "expected_json": {
+        "answer": "pig",
+        "accepted_variants": [
+          "pig"
+        ]
+      }
+    },
+    {
+      "seed_key": "1E_01",
+      "stage_no": 1,
+      "task_code": "1E",
+      "pool": "core",
+      "level": null,
+      "active": true,
+      "prompt_json": {
+        "response_type": "tap",
+        "instruction": "Listen. Tap the letter you hear.",
+        "spoken_letter": "bee",
+        "options": [
+          "b",
+          "d",
+          "p",
+          "q"
+        ],
+        "tts_text": "Tap the letter bee."
+      },
+      "expected_json": {
+        "answer": "b",
+        "confusion_pairs": [
+          [
+            "b",
+            "d"
+          ]
+        ]
+      }
+    },
+    {
+      "seed_key": "1E_02",
+      "stage_no": 1,
+      "task_code": "1E",
+      "pool": "core",
+      "level": null,
+      "active": true,
+      "prompt_json": {
+        "response_type": "tap",
+        "instruction": "Listen. Tap the letter you hear.",
+        "spoken_letter": "dee",
+        "options": [
+          "b",
+          "d",
+          "p",
+          "q"
+        ],
+        "tts_text": "Tap the letter dee."
+      },
+      "expected_json": {
+        "answer": "d",
+        "confusion_pairs": [
+          [
+            "b",
+            "d"
+          ]
+        ]
+      }
+    },
+    {
+      "seed_key": "1E_03",
+      "stage_no": 1,
+      "task_code": "1E",
+      "pool": "reserve",
+      "level": null,
+      "active": true,
+      "prompt_json": {
+        "response_type": "tap",
+        "instruction": "Listen. Tap the letter you hear.",
+        "spoken_letter": "pee",
+        "options": [
+          "b",
+          "d",
+          "p",
+          "q"
+        ],
+        "tts_text": "Tap the letter pee."
+      },
+      "expected_json": {
+        "answer": "p",
+        "confusion_pairs": [
+          [
+            "p",
+            "q"
+          ]
+        ]
+      }
+    },
+    {
+      "seed_key": "1E_04",
+      "stage_no": 1,
+      "task_code": "1E",
+      "pool": "reserve",
+      "level": null,
+      "active": true,
+      "prompt_json": {
+        "response_type": "tap",
+        "instruction": "Listen. Tap the letter you hear.",
+        "spoken_letter": "cue",
+        "options": [
+          "b",
+          "d",
+          "p",
+          "q"
+        ],
+        "tts_text": "Tap the letter cue."
+      },
+      "expected_json": {
+        "answer": "q",
+        "confusion_pairs": [
+          [
+            "p",
+            "q"
+          ]
+        ]
+      }
+    },
+    {
+      "seed_key": "2A_01",
+      "stage_no": 2,
+      "task_code": "2A",
+      "pool": "ladder",
+      "level": 1,
+      "active": true,
+      "prompt_json": {
+        "response_type": "speech",
+        "instruction": "Read this word out loud.",
+        "word": "and"
+      },
+      "expected_json": {
+        "answer": "and",
+        "accepted_variants": [
+          "and"
+        ]
+      }
+    },
+    {
+      "seed_key": "2A_02",
+      "stage_no": 2,
+      "task_code": "2A",
+      "pool": "ladder",
+      "level": 1,
+      "active": true,
+      "prompt_json": {
+        "response_type": "speech",
+        "instruction": "Read this word out loud.",
+        "word": "she"
+      },
+      "expected_json": {
+        "answer": "she",
+        "accepted_variants": [
+          "she"
+        ]
+      }
+    },
+    {
+      "seed_key": "2A_03",
+      "stage_no": 2,
+      "task_code": "2A",
+      "pool": "ladder",
+      "level": 1,
+      "active": true,
+      "prompt_json": {
+        "response_type": "speech",
+        "instruction": "Read this word out loud.",
+        "word": "play"
+      },
+      "expected_json": {
+        "answer": "play",
+        "accepted_variants": [
+          "play"
+        ]
+      }
+    },
+    {
+      "seed_key": "2A_04",
+      "stage_no": 2,
+      "task_code": "2A",
+      "pool": "spare",
+      "level": 1,
+      "active": true,
+      "prompt_json": {
+        "response_type": "speech",
+        "instruction": "Read this word out loud.",
+        "word": "with"
+      },
+      "expected_json": {
+        "answer": "with",
+        "accepted_variants": [
+          "with"
+        ]
+      }
+    },
+    {
+      "seed_key": "2B_01",
+      "stage_no": 2,
+      "task_code": "2B",
+      "pool": "ladder",
+      "level": 2,
+      "active": true,
+      "prompt_json": {
+        "response_type": "speech",
+        "instruction": "Read this word out loud.",
+        "word": "from"
+      },
+      "expected_json": {
+        "answer": "from",
+        "accepted_variants": [
+          "from"
+        ]
+      }
+    },
+    {
+      "seed_key": "2B_02",
+      "stage_no": 2,
+      "task_code": "2B",
+      "pool": "ladder",
+      "level": 2,
+      "active": true,
+      "prompt_json": {
+        "response_type": "speech",
+        "instruction": "Read this word out loud.",
+        "word": "stop"
+      },
+      "expected_json": {
+        "answer": "stop",
+        "accepted_variants": [
+          "stop"
+        ]
+      }
+    },
+    {
+      "seed_key": "2B_03",
+      "stage_no": 2,
+      "task_code": "2B",
+      "pool": "ladder",
+      "level": 2,
+      "active": true,
+      "prompt_json": {
+        "response_type": "speech",
+        "instruction": "Read this word out loud.",
+        "word": "think"
+      },
+      "expected_json": {
+        "answer": "think",
+        "accepted_variants": [
+          "think"
+        ]
+      }
+    },
+    {
+      "seed_key": "2B_04",
+      "stage_no": 2,
+      "task_code": "2B",
+      "pool": "spare",
+      "level": 2,
+      "active": true,
+      "prompt_json": {
+        "response_type": "speech",
+        "instruction": "Read this word out loud.",
+        "word": "them"
+      },
+      "expected_json": {
+        "answer": "them",
+        "accepted_variants": [
+          "them"
+        ]
+      }
+    },
+    {
+      "seed_key": "2C_01",
+      "stage_no": 2,
+      "task_code": "2C",
+      "pool": "ladder",
+      "level": 3,
+      "active": true,
+      "prompt_json": {
+        "response_type": "speech",
+        "instruction": "Read this word out loud.",
+        "word": "found"
+      },
+      "expected_json": {
+        "answer": "found",
+        "accepted_variants": [
+          "found"
+        ]
+      }
+    },
+    {
+      "seed_key": "2C_02",
+      "stage_no": 2,
+      "task_code": "2C",
+      "pool": "ladder",
+      "level": 3,
+      "active": true,
+      "prompt_json": {
+        "response_type": "speech",
+        "instruction": "Read this word out loud.",
+        "word": "sleep"
+      },
+      "expected_json": {
+        "answer": "sleep",
+        "accepted_variants": [
+          "sleep"
+        ]
+      }
+    },
+    {
+      "seed_key": "2C_03",
+      "stage_no": 2,
+      "task_code": "2C",
+      "pool": "ladder",
+      "level": 3,
+      "active": true,
+      "prompt_json": {
+        "response_type": "speech",
+        "instruction": "Read this word out loud.",
+        "word": "because"
+      },
+      "expected_json": {
+        "answer": "because",
+        "accepted_variants": [
+          "because"
+        ]
+      }
+    },
+    {
+      "seed_key": "2C_04",
+      "stage_no": 2,
+      "task_code": "2C",
+      "pool": "spare",
+      "level": 3,
+      "active": true,
+      "prompt_json": {
+        "response_type": "speech",
+        "instruction": "Read this word out loud.",
+        "word": "many"
+      },
+      "expected_json": {
+        "answer": "many",
+        "accepted_variants": [
+          "many"
+        ]
+      }
+    },
+    {
+      "seed_key": "2D_01",
+      "stage_no": 2,
+      "task_code": "2D",
+      "pool": "ladder",
+      "level": 4,
+      "active": true,
+      "prompt_json": {
+        "response_type": "speech",
+        "instruction": "Read this word out loud.",
+        "word": "together"
+      },
+      "expected_json": {
+        "answer": "together",
+        "accepted_variants": [
+          "together"
+        ]
+      }
+    },
+    {
+      "seed_key": "2D_02",
+      "stage_no": 2,
+      "task_code": "2D",
+      "pool": "ladder",
+      "level": 4,
+      "active": true,
+      "prompt_json": {
+        "response_type": "speech",
+        "instruction": "Read this word out loud.",
+        "word": "laugh"
+      },
+      "expected_json": {
+        "answer": "laugh",
+        "accepted_variants": [
+          "laugh"
+        ]
+      }
+    },
+    {
+      "seed_key": "2D_03",
+      "stage_no": 2,
+      "task_code": "2D",
+      "pool": "ladder",
+      "level": 4,
+      "active": true,
+      "prompt_json": {
+        "response_type": "speech",
+        "instruction": "Read this word out loud.",
+        "word": "carry"
+      },
+      "expected_json": {
+        "answer": "carry",
+        "accepted_variants": [
+          "carry"
+        ]
+      }
+    },
+    {
+      "seed_key": "2D_04",
+      "stage_no": 2,
+      "task_code": "2D",
+      "pool": "spare",
+      "level": 4,
+      "active": true,
+      "prompt_json": {
+        "response_type": "speech",
+        "instruction": "Read this word out loud.",
+        "word": "myself"
+      },
+      "expected_json": {
+        "answer": "myself",
+        "accepted_variants": [
+          "myself"
+        ]
+      }
+    },
+    {
+      "seed_key": "2E_01",
+      "stage_no": 2,
+      "task_code": "2E",
+      "pool": "nonword",
+      "level": null,
+      "active": true,
+      "prompt_json": {
+        "response_type": "speech",
+        "instruction": "Read this made-up word out loud.",
+        "nonword": "zib",
+        "say_like": "rhymes with rib"
+      },
+      "expected_json": {
+        "answer": "zib",
+        "accepted_variants": [
+          "zib"
+        ]
+      }
+    },
+    {
+      "seed_key": "2E_02",
+      "stage_no": 2,
+      "task_code": "2E",
+      "pool": "nonword",
+      "level": null,
+      "active": true,
+      "prompt_json": {
+        "response_type": "speech",
+        "instruction": "Read this made-up word out loud.",
+        "nonword": "mep",
+        "say_like": "rhymes with step"
+      },
+      "expected_json": {
+        "answer": "mep",
+        "accepted_variants": [
+          "mep"
+        ]
+      }
+    },
+    {
+      "seed_key": "2E_03",
+      "stage_no": 2,
+      "task_code": "2E",
+      "pool": "nonword",
+      "level": null,
+      "active": true,
+      "prompt_json": {
+        "response_type": "speech",
+        "instruction": "Read this made-up word out loud.",
+        "nonword": "vot",
+        "say_like": "rhymes with hot"
+      },
+      "expected_json": {
+        "answer": "vot",
+        "accepted_variants": [
+          "vot"
+        ]
+      }
+    },
+    {
+      "seed_key": "2E_04",
+      "stage_no": 2,
+      "task_code": "2E",
+      "pool": "nonword",
+      "level": null,
+      "active": true,
+      "prompt_json": {
+        "response_type": "speech",
+        "instruction": "Read this made-up word out loud.",
+        "nonword": "shup",
+        "say_like": "rhymes with cup"
+      },
+      "expected_json": {
+        "answer": "shup",
+        "accepted_variants": [
+          "shup"
+        ]
+      }
+    },
+    {
+      "seed_key": "2E_05",
+      "stage_no": 2,
+      "task_code": "2E",
+      "pool": "spare",
+      "level": null,
+      "active": true,
+      "prompt_json": {
+        "response_type": "speech",
+        "instruction": "Read this made-up word out loud.",
+        "nonword": "stib",
+        "say_like": "rhymes with crib"
+      },
+      "expected_json": {
+        "answer": "stib",
+        "accepted_variants": [
+          "stib"
+        ]
+      }
+    },
+    {
+      "seed_key": "2E_06",
+      "stage_no": 2,
+      "task_code": "2E",
+      "pool": "spare",
+      "level": null,
+      "active": true,
+      "prompt_json": {
+        "response_type": "speech",
+        "instruction": "Read this made-up word out loud.",
+        "nonword": "frun",
+        "say_like": "rhymes with run"
+      },
+      "expected_json": {
+        "answer": "frun",
+        "accepted_variants": [
+          "frun"
+        ]
+      }
+    }
+  ]
+}
