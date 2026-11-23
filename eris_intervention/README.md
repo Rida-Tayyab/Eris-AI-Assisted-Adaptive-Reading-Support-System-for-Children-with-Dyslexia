@@ -79,6 +79,7 @@ unresolved = controller.close()
 - Applies reliability filtering (default: medium/high only)
 - Duration-tiered hesitation response (3s/6s thresholds)
 - Tracks pending interventions for recovery observation
+- Ranks competing error types in a segment and triggers at most `max_interventions_per_segment` (default 1); see `docs/intervention-prioritization.md` (SCRUM-68/69)
 
 ### 2. Q-Learning Engine (`engine.py`)
 
@@ -381,7 +382,9 @@ controller = InterventionController(
     learner_matrix,
     epsilon=0.2,                    # Exploration rate (default: 0.2)
     recovery_window_segments=1,     # Segments to wait before resolving (default: 1)
-    min_reliability="medium"        # Filter threshold (default: "medium")
+    min_reliability="medium",       # Filter threshold (default: "medium")
+    max_interventions_per_segment=None,  # None = from assessment_config.json (default 1)
+    priority_weights=None,          # None = from assessment_config.json
 )
 ```
 
