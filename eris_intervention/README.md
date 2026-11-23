@@ -27,7 +27,7 @@ eris_intervention/
 ├── types.py                 # LearnerState, InterventionRecord
 ├── simulation.py            # Synthetic learner scenarios
 ├── candidates.py            # Candidate generation
-└── test_session_bridge.py   # Integration tests
+(tests live in the repo-level tests/ directory, e.g. tests/test_session_bridge.py)
 ```
 
 ## Key Components
@@ -299,10 +299,10 @@ Epsilon-greedy with `DEFAULT_EPSILON = 0.2`:
 Run integration tests:
 
 ```bash
-# Run all 16 tests (9 original + 7 SCRUM-107 fixes)
-python -m eris_intervention.test_session_bridge
+# Run the session bridge tests (from the repo root)
+python -m pytest -q tests/test_session_bridge.py
 
-# Expected output: 16 PASSED + 2 summaries
+# Expected: all tests pass
 ```
 
 **Test Coverage:**

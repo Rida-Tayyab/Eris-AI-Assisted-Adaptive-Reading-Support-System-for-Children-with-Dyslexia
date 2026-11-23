@@ -8,7 +8,7 @@ SCRUM-66: the SHARED matrix is one global, literature-informed starting point - 
 learner, never mutated after creation.
 SCRUM-67: each learner gets an independent COPY of the shared matrix. Updating one learner's
 copy must never touch another learner's copy or the shared matrix - this independence is the
-foundation of personalization, and it's exactly what the test in test_matrix.py checks.
+foundation of personalization, and it's exactly what the test in tests/test_matrix.py checks.
 """
 from copy import deepcopy
 from typing import Dict

@@ -10,8 +10,9 @@ Everything heavier (contextual features beyond error_type, discounting/fading,
 composite reward) is deliberately NOT here yet - this is the vertical slice: the crudest
 version of the full loop that still actually closes end to end, so every later upgrade
 (Thompson Sampling, personalization fading, composite reward) has a working baseline to
-beat. See test_vertical_slice.py for proof this loop actually learns, not just runs.
+beat. See tests/test_vertical_slice.py for proof this loop actually learns, not just runs.
 """
+import random
 from typing import List, Optional
 
 from .reward import observe_recovery
@@ -27,6 +28,7 @@ def on_error_detected(
     item_id: str,
     epsilon: float = 0.2,
     candidates: Optional[List[str]] = None,
+    rng: Optional[random.Random] = None,
 ) -> Optional[str]:
     """Picks an intervention for this error, logs it as pending (reward=None) in the
     learner's intervention_history, bumps the raw error_profile count, and returns the
@@ -43,9 +45,12 @@ def on_error_detected(
                    restricts selection to this list instead of all eligible interventions.
                    When None (the default), behaves exactly as before - all existing call
                    sites keep working unchanged.
+        rng: Optional random.Random passed through to select_intervention() so the
+             epsilon-greedy draw can be seeded (tests, reproducible simulations). When
+             None (the default), the global `random` module is used, exactly as before.
     """
     intervention_id = select_intervention(
-        error_type, learner_matrix, epsilon=epsilon, candidates=candidates
+        error_type, learner_matrix, epsilon=epsilon, rng=rng, candidates=candidates
     )
 
     learner_state["error_profile"][error_type] = (

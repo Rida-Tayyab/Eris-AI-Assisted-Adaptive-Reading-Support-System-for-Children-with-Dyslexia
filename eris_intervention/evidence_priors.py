@@ -5,7 +5,7 @@ Each (error_type, intervention_id) pair below carries the doc's rank + confidenc
 These are STARTING points only - the doc itself says almost no study compares these
 interventions head-to-head, so the shared matrix is a default order, and each learner's
 own copy (SCRUM-67) is expected to reorder itself as real reward data comes in (see
-eris_intervention/test_vertical_slice.py for proof that it actually does).
+tests/test_vertical_slice.py for proof that it actually does).
 
 Mapping rank+confidence -> a float in (0,1) is a judgment call, documented here so it's
 auditable (cite as: "starting value X corresponds to rank Y, confidence Z in the evidence

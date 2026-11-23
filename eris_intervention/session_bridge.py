@@ -43,6 +43,7 @@ finished the attempt. This doesn't achieve the actual goal, so it was deliberate
 reverted. Hesitation intervention will remain disabled until SCRUM-108 implements true
 real-time streaming detection.
 """
+import random
 from typing import Any, Dict, List, Optional
 
 from eris.error_types import ERROR_TYPE_NORMALIZATION, NON_ERROR_TYPES
@@ -84,8 +85,11 @@ class InterventionController:
         epsilon: float = 0.2,
         recovery_window_segments: int = 1,
         min_reliability: str = DEFAULT_MIN_RELIABILITY,
+        rng: Optional[random.Random] = None,
     ):
         self.learner_state = learner_state
+        # Optional seeded RNG for the epsilon-greedy draw; None = global `random` module.
+        self.rng = rng
         self.learner_matrix = learner_matrix
         self.epsilon = epsilon
         self.recovery_window_segments = recovery_window_segments
@@ -150,7 +154,7 @@ class InterventionController:
             # Normal processing for all other error types
             intervention_id = on_error_detected(
                 self.learner_state, self.learner_matrix,
-                error_type, segment_id, epsilon=self.epsilon,
+                error_type, segment_id, epsilon=self.epsilon, rng=self.rng,
             )
             
             if intervention_id is None:
