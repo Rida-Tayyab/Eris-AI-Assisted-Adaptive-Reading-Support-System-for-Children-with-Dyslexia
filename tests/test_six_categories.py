@@ -89,33 +89,38 @@ class TestPhonologicalOmission:
 
 
 class TestVisualReversal:
-    """Category 3: Visual letter reversals (b↔d, p↔q, was↔saw)"""
-    
+    """Category 3: Visual letter reversals (b↔d, p↔q, was↔saw)
+
+    Every detected reversal is reported with confidence "candidate" (always requires
+    review) - the classifier never claims high/medium/low for this category without
+    interaction data (redesign in f73582e)."""
+
     def test_bd_reversal_single_letter(self):
-        """Single letter b→d should be detected as visual reversal"""
+        """Single letter b→d should be detected as a visual reversal candidate"""
         is_rev, conf, reason = pc.detect_visual_reversal("bad", "dad")
         assert is_rev == True
-        assert conf in ["medium", "low"]  # Not high without perfect evidence
+        assert conf == "candidate"  # always requires review
         assert "reversal" in reason.lower() or "b" in reason
-    
+
     def test_db_reversal_single_letter(self):
         """Single letter d→b should also be detected"""
         is_rev, conf, reason = pc.detect_visual_reversal("dad", "bad")
         assert is_rev == True
-        assert conf in ["medium", "low"]
-    
+        assert conf == "candidate"
+
     def test_was_saw_known_pair(self):
-        """Known word pair was/saw should be high confidence"""
+        """Known word pair was/saw is a candidate (not proof - could be an ordinary
+        substitution or an ASR error), so it still requires review"""
         is_rev, conf, reason = pc.detect_visual_reversal("was", "saw")
         assert is_rev == True
-        assert conf == "high"
-        assert "word_reversal_pair" in reason
-    
+        assert conf == "candidate"
+        assert "known_reversal_pattern" in reason
+
     def test_pq_reversal(self):
         """p↔q reversal should be detected"""
         is_rev, conf, reason = pc.detect_visual_reversal("pear", "qear")
         assert is_rev == True
-        assert conf in ["medium", "low"]
+        assert conf == "candidate"
     
     def test_unrelated_substitution_not_reversal(self):
         """Unrelated word substitution should not be reversal"""
@@ -136,20 +141,25 @@ class TestWholeWordGuessing:
     """Category 4: Whole-word guessing (same first letter/length, no decoding)"""
     
     def test_guessing_same_first_low_decoding(self):
-        """Same first letter + minimal decoding = guessing"""
+        """Same first letter + minimal decoding = guessing candidate (requires review)"""
+        # expected_prob is part of real phone_events (PhoneEvent.__dict__); the detector's
+        # alignment-reliability check reads it. Values match tests/run_six_category_tests.py.
         phone_events = [
-            {"category": "match", "expected_phone": "h"},  # First correct
-            {"category": "error_candidate", "expected_phone": "aʊ", "predicted_phone": "ɔ"},
-            {"category": "error_candidate", "expected_phone": "s", "predicted_phone": "r"},
-            {"category": "error_candidate", "expected_phone": "ə", "predicted_phone": "s"},
+            {"category": "match", "expected_phone": "h", "expected_prob": 0.80},  # First correct
+            {"category": "error_candidate", "expected_phone": "aʊ", "predicted_phone": "ɔ",
+             "expected_prob": 0.10},
+            {"category": "error_candidate", "expected_phone": "s", "predicted_phone": "r",
+             "expected_prob": 0.12},
+            {"category": "error_candidate", "expected_phone": "ə", "predicted_phone": "s",
+             "expected_prob": 0.08},
         ]
         cfg = {"guessing_max_correct_ratio": 0.5, "guessing_length_tolerance": 2}
-        
+
         is_guess, conf, reason = pc.detect_whole_word_guessing(
             "house", "horse", phone_events, cfg
         )
         assert is_guess == True
-        assert conf in ["low", "medium"]
+        assert conf == "candidate"  # always requires review
         assert "decoding" in reason.lower()
     
     def test_not_guessing_phones_decoded(self):
@@ -236,13 +246,13 @@ class TestEdgeCases:
         """Detection should be case-insensitive"""
         is_rev, conf, _ = pc.detect_visual_reversal("Was", "Saw")
         assert is_rev == True
-        assert conf == "high"
-    
+        assert conf == "candidate"
+
     def test_punctuation_stripped(self):
         """Punctuation should be stripped"""
         is_rev, conf, _ = pc.detect_visual_reversal("was.", "saw!")
         assert is_rev == True
-        assert conf == "high"
+        assert conf == "candidate"
 
 
 class TestReductionHandling:
