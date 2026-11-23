@@ -1,6 +1,6 @@
 # Assessment rules: one page
 
-**Status: DRAFT for therapist review.** Version 1.1.0 · English only · Every number below is read from
+**Status: DRAFT for therapist review.** Version 1.2.0 · English only · Every number below is read from
 `backend/assessment_config.json`; changing a number there changes the behaviour without any code change.
 Results describe reading-support needs only. They are not a clinical assessment.
 
@@ -58,6 +58,7 @@ English as a second language may need lower values.
 7. **The long-pause limit is a flat 3 per passage.** Passages run from 29 to 82 words, so a flat limit is stricter on long passages. A per-100-words limit may suit better.
 8. **Stage 4 uses words correct per minute** for the benchmark. The current speech code divides all passage words by time, which is slightly generous; that is a code change for later.
 9. **English only** for now (see below).
+10. **Which way an unresolved check-again result falls is a setting** (`borderline.resolve_by`). `lower_level` (draft default, as in the paragraph above) takes the lower profile; `threshold` compares the score with the pass mark. A score of 72% after the extra items fails under the first and passes under the second. Therapist to confirm. See `docs/decision-table.md` for every case.
 
 ## Values still provisional (therapist to confirm)
 
