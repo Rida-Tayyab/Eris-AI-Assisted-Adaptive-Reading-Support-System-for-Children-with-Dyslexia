@@ -535,11 +535,19 @@ class ReadingSession:
         # Import ERROR_TYPE_NORMALIZATION from shared module to match intervention system's
         # error type folding (phonological_omission -> phonological_substitution, since
         # Evidence Table has no interventions studied specifically for phone omissions).
-        from eris.error_types import ERROR_TYPE_NORMALIZATION
+        from eris.error_types import ERROR_TYPE_NORMALIZATION, NON_ERROR_TYPES
         for c in res["candidate_errors"]:
             # Tally error types with the SAME normalization used by intervention triggering,
             # so the profile counts and the intervention policy agree on what counts as one error type.
             error_type = c["type"]
+            if error_type in NON_ERROR_TYPES:
+                # word_substitution / insertion are raw pipeline labels, not one of the six
+                # error types, so they are not part of the error profile. (A near-miss
+                # substitution also emits phonological_substitution for the same word, so
+                # counting word_substitution too would add 2 for one mistake.) Substituted
+                # words are still tallied in word_status / word_errors above, and insertions
+                # per segment in result["summary"]["insertions"].
+                continue
             normalized_type = ERROR_TYPE_NORMALIZATION.get(error_type, error_type)
             p["error_profile"][normalized_type] += 1
             if c["type"].startswith("phonological"):
