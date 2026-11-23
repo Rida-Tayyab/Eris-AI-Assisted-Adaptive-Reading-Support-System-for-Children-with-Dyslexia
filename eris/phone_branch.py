@@ -18,6 +18,7 @@ from scipy.special import log_softmax
 
 from eris import utils as eris_fixes
 from eris import classifier as pc
+from eris.assessment_config import flap_tolerance_enabled
 
 
 def run_pasketti_eris(audio_16k, reference_text, recording_id, *, 
@@ -125,7 +126,11 @@ def run_pasketti_eris(audio_16k, reference_text, recording_id, *,
         })
 
     # --- classify (the fix)
-    classification = pc.classify_recording(comparison)
+    # Flap tolerance is a per-population decision, read from assessment_config.json
+    # (error_signals.enable_flap_tolerance) - see eris/classifier.py CONSONANT_LENITIONS.
+    classification = pc.classify_recording(
+        comparison, enable_flap_tolerance=flap_tolerance_enabled()
+    )
 
     full_report = {
         'schema_version': '5.0-pasketti-only',

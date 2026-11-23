@@ -22,7 +22,8 @@
     "stage5.good_min_correct",
     "asr.min_audio_ms",
     "asr.min_confidence",
-    "asr.hesitation_onset_ms"
+    "asr.hesitation_onset_ms",
+    "error_signals.enable_flap_tolerance"
   ],
   "stage1": {
     "preamble": ["mic_check", "practice"],
@@ -110,7 +111,8 @@
   },
   "error_signals": {
     "reversal_groups": [["b", "d", "p", "q"]],
-    "substitution_max_edit_distance": 1
+    "substitution_max_edit_distance": 1,
+    "enable_flap_tolerance": false
   },
   "reading_profiles": {
     "emerging_decoder": "Emerging Decoder",

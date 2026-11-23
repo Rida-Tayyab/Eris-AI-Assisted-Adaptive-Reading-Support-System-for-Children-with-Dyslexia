@@ -105,6 +105,9 @@ NOTATION_EQUIVALENTS = {
 # phone-level deletions that are normal articulatory lenition, not reading errors.
 # key = expected phone, value = set of phones it commonly deletes/weakens next to
 # (checked against the deleted phone's position neighbours by the caller).
+# FOLLOW-UP (not yet fixed): like CONSONANT_LENITIONS before its fix, this table is applied
+# with NO context - e.g. any æ->ə is tolerated in any word, stressed or not, although the
+# justification below is unstressed function-word reduction. Same class of flaw; review it.
 WEAK_FORM_VOWELS = {
     "æ": {"ə", "ɐ"},   # function-word "a", "and", "that" unstressed
     "ʌ": {"ə"},        # "but", "the" stressed-vowel reduction
@@ -113,11 +116,35 @@ WEAK_FORM_VOWELS = {
     "o": {"ə", "ʊ"},
 }
 
-# expected consonant -> observed phone treated as an allowed lenition, independent of word
+# expected consonant -> observed phone that a /t/ or /d/ FLAP can be heard as. Flapping
+# (ladder~latter, water, "got it") neutralizes d/t, but ONLY between vowel sounds - so this
+# table is applied only when (1) flap tolerance is enabled AND (2) _is_flap_context() holds.
+# Anywhere else (word-initial, after a consonant, utterance-final or before a consonant)
+# t<->d is a genuine voicing substitution - e.g. "cat" read as "cad" - and stays an
+# error_candidate.
+# (1) is OFF by default: flapping is a North American English feature, not a feature of the
+# South Asian English ERIS's target readers are expected to speak, so tolerating it by
+# default would hide a real error for exactly those children. Controlled by
+# assessment_config.json -> error_signals.enable_flap_tolerance (read by phone_branch).
+# NOT VALIDATED: these reduction tables were tuned on a LibriSpeech correct-ADULT-speech
+# smoke test, and the intervocalic restriction has not been re-checked against it (or
+# against any child speech). Re-run that smoke test before presenting this rule as
+# validated.
 CONSONANT_LENITIONS = {
-    "d": {"t"},   # intervocalic flapping neutralizes d/t (ladder~latter) - do not penalize
-    "t": {"d"},   # flap can land as voiced too, depending on tokenizer
+    "d": {"t"},   # flapped /d/ (ladder) can surface as the "t" token (ɾ canonicalizes to t)
+    "t": {"d"},   # flapped /t/ (water) can land as voiced, depending on tokenizer
 }
+# Sounds a flap can follow: any vowel, or r ("party", "border").
+FLAP_PRECEDERS = VOWELS | {"r"}
+
+
+def _is_flap_context(prev_expected: str, next_expected: str) -> bool:
+    """True if a /t/ or /d/ sits between vowel sounds, where it can be flapped.
+    prev_expected is the previous phone in the SAME word ("" = word-initial, never a flap);
+    next_expected crosses word boundaries ("cat is" flaps, "cat." and "cat sat" do not).
+    Both are canonicalized first - phone_branch passes raw vocab tokens (e.g. ɹ for r)."""
+    return (canon_single(prev_expected) in FLAP_PRECEDERS
+            and canon_single(next_expected) in VOWELS)
 
 # Connected-speech elision of a word-final /t/ or /d/ before a consonant-initial next word
 # ("last night", "and the", "friend came"). Needs context, so it is NOT a blanket t/d->blank rule:
@@ -190,8 +217,11 @@ class PhoneEvent:
     prev_expected: str = ""                # previous expected phone in the SAME word ("" = word-initial)
 
 
-def _is_plausible_reduction(expected: str, predicted: str) -> bool:
-    """Rule (b): is (expected -> predicted) a phonetically sane reduction, not a random swap?"""
+def _is_plausible_reduction(expected: str, predicted: str, flap_allowed: bool = False) -> bool:
+    """Rule (b): is (expected -> predicted) a phonetically sane reduction, not a random swap?
+    flap_allowed: t<->d only counts as plausible when the caller has established flap
+    tolerance is enabled AND the phone is in flap context - otherwise a CONFIDENT "cat" ->
+    "cad" would be excused here even after rule (a) stopped excusing it."""
     if expected == predicted:
         return True
     if (expected, predicted) in VOWEL_MERGERS:
@@ -200,18 +230,25 @@ def _is_plausible_reduction(expected: str, predicted: str) -> bool:
         # any vowel centralizing toward schwa-family counts as plausible reduction
         if predicted in CENTRAL_VOWELS:
             return True
-    if predicted in CONSONANT_LENITIONS.get(expected, set()):
+    if flap_allowed and predicted in CONSONANT_LENITIONS.get(expected, set()):
         return True
     return False
 
 
 def classify_phone(word, word_index, expected_phone, predicted_phone,
                     expected_prob, predicted_prob, start, end,
-                    is_word_final=False, next_expected="", prev_expected="") -> PhoneEvent:
+                    is_word_final=False, next_expected="", prev_expected="",
+                    enable_flap_tolerance=False) -> PhoneEvent:
+    """enable_flap_tolerance: tolerate t<->d in intervocalic (flap) context - see
+    CONSONANT_LENITIONS. Default False; the live value comes from assessment_config.json
+    (error_signals.enable_flap_tolerance)."""
     ev = PhoneEvent(word, word_index, expected_phone, predicted_phone,
                      float(expected_prob), float(predicted_prob), start, end,
                      is_word_final=bool(is_word_final), next_expected=next_expected or "",
                      prev_expected=prev_expected or "")
+    flap_allowed = bool(enable_flap_tolerance) and _is_flap_context(
+        ev.prev_expected, ev.next_expected
+    )
 
     if expected_phone == predicted_phone:
         ev.category, ev.reason, ev.review = "match", "top_prediction_equals_expected", False
@@ -227,8 +264,8 @@ def classify_phone(word, word_index, expected_phone, predicted_phone,
     if predicted_phone in WEAK_FORM_VOWELS.get(expected_phone, set()):
         ev.category, ev.reason, ev.review = "expected_reduction", "known_weak_form_vowel", False
         return ev
-    if predicted_phone in CONSONANT_LENITIONS.get(expected_phone, set()):
-        ev.category, ev.reason, ev.review = "expected_reduction", "known_consonant_lenition", False
+    if flap_allowed and predicted_phone in CONSONANT_LENITIONS.get(expected_phone, set()):
+        ev.category, ev.reason, ev.review = "expected_reduction", "intervocalic_flap", False
         return ev
 
     if (predicted_phone == BLANK and expected_phone in ELIDABLE_FINAL_STOPS
@@ -253,7 +290,7 @@ def classify_phone(word, word_index, expected_phone, predicted_phone,
 
     # (b) confidence-based fallback for anything not already covered
     if (expected_prob < LOW_EXPECTED_PROB and predicted_prob > HIGH_PREDICTED_PROB
-            and _is_plausible_reduction(expected_phone, predicted_phone)):
+            and _is_plausible_reduction(expected_phone, predicted_phone, flap_allowed)):
         ev.category = "expected_reduction_low_confidence"
         ev.reason = (f"expected_prob={expected_prob:.4f} (near-zero) but model confidently "
                      f"({predicted_prob:.2f}) predicts a phonetically plausible reduction")
@@ -430,10 +467,11 @@ def detect_whole_word_guessing(expected_word, heard_word, phone_events, cfg):
 
 
 # ----------------------------------------------------------------------- phone-level classification
-def classify_recording(comparison_rows):
+def classify_recording(comparison_rows, enable_flap_tolerance=False):
     """comparison_rows: list of dicts with word, word_index, expected, predicted,
     expected_probability, predicted_probability, start, end (your existing `comparison` list
     from the pasketti-testin notebook, cells 15-16, renamed to these keys).
+    enable_flap_tolerance: passed to classify_phone() - see CONSONANT_LENITIONS. Default False.
     Returns the ERIS interface-contract JSON (see eris_fixes.py docstring / roadmap doc)."""
     events = [
         classify_phone(r["word"], r["word_index"], r["expected"], r["predicted"],
@@ -441,7 +479,8 @@ def classify_recording(comparison_rows):
                        r["start"], r["end"],
                        is_word_final=r.get("is_word_final", False),
                        next_expected=r.get("next_expected", ""),
-                       prev_expected=r.get("prev_expected", ""))
+                       prev_expected=r.get("prev_expected", ""),
+                       enable_flap_tolerance=enable_flap_tolerance)
         for r in comparison_rows
     ]
     candidate_errors = [

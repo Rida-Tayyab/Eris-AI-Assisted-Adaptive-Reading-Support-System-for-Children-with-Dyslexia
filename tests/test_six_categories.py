@@ -39,9 +39,14 @@ class TestPhonologicalSubstitution:
         assert error["expected"] == "t"
         assert error["observed"] == "k"
         assert error["review_required"] == True
-    
-    def test_low_confidence_not_classified(self):
-        """Low confidence phone mismatch should not be error_candidate"""
+
+    def test_utterance_final_t_to_d_not_excused_as_known_reduction(self):
+        """A low-confidence /t/ -> /d/ at the end of an utterance ("cat" read as "cad") is a
+        real voicing substitution, not a flap (no vowel follows), so the known-reduction
+        table must not excuse it. With predicted_probability below HIGH_PREDICTED_PROB the
+        low-confidence fallback does not apply either, so it stays an error_candidate.
+        (Before the flap fix this returned "expected_reduction" - see
+        tests/test_flap_tolerance.py for the full context matrix.)"""
         comparison = [{
             "word": "cat", "word_index": 0,
             "expected": "t", "predicted": "d",
@@ -52,12 +57,11 @@ class TestPhonologicalSubstitution:
             "next_expected": "", "prev_expected": "æ"
         }]
         result = pc.classify_recording(comparison)
-        
-        # Should be caught by confidence-based reduction fallback
-        # or marked as low-confidence event, not a confident error_candidate
+
+        # Must NOT come back as a known reduction ("expected_reduction")
         phone_events = result["phone_events"]
         assert len(phone_events) == 1
-        # Either expected_reduction_low_confidence or tolerated
+        # Either the low-confidence fallback or a candidate error - never excused outright
         assert phone_events[0]["category"] in ["expected_reduction_low_confidence", "error_candidate"]
 
 
