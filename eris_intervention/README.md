@@ -19,6 +19,7 @@ eris_intervention/
 ├── engine.py                # on_error_detected, on_recovery_observed
 ├── selector.py              # Epsilon-greedy intervention selection
 ├── eligibility.py           # Error type → intervention mappings
+├── library.py               # Intervention metadata (InterventionSpec, SCRUM-72)
 ├── evidence_priors.py       # Research-based initial Q-values
 ├── matrix.py                # Effectiveness matrix (Q-table)
 ├── reward.py                # Recovery observation and reward
@@ -264,17 +265,24 @@ top_errors = extract_top_error_hint(engine.profile)
 
 ## Intervention IDs
 
-Common interventions (from eligibility mappings):
+The 10 interventions in use. Which error types each is eligible for comes from
+`eligibility.py` (`ELIGIBLE_INTERVENTIONS`, the source of truth). Per-intervention
+metadata (modality, delivery, target skills, intrusiveness, whether it reveals the word,
+cooldown group) lives in `library.py` (`INTERVENTION_LIBRARY`). Those metadata values
+are **provisional**, pending pedagogical review; see the note at the top of `library.py`.
 
-- `phoneme_audio_cue` - Play target phoneme sound
-- `syllable_highlight` - Highlight syllables sequentially
-- `pronunciation_playback` - Play correct word pronunciation
-- `minimal_pair_contrast` - Show/play minimal pair (bat/dat)
-- `visual_cue` - Show visual aid (letter shape, color)
-- `word_shape_cue` - Outline word shape
-- `continuation_prompt` - "Keep going"
-- `word_highlight` - Highlight skipped word
-- `re_prompt` - "Try that again"
+| id | What it does | Eligible for |
+|---|---|---|
+| `phoneme_audio_cue` | Play the target sound | phonological_substitution |
+| `pronunciation_playback` | Play the whole word (reveals it) | hesitation |
+| `syllable_highlight` | Highlight syllables | phonological_substitution, hesitation, omission |
+| `morpheme_highlight` | Highlight word parts | whole_word_guessing |
+| `letter_anchoring` | Mark easily confused letters | visual_reversal |
+| `spacing` | Increase letter and word spacing | visual_reversal, whole_word_guessing, omission |
+| `font_size_increase` | Increase text size | hesitation |
+| `sentence_shortening` | Show shorter chunks of text | whole_word_guessing, hesitation, repetition, omission |
+| `moving_word_highlight` | Moving highlight along the line | repetition |
+| `paced_word_highlight` | Word-by-word paced highlight | omission |
 
 ## Q-Learning Details
 

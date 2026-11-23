@@ -3,6 +3,7 @@ from .candidates import generate_candidates
 from .eligibility import ELIGIBLE_INTERVENTIONS, eligible_interventions_for
 from .engine import on_error_detected, on_recovery_observed, on_recovery_unresolved, LEARNING_RATE
 from .evidence_priors import EVIDENCE_PRIORS, initial_estimate_for, citation_for
+from .library import InterventionSpec, INTERVENTION_LIBRARY, get_intervention, supported_error_types
 from .matrix import EffectivenessMatrix, build_shared_matrix, new_learner_matrix
 from .reward import binary_recovery_reward, observe_recovery, close_unresolved
 from .selector import select_intervention, DEFAULT_EPSILON
@@ -22,6 +23,7 @@ __all__ = [
     "EffectivenessMatrix", "build_shared_matrix", "new_learner_matrix",
     "generate_candidates",
     "EVIDENCE_PRIORS", "initial_estimate_for", "citation_for",
+    "InterventionSpec", "INTERVENTION_LIBRARY", "get_intervention", "supported_error_types",
     "select_intervention", "DEFAULT_EPSILON",
     "binary_recovery_reward", "observe_recovery", "close_unresolved",
     "on_error_detected", "on_recovery_observed", "on_recovery_unresolved", "LEARNING_RATE",
