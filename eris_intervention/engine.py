@@ -16,8 +16,9 @@ import random
 from typing import List, Optional
 
 from .evidence_priors import initial_estimate_for
-from .reward import observe_recovery
+from .reward import close_unresolved, observe_recovery
 from .selector import select_intervention
+from .types import OUTCOME_PENDING
 
 LEARNING_RATE = 0.2  # eta in Q_new = Q_old + eta * (R - Q_old)
 
@@ -65,6 +66,7 @@ def on_error_detected(
         "error_type": error_type,
         "intervention_id": intervention_id,
         "reward": None,
+        "outcome": OUTCOME_PENDING,
     })
     return intervention_id
 
@@ -99,3 +101,18 @@ def on_recovery_observed(
     new_q = old_q + LEARNING_RATE * (reward - old_q)
     learner_matrix[error_type][intervention_id] = new_q
     return new_q
+
+
+def on_recovery_unresolved(
+    learner_state,
+    error_type: str,
+    item_id: str,
+    outcome: str,
+):
+    """Closes the most recent pending intervention of this error_type WITHOUT scoring it:
+    outcome is "inconclusive" (the error reappeared only below min_reliability) or
+    "session_ended" (the session ended before the recovery window closed). No reward, no
+    Q-value update - the record just says why it was never scored. Returns the record, or
+    None if nothing was pending. item_id is accepted for symmetry with
+    on_recovery_observed() and future per-item matching."""
+    return close_unresolved(learner_state["intervention_history"], error_type, outcome)
