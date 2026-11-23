@@ -264,6 +264,75 @@ def test_hesitation_disabled_but_counted():
     print("hesitation disabled but counted: PASSED")
 
 
+# === REVIEW-REQUIRED TYPES: COUNTED REGARDLESS OF RELIABILITY, NOT TRIGGERED ===
+
+def test_candidate_reliability_types_counted_but_not_triggered_by_default():
+    """The pipeline always emits visual_reversal / whole_word_guessing as reliability
+    "candidate" (below the default "medium" threshold). They must still be counted in
+    error_profile, but must NOT trigger an intervention, history entry, or pending entry."""
+    state = new_learner_state()
+    controller = InterventionController(state, _fresh_matrix())
+
+    triggered = controller.on_segment_done(_segment("seg_1", [
+        _error("visual_reversal", "bed", reliability="candidate"),
+        _error("whole_word_guessing", "house", reliability="candidate"),
+    ]))
+
+    assert triggered == []
+    assert state["error_profile"]["visual_reversal"] == 1, state["error_profile"]
+    assert state["error_profile"]["whole_word_guessing"] == 1, state["error_profile"]
+    assert state["intervention_history"] == []
+    assert controller._pending == []
+    print("candidate-reliability types counted but not triggered: PASSED")
+
+
+def test_candidate_reliability_types_counted_once_per_segment():
+    """Two visual_reversal detections in one segment count once - the same
+    one-decision-per-error-type-per-segment rule every other type follows."""
+    state = new_learner_state()
+    controller = InterventionController(state, _fresh_matrix())
+
+    controller.on_segment_done(_segment("seg_1", [
+        _error("visual_reversal", "bed", reliability="candidate"),
+        _error("visual_reversal", "dog", reliability="candidate"),
+    ]))
+
+    assert state["error_profile"]["visual_reversal"] == 1, state["error_profile"]
+    print("candidate-reliability types counted once per segment: PASSED")
+
+
+def test_candidate_reliability_types_trigger_without_double_count_when_threshold_lowered():
+    """If the team later lowers min_reliability to "candidate", these types go through the
+    normal trigger path - and must be counted exactly once, not once by the count-only
+    path and again by on_error_detected()."""
+    state = new_learner_state()
+    controller = InterventionController(state, _fresh_matrix(), min_reliability="candidate")
+
+    triggered = controller.on_segment_done(_segment("seg_1", [
+        _error("visual_reversal", "bed", reliability="candidate"),
+    ]))
+
+    assert len(triggered) == 1
+    assert triggered[0]["error_type"] == "visual_reversal"
+    assert state["error_profile"]["visual_reversal"] == 1, state["error_profile"]
+    assert len(state["intervention_history"]) == 1
+    print("lowered threshold triggers without double count: PASSED")
+
+
+def test_other_types_below_threshold_still_not_counted():
+    """Only the review-required types bypass the reliability gate for counting. A
+    low-reliability repetition is still neither triggered nor counted (unchanged)."""
+    state = new_learner_state()
+    controller = InterventionController(state, _fresh_matrix())
+
+    controller.on_segment_done(_segment("seg_1", [
+        _error("repetition", "the", reliability="low"),
+    ]))
+
+    assert state["error_profile"]["repetition"] == 0, state["error_profile"]
+    print("other below-threshold types still not counted: PASSED")
+
+
 if __name__ == "__main__":
     # Original 9 tests
     test_new_error_triggers_an_intervention()
@@ -281,4 +350,8 @@ if __name__ == "__main__":
     test_word_substitution_filtered()
     test_insertion_filtered()
     test_hesitation_disabled_but_counted()
+    test_candidate_reliability_types_counted_but_not_triggered_by_default()
+    test_candidate_reliability_types_counted_once_per_segment()
+    test_candidate_reliability_types_trigger_without_double_count_when_threshold_lowered()
+    test_other_types_below_threshold_still_not_counted()
     print("ALL NEW TESTS PASSED")

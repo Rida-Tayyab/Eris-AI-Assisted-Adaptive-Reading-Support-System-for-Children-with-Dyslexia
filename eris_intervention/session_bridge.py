@@ -22,9 +22,17 @@ judgment call, not a confirmed design decision - see ERROR_TYPE_NORMALIZATION be
 
 DECISION 2 - reliability filtering. Kiro's report recommended not triggering
 interventions on "low" reliability detections. Default here is "medium" and above
-(medium/high/candidate all pass, low is filtered out) - configurable via
+(medium/high pass; low and candidate are filtered out) - configurable via
 min_reliability, but the default is a judgment call worth the team's sign-off, not a
 spec they handed us.
+
+COUNTING IS NOT GATED ON RELIABILITY for visual_reversal and whole_word_guessing. The
+pipeline always emits these two as reliability "candidate" (the classifier says they
+always require review), so under the default threshold they never trigger an
+intervention - and we have no human review step yet, so auto-triggering on them is a
+team/product decision, not a default. They are still COUNTED in error_profile every
+time they are detected (see COUNT_ONLY_BELOW_THRESHOLD below), so the error profile
+reflects them even while intervention on them is held back.
 
 RECOVERY WINDOW - the MVP definition of "did it recur" is deliberately the simplest
 one: did the SAME error_type appear again in the very next segment processed after the
@@ -56,6 +64,11 @@ from .engine import on_error_detected, on_recovery_observed
 # SCRUM-108 (real-time streaming support). Detection still happens and counts are
 # tracked in error_profile for future use.
 DISABLED_ERROR_TYPES = {"hesitation"}
+
+# See "COUNTING IS NOT GATED ON RELIABILITY" above. These error types are always counted
+# in error_profile when detected; they only trigger an intervention if they ALSO meet
+# min_reliability (the pipeline currently emits them as "candidate", below the default).
+COUNT_ONLY_BELOW_THRESHOLD = {"visual_reversal", "whole_word_guessing"}
 
 # See DECISION 2 above.
 DEFAULT_MIN_RELIABILITY = "medium"
@@ -140,12 +153,14 @@ class InterventionController:
                 continue  # Skip non-error diagnostic categories
             if error_type in handled_types:
                 continue
-            if not _meets_reliability(error, self.min_reliability):
+            meets_threshold = _meets_reliability(error, self.min_reliability)
+            if not meets_threshold and error_type not in COUNT_ONLY_BELOW_THRESHOLD:
                 continue
             handled_types.add(error_type)
 
-            # Track disabled error types in error_profile but don't intervene
-            if error_type in DISABLED_ERROR_TYPES:
+            # Count-only cases: disabled error types, and review-required types that
+            # fall below the trigger threshold - tracked in error_profile, no intervention.
+            if error_type in DISABLED_ERROR_TYPES or not meets_threshold:
                 self.learner_state["error_profile"][error_type] = (
                     self.learner_state["error_profile"].get(error_type, 0) + 1
                 )
