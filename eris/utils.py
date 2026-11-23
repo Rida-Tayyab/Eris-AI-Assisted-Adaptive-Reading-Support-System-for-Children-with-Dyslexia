@@ -189,7 +189,7 @@ class Wav2Vec2CtcAligner:
         with torch.inference_mode():
             lp = torch.log_softmax(self.model(x).logits, -1)[0].cpu().numpy()
         blank = self.vocab.get("<pad>", 0); delim = self.vocab["|"]
-        ids, widx, keep = [], [], []
+        ids, widx = [], []
         for w, word in enumerate(words):
             chars = [self.vocab[c] for c in re.sub(r"[^A-Z']", "", word.upper()) if c in self.vocab]
             if not chars:

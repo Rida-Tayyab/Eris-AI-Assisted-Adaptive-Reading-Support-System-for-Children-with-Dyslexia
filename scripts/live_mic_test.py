@@ -199,7 +199,13 @@ def main():
         choice = input("\nPress ENTER to continue, 'q' to quit: ").strip().lower()
         if choice == 'q':
             break
-    
+
+    # Close interventions whose recovery window never closed (recorded as
+    # "session_ended", not scored), then save the final state.
+    unresolved = controller.close()
+    with open(state_path, "w") as f:
+        json.dump(learner_state, f, indent=2)
+    print(f"\nUnscored interventions this session: {unresolved}")
     print(f"\nSession complete. State saved to {state_path}")
     return 0
 

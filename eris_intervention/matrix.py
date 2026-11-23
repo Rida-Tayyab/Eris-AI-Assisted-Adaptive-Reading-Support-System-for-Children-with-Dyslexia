@@ -8,19 +8,20 @@ SCRUM-66: the SHARED matrix is one global, literature-informed starting point - 
 learner, never mutated after creation.
 SCRUM-67: each learner gets an independent COPY of the shared matrix. Updating one learner's
 copy must never touch another learner's copy or the shared matrix - this independence is the
-foundation of personalization, and it's exactly what the test in test_matrix.py checks.
+foundation of personalization, and it's exactly what the test in tests/test_matrix.py checks.
 """
 from copy import deepcopy
 from typing import Dict
 
 from .eligibility import ELIGIBLE_INTERVENTIONS
-from .evidence_priors import initial_estimate_for
+from .evidence_priors import DEFAULT_ESTIMATE, initial_estimate_for
 
 EffectivenessMatrix = Dict[str, Dict[str, float]]
 
-DEFAULT_INITIAL_ESTIMATE = 0.5  # fallback for use_evidence_priors=False, or for any pair
-                                 # the evidence table doesn't cover (e.g. every "omission"
-                                 # intervention right now - see evidence_priors.py)
+# Flat starting value for use_evidence_priors=False. Same value as the neutral default for
+# pairs the evidence table doesn't cover (e.g. every "omission" intervention right now) -
+# defined once, in evidence_priors.py.
+DEFAULT_INITIAL_ESTIMATE = DEFAULT_ESTIMATE
 
 
 def build_shared_matrix(

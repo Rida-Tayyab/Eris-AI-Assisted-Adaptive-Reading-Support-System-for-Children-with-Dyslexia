@@ -27,7 +27,7 @@ eris_intervention/
 ├── types.py                 # LearnerState, InterventionRecord
 ├── simulation.py            # Synthetic learner scenarios
 ├── candidates.py            # Candidate generation
-└── test_session_bridge.py   # Integration tests
+(tests live in the repo-level tests/ directory, e.g. tests/test_session_bridge.py)
 ```
 
 ## Key Components
@@ -65,6 +65,11 @@ result = session.process_segment("seg_1", audio_16k, reference_text)
 # Get triggered interventions
 interventions = controller.last_interventions
 # [{'error_type': 'hesitation', 'intervention_id': 'syllable_highlight', ...}]
+
+# End of session: interventions still in their recovery window are recorded as
+# outcome "session_ended" (not scored). Returns this session's unscored counts.
+unresolved = controller.close()
+# {'inconclusive': 0, 'session_ended': 1}
 ```
 
 **Features:**
@@ -196,7 +201,10 @@ learner_state = new_learner_state()
 # Structure:
 # {
 #     "intervention_history": [
-#         {"error_type": str, "intervention_id": str, "reward": float | None},
+#         {"error_type": str, "intervention_id": str, "reward": float | None,
+#          "outcome": "pending" | "resolved" | "inconclusive" | "session_ended"},
+#         # reward is set only when outcome == "resolved"; "inconclusive" and
+#         # "session_ended" records are closed without a score (see session_bridge.py)
 #         ...
 #     ],
 #     "error_profile": {
@@ -299,10 +307,10 @@ Epsilon-greedy with `DEFAULT_EPSILON = 0.2`:
 Run integration tests:
 
 ```bash
-# Run all 16 tests (9 original + 7 SCRUM-107 fixes)
-python -m eris_intervention.test_session_bridge
+# Run the session bridge tests (from the repo root)
+python -m pytest -q tests/test_session_bridge.py
 
-# Expected output: 16 PASSED + 2 summaries
+# Expected: all tests pass
 ```
 
 **Test Coverage:**
@@ -382,6 +390,7 @@ controller = InterventionController(
 4. **No Contextual Features** - Q-learning uses only error_type (no learner context, time of day, etc.)
 5. **Epsilon-Greedy** - Simple policy (Thompson Sampling, LinUCB planned for Phase 5)
 6. **No Intervention Fade** - Q-values don't decay over time
+7. **Abnormal Exit Skips `close()`** - `scripts/live_mic_test.py` only calls `controller.close()` on a normal `q` exit. A Ctrl+C exit skips it, so interventions still in their recovery window stay `"pending"` in the saved state instead of being marked `"session_ended"`. State is still saved after every segment, and pending-forever records are never scored by mistake (resolution always takes the newest pending record)
 
 ## Future Enhancements (Phase 5+)
 

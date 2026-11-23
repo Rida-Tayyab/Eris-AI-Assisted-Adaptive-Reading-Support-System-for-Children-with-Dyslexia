@@ -338,8 +338,7 @@ eris/
 │   ├── selector.py                # Bandit selection
 │   ├── eligibility.py             # Error → intervention mappings
 │   ├── evidence_priors.py         # Research-based Q-values
-│   ├── matrix.py                  # Effectiveness matrix
-│   └── test_session_bridge.py     # Integration tests
+│   └── matrix.py                  # Effectiveness matrix
 │
 └── notebooks/                     # Research and examples
     ├── example_usage.ipynb
@@ -418,8 +417,8 @@ python -c "from eris import assess; print('ERIS detection loaded')"
 python -c "from eris_assessment import AssessmentEngine; print('Assessment module loaded')"
 
 # Test intervention module (run full test suite)
-python -m eris_intervention.test_session_bridge
-# Expected: 16 PASSED tests
+python -m pytest -q tests
+# Expected: all tests pass
 ```
 
 ## Models & Dependencies

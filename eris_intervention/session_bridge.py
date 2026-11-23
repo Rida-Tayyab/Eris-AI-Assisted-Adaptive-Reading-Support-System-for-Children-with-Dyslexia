@@ -22,9 +22,33 @@ judgment call, not a confirmed design decision - see ERROR_TYPE_NORMALIZATION be
 
 DECISION 2 - reliability filtering. Kiro's report recommended not triggering
 interventions on "low" reliability detections. Default here is "medium" and above
-(medium/high/candidate all pass, low is filtered out) - configurable via
+(medium/high pass; low and candidate are filtered out) - configurable via
 min_reliability, but the default is a judgment call worth the team's sign-off, not a
 spec they handed us.
+
+RECURRENCE uses the same threshold, with three outcomes for a pending intervention:
+  - its error type reappears at or above min_reliability -> recurred (reward 0.0).
+  - it reappears ONLY below min_reliability -> INCONCLUSIVE: the record is closed with
+    outcome "inconclusive" and nothing is scored or updated. "No reliable evidence it
+    recurred" is not the same as "reliable evidence it did not recur" - and
+    low-reliability detections likely cluster on the children whose speech is hardest
+    for the ASR, so scoring them as success would bias exactly those children's
+    Q-values upward.
+  - it does not reappear at all -> the recovery-window countdown below, unchanged.
+
+SESSION END - call close() when the reading session ends. Any intervention whose recovery
+window is still open is closed with outcome "session_ended": not scored as success or
+failure (we never got to observe it), but recorded and counted instead of being left as
+an unexplained reward=None. close() logs how many this happened to, and the controller
+keeps per-session counts of both unresolved outcomes in `unresolved_counts`.
+
+COUNTING IS NOT GATED ON RELIABILITY for visual_reversal and whole_word_guessing. The
+pipeline always emits these two as reliability "candidate" (the classifier says they
+always require review), so under the default threshold they never trigger an
+intervention - and we have no human review step yet, so auto-triggering on them is a
+team/product decision, not a default. They are still COUNTED in error_profile every
+time they are detected (see COUNT_ONLY_BELOW_THRESHOLD below), so the error profile
+reflects them even while intervention on them is held back.
 
 RECOVERY WINDOW - the MVP definition of "did it recur" is deliberately the simplest
 one: did the SAME error_type appear again in the very next segment processed after the
@@ -43,10 +67,15 @@ finished the attempt. This doesn't achieve the actual goal, so it was deliberate
 reverted. Hesitation intervention will remain disabled until SCRUM-108 implements true
 real-time streaming detection.
 """
+import logging
+import random
 from typing import Any, Dict, List, Optional
 
 from eris.error_types import ERROR_TYPE_NORMALIZATION, NON_ERROR_TYPES
-from .engine import on_error_detected, on_recovery_observed
+from .engine import on_error_detected, on_recovery_observed, on_recovery_unresolved
+from .types import OUTCOME_INCONCLUSIVE, OUTCOME_SESSION_ENDED, UNRESOLVED_OUTCOMES
+
+logger = logging.getLogger(__name__)
 
 # See DECISION 1 above - ERROR_TYPE_NORMALIZATION defined in eris/error_types.py
 # See NON_ERROR_TYPES comment in eris/error_types.py
@@ -55,6 +84,11 @@ from .engine import on_error_detected, on_recovery_observed
 # SCRUM-108 (real-time streaming support). Detection still happens and counts are
 # tracked in error_profile for future use.
 DISABLED_ERROR_TYPES = {"hesitation"}
+
+# See "COUNTING IS NOT GATED ON RELIABILITY" above. These error types are always counted
+# in error_profile when detected; they only trigger an intervention if they ALSO meet
+# min_reliability (the pipeline currently emits them as "candidate", below the default).
+COUNT_ONLY_BELOW_THRESHOLD = {"visual_reversal", "whole_word_guessing"}
 
 # See DECISION 2 above.
 DEFAULT_MIN_RELIABILITY = "medium"
@@ -75,7 +109,8 @@ def _meets_reliability(error: Dict[str, Any], min_reliability: str) -> bool:
 
 class InterventionController:
     """One instance per child per reading session. Pass `self.on_segment_done` as the
-    `on_segment_done` callback to eris.service.start_session()."""
+    `on_segment_done` callback to eris.service.start_session(), and call `close()` when
+    the session ends."""
 
     def __init__(
         self,
@@ -84,8 +119,11 @@ class InterventionController:
         epsilon: float = 0.2,
         recovery_window_segments: int = 1,
         min_reliability: str = DEFAULT_MIN_RELIABILITY,
+        rng: Optional[random.Random] = None,
     ):
         self.learner_state = learner_state
+        # Optional seeded RNG for the epsilon-greedy draw; None = global `random` module.
+        self.rng = rng
         self.learner_matrix = learner_matrix
         self.epsilon = epsilon
         self.recovery_window_segments = recovery_window_segments
@@ -96,24 +134,68 @@ class InterventionController:
         # reads this to know what to display. Each entry also carries `word`/`heard`
         # for context, since "show intervention X" usually needs to know X for what.
         self.last_interventions: List[Dict[str, Any]] = []
+        # Interventions closed this session WITHOUT a score, by outcome (see
+        # "RECURRENCE" and "SESSION END" in the module docstring).
+        self.unresolved_counts: Dict[str, int] = {o: 0 for o in UNRESOLVED_OUTCOMES}
+        self._closed = False
+
+    def _close_unresolved(self, error_type: str, segment_id: str, outcome: str) -> None:
+        on_recovery_unresolved(self.learner_state, error_type, segment_id, outcome)
+        self.unresolved_counts[outcome] += 1
+
+    def close(self) -> Dict[str, int]:
+        """End of session: close every still-pending intervention with outcome
+        "session_ended" (unscored - its recovery window never closed), log how many, and
+        return this session's unresolved_counts. Safe to call more than once."""
+        if self._closed:
+            return dict(self.unresolved_counts)
+        for pending in self._pending:
+            self._close_unresolved(pending["error_type"], "session_end", OUTCOME_SESSION_ENDED)
+        n_ended = len(self._pending)
+        self._pending = []
+        self._closed = True
+        if n_ended:
+            logger.info(
+                "Session ended with %d intervention(s) still in their recovery window; "
+                "recorded as %r (not scored).", n_ended, OUTCOME_SESSION_ENDED,
+            )
+        return dict(self.unresolved_counts)
 
     def on_segment_done(self, result: Dict[str, Any], profile: Optional[Dict[str, Any]] = None):
+        if self._closed:
+            raise RuntimeError(
+                "on_segment_done() called after close() - start a new InterventionController "
+                "for a new session."
+            )
         candidate_errors = result.get("candidate_errors", []) or []
         segment_id = result.get("segment_id", "unknown_segment")
 
-        error_types_this_segment = {
+        # Two views of this segment's errors (see "RECURRENCE" in the module docstring):
+        #   reliable_types - detections meeting min_reliability (same bar as triggering).
+        #   any_types      - every detection, regardless of reliability.
+        reliable_types = {
             _normalize_error_type(e["type"]) for e in candidate_errors
+            if _meets_reliability(e, self.min_reliability)
         }
+        any_types = {_normalize_error_type(e["type"]) for e in candidate_errors}
 
         # Step 1: resolve anything pending against THIS segment's errors.
         still_pending = []
         for pending in self._pending:
-            if pending["error_type"] in error_types_this_segment:
+            if pending["error_type"] in reliable_types:
                 on_recovery_observed(
                     self.learner_state, self.learner_matrix,
                     pending["error_type"], segment_id, recurred=True,
                 )
                 continue  # resolved - drop from pending
+
+            if pending["error_type"] in any_types:
+                # Inconclusive: the error type showed up again, but only below
+                # min_reliability. Weak evidence of a repeat is neither "recurred" nor
+                # "recovered", so close the record as "inconclusive" without scoring it -
+                # no on_recovery_observed() call, no Q-value update either way.
+                self._close_unresolved(pending["error_type"], segment_id, OUTCOME_INCONCLUSIVE)
+                continue
 
             pending["segments_waited"] += 1
             if pending["segments_waited"] >= self.recovery_window_segments:
@@ -136,12 +218,14 @@ class InterventionController:
                 continue  # Skip non-error diagnostic categories
             if error_type in handled_types:
                 continue
-            if not _meets_reliability(error, self.min_reliability):
+            meets_threshold = _meets_reliability(error, self.min_reliability)
+            if not meets_threshold and error_type not in COUNT_ONLY_BELOW_THRESHOLD:
                 continue
             handled_types.add(error_type)
 
-            # Track disabled error types in error_profile but don't intervene
-            if error_type in DISABLED_ERROR_TYPES:
+            # Count-only cases: disabled error types, and review-required types that
+            # fall below the trigger threshold - tracked in error_profile, no intervention.
+            if error_type in DISABLED_ERROR_TYPES or not meets_threshold:
                 self.learner_state["error_profile"][error_type] = (
                     self.learner_state["error_profile"].get(error_type, 0) + 1
                 )
@@ -150,7 +234,7 @@ class InterventionController:
             # Normal processing for all other error types
             intervention_id = on_error_detected(
                 self.learner_state, self.learner_matrix,
-                error_type, segment_id, epsilon=self.epsilon,
+                error_type, segment_id, epsilon=self.epsilon, rng=self.rng,
             )
             
             if intervention_id is None:
