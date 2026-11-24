@@ -23,6 +23,7 @@ from sqlalchemy import (
     SmallInteger,
     String,
     Text,
+    UniqueConstraint,
     func,
 )
 from sqlalchemy import Enum as SAEnum
@@ -30,7 +31,14 @@ from sqlalchemy import text as sql_text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
-from app.db.enums import ErrorType, EvidenceLevel, ResponseStatus, StageOutcome
+from app.db.enums import (
+    ErrorType,
+    EvidenceLevel,
+    InterventionOutcome,
+    ReadingSessionStatus,
+    ResponseStatus,
+    StageOutcome,
+)
 
 # Predictable constraint and index names, so migrations and downgrades are reproducible.
 NAMING_CONVENTION = {
@@ -267,3 +275,106 @@ class LearnerProfile(Base):
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False
     )
+
+
+# --- Adaptive reading sessions (SCRUM-129) -----------------------------------------------------
+# The adaptive intervention engine's own tables, kept separate from the assessment's
+# learner_profiles. Shapes mirror eris_intervention: LearnerState (skill_profile,
+# error_profile, intervention_history), the per-child effectiveness matrix, and the
+# InterventionController snapshot. Values (Q-values, weights) are not range-checked here:
+# decision thresholds live in assessment_config.json.
+
+
+class ReadingSession(Base):
+    """One adaptive reading session for a child (distinct from an AssessmentSession)."""
+
+    __tablename__ = "reading_sessions"
+    __table_args__ = (
+        Index("ix_reading_sessions_child_id_started_at", "child_id", "started_at"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    child_id: Mapped[int] = fk("children.id")
+    started_at: Mapped[datetime] = created_at_column()
+    ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    status: Mapped[ReadingSessionStatus] = mapped_column(
+        enum_column(ReadingSessionStatus, "reading_session_status"),
+        server_default=sql_text("'in_progress'"),
+    )
+    # Version of assessment_config.json used for this session.
+    config_version: Mapped[str] = mapped_column(String(32))
+    # InterventionController.snapshot(): {"version", "settings", "state"}. The settings
+    # are the ones the session started with, so a resumed session keeps them.
+    controller_state_json: Mapped[dict[str, Any]] = mapped_column(JSONB)
+
+
+class LearnerInterventionState(Base):
+    """A child's adaptive-engine profile, carried across reading sessions; one row per child."""
+
+    __tablename__ = "learner_intervention_states"
+
+    child_id: Mapped[int] = mapped_column(
+        ForeignKey("children.id", ondelete="CASCADE"), primary_key=True
+    )
+    skill_profile_json: Mapped[dict[str, Any]] = mapped_column(JSONB)
+    # JSON rather than per-type columns: the engine may record error types it has no
+    # intervention for (eris_intervention.on_error_detected counts any type it is given).
+    error_profile_json: Mapped[dict[str, Any]] = mapped_column(JSONB)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False
+    )
+
+
+class EffectivenessCell(Base):
+    """One cell of a child's effectiveness matrix: the current estimate for one intervention
+    on one error type."""
+
+    __tablename__ = "effectiveness_cells"
+    __table_args__ = (
+        UniqueConstraint(
+            "child_id", "error_type", "intervention_id",
+            name="uq_effectiveness_cells_child_id_error_type_intervention_id",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    child_id: Mapped[int] = fk("children.id")
+    error_type: Mapped[ErrorType] = mapped_column(enum_column(ErrorType, "error_type"))
+    # A plain string, not an enum: the intervention library can grow (eris_intervention).
+    intervention_id: Mapped[str] = mapped_column(String(64))
+    q_value: Mapped[float] = mapped_column(Float)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False
+    )
+
+
+class InterventionHistoryEntry(Base):
+    """One entry of a child's intervention_history, in order (position). Keeps the outcome
+    life cycle (pending / resolved / inconclusive / session_ended), not just the reward:
+    reward is set exactly when the outcome is "resolved"."""
+
+    __tablename__ = "intervention_records"
+    __table_args__ = (
+        UniqueConstraint(
+            "child_id", "position", name="uq_intervention_records_child_id_position"
+        ),
+        CheckConstraint(
+            "(reward IS NOT NULL) = (outcome = 'resolved')", name="reward_iff_resolved"
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    child_id: Mapped[int] = fk("children.id")
+    # The session the intervention was shown in. Nullable: history that predates
+    # reading sessions (e.g. imported from a local state file) has no session.
+    reading_session_id: Mapped[int | None] = fk("reading_sessions.id", nullable=True)
+    # 0-based index in intervention_history. Order matters: recovery resolution takes the
+    # newest pending record, so reload must restore the exact order.
+    position: Mapped[int] = mapped_column(Integer)
+    error_type: Mapped[ErrorType] = mapped_column(enum_column(ErrorType, "error_type"))
+    intervention_id: Mapped[str] = mapped_column(String(64))
+    reward: Mapped[float | None] = mapped_column(Float)
+    outcome: Mapped[InterventionOutcome] = mapped_column(
+        enum_column(InterventionOutcome, "intervention_outcome")
+    )
+    created_at: Mapped[datetime] = created_at_column()

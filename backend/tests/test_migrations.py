@@ -34,6 +34,9 @@ EXPECTED_TABLES = {
     "items", "passages", "comprehension_questions",
     "item_responses", "reading_events",
     "skill_profile_snapshots", "error_profile_snapshots", "learner_profiles",
+    # Adaptive reading sessions (SCRUM-129, migration 0002).
+    "reading_sessions", "learner_intervention_states", "effectiveness_cells",
+    "intervention_records",
 }
 
 # Key columns named in the D1-3 ticket and docs/assessment-plan.md section 3.
@@ -60,6 +63,16 @@ EXPECTED_COLUMNS = {
                                 "evidence_level", "created_at"},
     "learner_profiles": {"child_id", "reading_profile", "decoding_level", "passage_level",
                          "updated_at"},
+    # SCRUM-129 (migration 0002).
+    "reading_sessions": {"id", "child_id", "started_at", "ended_at", "status",
+                         "config_version", "controller_state_json"},
+    "learner_intervention_states": {"child_id", "skill_profile_json", "error_profile_json",
+                                    "updated_at"},
+    "effectiveness_cells": {"id", "child_id", "error_type", "intervention_id", "q_value",
+                            "updated_at"},
+    "intervention_records": {"id", "child_id", "reading_session_id", "position",
+                             "error_type", "intervention_id", "reward", "outcome",
+                             "created_at"},
 }
 
 EXPECTED_INDEXES = {
@@ -68,6 +81,8 @@ EXPECTED_INDEXES = {
                                                   ["stage_run_id", "error_type"]),
     "ix_assessment_sessions_child_id_started_at": ("assessment_sessions",
                                                    ["child_id", "started_at"]),
+    "ix_reading_sessions_child_id_started_at": ("reading_sessions",
+                                                ["child_id", "started_at"]),
 }
 
 ASR_OK = '{"asr_model": "test-model", "pipeline_version": "0.0.1", "words": []}'
