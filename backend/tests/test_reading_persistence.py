@@ -4,11 +4,13 @@ Acceptance: a full LearnerState + effectiveness matrix + InterventionController
 (pending + history) survives save-then-reload with no data loss - checked by replaying the
 same later segments through the original and the reloaded controller with identical
 randomness. Uses the same test database and skip rule as test_migrations.py (Postgres via
-`docker compose up -d db`; skipped if unreachable - run `pytest -q -rs` to see skips).
+`docker compose up -d db`; skipped if unreachable - run `pytest -q -rs` to see skips - and
+a failure instead when CI is set).
 
 The two taxonomy tests at the top need no database and always run.
 """
 import json
+import os
 import random
 from collections.abc import Iterator
 
@@ -69,10 +71,13 @@ def engine() -> Iterator[Engine]:
             pass
     except OperationalError:
         eng.dispose()
-        pytest.skip(
+        message = (
             "Postgres test database not reachable. Is `docker compose up -d db` running, "
             "and does the eris_test database exist?"
         )
+        if os.environ.get("CI"):
+            pytest.fail(message)  # same rule as test_migrations.py: never skip in CI
+        pytest.skip(message)
     yield eng
     eng.dispose()
 

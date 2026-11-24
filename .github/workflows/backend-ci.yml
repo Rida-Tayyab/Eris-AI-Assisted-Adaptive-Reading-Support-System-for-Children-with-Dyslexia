@@ -54,6 +54,11 @@ jobs:
       - name: Install dependencies
         run: pip install -r backend/requirements-dev.txt
 
+      # The backend imports eris_intervention from the repo root. --no-deps keeps torch and the
+      # other model libraries out of CI; eris_intervention imports without them.
+      - name: Install the intervention engine (no heavy deps)
+        run: pip install -e . --no-deps
+
       - name: Create the test database (as docker/postgres/init does locally)
         run: psql "postgresql://eris:eris_dev_password@localhost:5432/eris" -c "CREATE DATABASE eris_test"
 
