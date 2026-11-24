@@ -3,19 +3,16 @@
 Acceptance: a full LearnerState + effectiveness matrix + InterventionController
 (pending + history) survives save-then-reload with no data loss - checked by replaying the
 same later segments through the original and the reloaded controller with identical
-randomness. Uses the same test database and skip rule as test_migrations.py (Postgres via
+randomness. The database fixtures (db_engine, child_id) are in conftest.py: Postgres via
 `docker compose up -d db`; skipped if unreachable - run `pytest -q -rs` to see skips - and
-a failure instead when CI is set).
+a failure instead when CI is set.
 
 The two taxonomy tests at the top need no database and always run.
 """
 import json
-import os
 import random
-from collections.abc import Iterator
 
 import pytest
-from alembic import command
 from eris_intervention.matrix import build_shared_matrix, new_learner_matrix
 from eris_intervention.session_bridge import InterventionController
 from eris_intervention.types import (
@@ -26,11 +23,10 @@ from eris_intervention.types import (
     OUTCOME_SESSION_ENDED,
     new_learner_state,
 )
-from sqlalchemy import create_engine, select, text
-from sqlalchemy.engine import Engine, make_url
-from sqlalchemy.exc import IntegrityError, OperationalError
+from sqlalchemy import select, text
+from sqlalchemy.engine import Engine
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
-from sqlalchemy.pool import NullPool
 
 from app.db.enums import ErrorType, InterventionOutcome, ReadingSessionStatus
 from app.db.models import InterventionHistoryEntry, ReadingSession
@@ -42,7 +38,6 @@ from app.interventions.persistence import (
     save_controller,
     save_learner,
 )
-from tests.test_migrations import TEST_DATABASE_URL, _alembic_config, _reset
 
 # --- taxonomy alignment (no database) ---------------------------------------------------------
 
@@ -55,52 +50,6 @@ def test_backend_outcomes_are_exactly_the_engines_outcomes():
     assert {o.value for o in InterventionOutcome} == {
         OUTCOME_PENDING, OUTCOME_RESOLVED, OUTCOME_INCONCLUSIVE, OUTCOME_SESSION_ENDED,
     }
-
-
-# --- fixtures ---------------------------------------------------------------------------------
-
-
-@pytest.fixture(scope="module")
-def engine() -> Iterator[Engine]:
-    url = make_url(TEST_DATABASE_URL)
-    if "test" not in (url.database or ""):
-        pytest.fail(f"Refusing to wipe database {url.database!r}: its name must contain 'test'.")
-    eng = create_engine(url, poolclass=NullPool)
-    try:
-        with eng.connect():
-            pass
-    except OperationalError:
-        eng.dispose()
-        message = (
-            "Postgres test database not reachable. Is `docker compose up -d db` running, "
-            "and does the eris_test database exist?"
-        )
-        if os.environ.get("CI"):
-            pytest.fail(message)  # same rule as test_migrations.py: never skip in CI
-        pytest.skip(message)
-    yield eng
-    eng.dispose()
-
-
-@pytest.fixture
-def db_engine(engine: Engine) -> Iterator[Engine]:
-    _reset(engine)
-    command.upgrade(_alembic_config(), "head")
-    yield engine
-    _reset(engine)
-
-
-@pytest.fixture
-def child_id(db_engine: Engine) -> int:
-    with db_engine.begin() as conn:
-        parent = conn.execute(text(
-            "INSERT INTO parents (email, auth_provider) VALUES ('p@example.com', 'email') "
-            "RETURNING id"
-        )).scalar_one()
-        return conn.execute(text(
-            "INSERT INTO children (parent_id, display_name, birth_date, grade) "
-            "VALUES (:p, 'Test Child', '2018-01-01', 2) RETURNING id"
-        ), {"p": parent}).scalar_one()
 
 
 # --- a populated session (same shape as tests/test_controller_snapshot.py) --------------------
