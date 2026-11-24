@@ -3,7 +3,8 @@
 They run the real Alembic migration on a Postgres database whose name contains "test"
 (docker compose creates `eris_test`; override with TEST_DATABASE_URL). Start it with
 `docker compose up -d db`. If Postgres cannot be reached the tests are skipped, so run
-`pytest -q -rs` to see skips. The test database is emptied before and after each test.
+`pytest -q -rs` to see skips. With CI=true (as in GitHub Actions) they fail instead.
+The test database is emptied before and after each test.
 """
 import json
 import os
@@ -49,10 +50,11 @@ EXPECTED_COLUMNS = {
                             "decoding_level", "passage_level"},
     "stage_runs": {"id", "session_id", "stage_no", "started_at", "ended_at", "outcome",
                    "score_json", "duration_ms"},
-    "items": {"id", "stage_no", "task_code", "level", "prompt_json", "expected_json", "active"},
-    "passages": {"id", "level", "title", "text", "word_count", "active"},
-    "comprehension_questions": {"id", "passage_id", "type", "question", "options_json",
-                                "correct_option"},
+    "items": {"id", "seed_key", "stage_no", "task_code", "pool", "level", "prompt_json",
+              "expected_json", "active"},
+    "passages": {"id", "seed_key", "level", "title", "text", "word_count", "active"},
+    "comprehension_questions": {"id", "seed_key", "passage_id", "type", "question",
+                                "options_json", "correct_option"},
     "item_responses": {"id", "stage_run_id", "item_id", "status", "correct", "response_time_ms",
                        "attempt_no", "asr_json", "events_json", "created_at"},
     "reading_events": {"id", "stage_run_id", "word_index", "expected", "recognized",
@@ -99,10 +101,13 @@ def engine() -> Iterator[Engine]:
             pass
     except OperationalError:
         eng.dispose()
-        pytest.skip(
+        message = (
             "Postgres test database not reachable. Is `docker compose up -d db` running, "
             "and does the eris_test database exist?"
         )
+        if os.environ.get("CI"):
+            pytest.fail(message)  # in CI a missing database must fail the run, never skip
+        pytest.skip(message)
     yield eng
     eng.dispose()
 
@@ -198,8 +203,9 @@ def chain(migrated: Engine) -> dict[str, int]:
         )
         item = _insert(
             conn,
-            "INSERT INTO items (stage_no, task_code, level, prompt_json, expected_json) "
-            "VALUES (1, '1A', 1, CAST('{}' AS jsonb), CAST('{}' AS jsonb))",
+            "INSERT INTO items (seed_key, stage_no, task_code, pool, level, prompt_json, "
+            "expected_json) "
+            "VALUES ('T_01', 1, '1A', 'core', 1, CAST('{}' AS jsonb), CAST('{}' AS jsonb))",
             )
     return {"parent": parent, "child": child, "session": session, "stage_run": stage_run,
             "item": item}

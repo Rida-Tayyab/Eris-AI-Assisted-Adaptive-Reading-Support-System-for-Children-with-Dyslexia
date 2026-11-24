@@ -152,8 +152,12 @@ class Item(Base):
     __tablename__ = "items"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    # Stable identifier from the seed files (for example "1A_01"); the seed loader upserts on it.
+    seed_key: Mapped[str] = mapped_column(String(32), unique=True)
     stage_no: Mapped[int] = mapped_column(SmallInteger)
     task_code: Mapped[str] = mapped_column(String(8))
+    # Which pool the item is drawn from (core, reserve, practice, ladder, spare, ...).
+    pool: Mapped[str] = mapped_column(String(16))
     level: Mapped[int | None] = mapped_column(SmallInteger)
     prompt_json: Mapped[dict[str, Any]] = mapped_column(JSONB)
     expected_json: Mapped[dict[str, Any]] = mapped_column(JSONB)
@@ -164,6 +168,7 @@ class Passage(Base):
     __tablename__ = "passages"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    seed_key: Mapped[str] = mapped_column(String(32), unique=True)
     level: Mapped[int] = mapped_column(SmallInteger)
     title: Mapped[str] = mapped_column(String(200))
     text: Mapped[str] = mapped_column(Text)
@@ -175,6 +180,7 @@ class ComprehensionQuestion(Base):
     __tablename__ = "comprehension_questions"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    seed_key: Mapped[str] = mapped_column(String(32), unique=True)
     passage_id: Mapped[int] = fk("passages.id")
     # Question kinds come from assessment_config.json (stage5.question_types).
     type: Mapped[str] = mapped_column(String(32))

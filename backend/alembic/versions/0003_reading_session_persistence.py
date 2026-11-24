@@ -10,16 +10,16 @@ constraints, and every constraint and index name is spelled out with op.f().
 - intervention_records: intervention history in order, keeping the outcome life cycle;
   reward is set exactly when outcome = 'resolved'.
 
-Revision ID: 0002
-Revises: 0001
+Revision ID: 0003
+Revises: 0002
 Create Date: 2026-11-24
 """
 import sqlalchemy as sa
 from alembic import op
 from sqlalchemy.dialects import postgresql
 
-revision = "0002"
-down_revision = "0001"
+revision = "0003"
+down_revision = "0002"
 branch_labels = None
 depends_on = None
 
