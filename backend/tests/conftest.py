@@ -77,3 +77,19 @@ def api(db_engine: Engine) -> Iterator[TestClient]:
     app.dependency_overrides[get_db] = test_db
     with TestClient(app) as client:
         yield client
+
+
+# --- the demo's own database (SCRUM-133/147) ---------------------------------------------
+
+
+@pytest.fixture
+def demo_url(pg_engine: Engine) -> Iterator[str]:
+    """eris_test_demo on the test server: the demo wipes its database, so it gets its own.
+    Created by the demo itself, dropped afterwards."""
+    url = make_url(TEST_DATABASE_URL).set(database="eris_test_demo")
+    yield url.render_as_string(hide_password=False)
+    admin = create_engine(url.set(database="postgres"), poolclass=NullPool,
+                          isolation_level="AUTOCOMMIT")
+    with admin.connect() as conn:
+        conn.execute(text('DROP DATABASE IF EXISTS "eris_test_demo" WITH (FORCE)'))
+    admin.dispose()

@@ -9,7 +9,9 @@ and Postgres.
 Run from backend/ (Postgres up: docker compose up -d db):
 
     python -m demo.reading_session                 # one run, then the server stops
-    python -m demo.reading_session --keep-serving  # leave the server up (for the web page)
+    python -m demo.reading_session --keep-serving  # same, then leave the server up
+    python -m demo.reading_session --web           # fresh database + the storybook page
+                                                   # (SCRUM-147); the browser drives it
 
 Steps:
 1. Wipe and migrate the demo database (eris_demo, created if missing). Any database whose
@@ -57,7 +59,13 @@ from sqlalchemy.orm import Session
 from sqlalchemy.pool import NullPool
 
 from app.config import get_config, get_settings
-from app.db.models import InterventionHistoryEntry, ReadingSegment, ReadingSession
+from app.db.models import (
+    Child,
+    InterventionHistoryEntry,
+    Parent,
+    ReadingSegment,
+    ReadingSession,
+)
 
 BACKEND_DIR = Path(__file__).resolve().parents[1]
 PASSAGE_LIBRARY = BACKEND_DIR.parent / "passage_library" / "passage_library.json"
@@ -115,8 +123,26 @@ def split_sentences(passage_text: str) -> list[str]:
     return [s for s in re.split(r"(?<=[.!?])\s+", passage_text.strip()) if s]
 
 
+WORD = re.compile(r"[A-Za-z']+")
+
+
 def sentence_words(sentence: str) -> list[str]:
-    return re.findall(r"[A-Za-z']+", sentence)
+    return WORD.findall(sentence)
+
+
+def sentence_tokens(sentence: str) -> list[dict[str, Any]]:
+    """The sentence as words (with their word_index) and the text between them, in order, so
+    the page can mark a word by the same index the candidate errors use."""
+    tokens: list[dict[str, Any]] = []
+    end = 0
+    for index, match in enumerate(WORD.finditer(sentence)):
+        if match.start() > end:
+            tokens.append({"text": sentence[end:match.start()], "word_index": None})
+        tokens.append({"text": match.group(0), "word_index": index})
+        end = match.end()
+    if end < len(sentence):
+        tokens.append({"text": sentence[end:], "word_index": None})
+    return tokens
 
 
 def _candidate_error(scripted: dict[str, Any], sentence: str) -> dict[str, Any]:
@@ -227,6 +253,12 @@ def seed_demo_child(engine: Engine, skills: dict[str, Any] = DEMO_SKILLS) -> int
     return child
 
 
+def find_demo_child(db: Session) -> int | None:
+    """The child seed_demo_child() added, found by the demo parent's email."""
+    return db.scalar(select(Child.id).join(Parent, Child.parent_id == Parent.id)
+                     .where(Parent.email == DEMO_PARENT_EMAIL).order_by(Child.id))
+
+
 # --- the real server, over real HTTP ----------------------------------------------------------
 
 
@@ -244,13 +276,14 @@ def _require_free_port(port: int) -> None:
 
 @contextmanager
 def demo_server(database_url: str | URL, port: int = DEFAULT_PORT,
-                startup_timeout: float = 30.0) -> Iterator[str]:
-    """uvicorn serving app.main:app on the demo database; yields its base URL."""
+                startup_timeout: float = 30.0, app_target: str = "app.main:app",
+                ) -> Iterator[str]:
+    """uvicorn serving app_target on the demo database; yields its base URL."""
     url = require_demo_database(database_url)
     _require_free_port(port)
     env = {**os.environ, "DATABASE_URL": url.render_as_string(hide_password=False)}
     process = subprocess.Popen(
-        [sys.executable, "-m", "uvicorn", "app.main:app", "--host", "127.0.0.1",
+        [sys.executable, "-m", "uvicorn", app_target, "--host", "127.0.0.1",
          "--port", str(port), "--log-level", "warning"],
         cwd=BACKEND_DIR, env=env,
     )
@@ -398,14 +431,38 @@ def run_demo(database_url: str | URL, port: int = DEFAULT_PORT,
             if keep_serving:
                 out(f"\nServer still running at {base_url} (docs at {base_url}/docs). "
                     "Ctrl+C to stop.")
-                try:
-                    while True:
-                        time.sleep(1)
-                except KeyboardInterrupt:
-                    pass
+                _serve_until_interrupted()
         return run
     finally:
         engine.dispose()
+
+
+def _serve_until_interrupted() -> None:
+    try:
+        while True:
+            time.sleep(1)
+    except KeyboardInterrupt:
+        pass
+
+
+@contextmanager
+def web_demo(database_url: str | URL, port: int = DEFAULT_PORT) -> Iterator[str]:
+    """A wiped and seeded demo database, and the demo app (the real API plus the page at
+    /demo/) serving it. The browser drives the session; nothing is submitted here."""
+    engine = reset_demo_database(database_url)
+    try:
+        seed_demo_child(engine)
+    finally:
+        engine.dispose()
+    with demo_server(database_url, port, app_target="demo.web_app:app") as base_url:
+        yield base_url
+
+
+def serve_web(database_url: str | URL, port: int = DEFAULT_PORT,
+              out: Callable[[str], None] = print) -> None:
+    with web_demo(database_url, port) as base_url:
+        out(f"Demo database reset and seeded. Open {base_url}/demo/ (Ctrl+C to stop).")
+        _serve_until_interrupted()
 
 
 # --- printing -------------------------------------------------------------------------------
@@ -419,13 +476,19 @@ def _marked(sentence: str, errors: list[dict[str, Any]]) -> str:
                   sentence)
 
 
-def _not_acted_on(error: dict[str, Any]) -> str:
-    """Why the engine counts an error without acting on it (the controller's own rules)."""
+def not_acted_on_reason(error: dict[str, Any]) -> str | None:
+    """Why the engine counts this error without acting on it (the controller's own rules),
+    or None if it can act on it. Shared by this report and the web page."""
     if error["type"] in DISABLED_ERROR_TYPES:
-        return " - counted; interventions for this type are paused (SCRUM-108)"
+        return "interventions for this type are currently paused"
     if _RELIABILITY_RANK[error["reliability"]] < _RELIABILITY_RANK[DEFAULT_MIN_RELIABILITY]:
-        return f" - counted; below the {DEFAULT_MIN_RELIABILITY} bar for acting on it"
-    return ""
+        return f"below the {DEFAULT_MIN_RELIABILITY} bar for acting on it"
+    return None
+
+
+def _not_acted_on(error: dict[str, Any]) -> str:
+    reason = not_acted_on_reason(error)
+    return "" if reason is None else f" - counted; {reason}"
 
 
 def print_report(run: DemoRun, passage: dict[str, Any],
@@ -474,11 +537,18 @@ def main(argv: list[str] | None = None) -> int:
                         help=f"demo database; wiped every run (default: {DEMO_DATABASE} on "
                              "the DATABASE_URL server). Its name must contain 'demo'.")
     parser.add_argument("--port", type=int, default=DEFAULT_PORT)
-    parser.add_argument("--keep-serving", action="store_true",
-                        help="leave the server running after the run")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--keep-serving", action="store_true",
+                      help="leave the server running after the run")
+    mode.add_argument("--web", action="store_true",
+                      help="reset and seed, then serve the storybook page at /demo/; the "
+                           "browser drives the session")
     args = parser.parse_args(argv)
     try:
-        run_demo(args.database_url, args.port, keep_serving=args.keep_serving)
+        if args.web:
+            serve_web(args.database_url, args.port)
+        else:
+            run_demo(args.database_url, args.port, keep_serving=args.keep_serving)
     except (ValueError, RuntimeError) as error:
         print(f"demo failed: {error}", file=sys.stderr)
         return 1

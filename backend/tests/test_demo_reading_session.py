@@ -3,17 +3,13 @@ uvicorn server.
 
 Acceptance: two runs from a fresh database give the same intervention sequence, and the
 session's data is in Postgres afterwards. The demo wipes its database, so these tests use
-their own, eris_test_demo, on the TEST_DATABASE_URL server (dropped afterwards). pg_engine
-(conftest.py) gives the usual rule: skipped if Postgres is down, a failure under CI=true.
+their own, eris_test_demo (the demo_url fixture in conftest.py, dropped afterwards), with
+the usual rule: skipped if Postgres is down, a failure under CI=true.
 """
 import socket
-from collections.abc import Iterator
 
 import pytest
-from sqlalchemy import create_engine, text
-from sqlalchemy.engine import make_url
 from sqlalchemy.orm import Session
-from sqlalchemy.pool import NullPool
 
 from app.db.enums import ReadingSessionStatus
 from app.db.models import ReadingSession
@@ -29,25 +25,7 @@ from demo.reading_session import (
     seed_demo_child,
     sentence_words,
 )
-from tests.test_migrations import TEST_DATABASE_URL
-
-
-def _free_port() -> int:
-    with socket.socket() as probe:
-        probe.bind(("127.0.0.1", 0))
-        return probe.getsockname()[1]
-
-
-@pytest.fixture
-def demo_url(pg_engine) -> Iterator[str]:
-    url = make_url(TEST_DATABASE_URL).set(database="eris_test_demo")
-    yield url.render_as_string(hide_password=False)
-    admin = create_engine(url.set(database="postgres"), poolclass=NullPool,
-                          isolation_level="AUTOCOMMIT")
-    with admin.connect() as conn:
-        conn.execute(text('DROP DATABASE IF EXISTS "eris_test_demo" WITH (FORCE)'))
-    admin.dispose()
-
+from tests.reading_helpers import free_port as _free_port
 
 # --- the script is against PASS_001's real words (no database) --------------------------------
 

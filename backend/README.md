@@ -36,7 +36,14 @@ From `backend/`, with Postgres up:
 ```bash
 python -m demo.reading_session                 # wipes + migrates eris_demo, runs, stops
 python -m demo.reading_session --keep-serving  # same, then leaves the server on :8765
+python -m demo.reading_session --web           # wipes + seeds, then the storybook page
+                                               # at http://127.0.0.1:8765/demo/ (SCRUM-147)
 ```
+
+With `--web` the browser drives the session through the real API, one sentence per click,
+and shows the same interventions as the terminal run. Reloading mid-story starts a new
+session on the saved learner state (the page says so); re-run `--web` for the clean run.
+The page's JavaScript tests run under `node --test` from pytest.
 
 It reads PASS_001 from `../passage_library/` sentence by sentence with scripted candidate
 errors, through the real HTTP API, and prints each intervention and what Postgres stored.

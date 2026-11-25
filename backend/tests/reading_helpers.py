@@ -1,5 +1,6 @@
 """Helpers shared by the reading-session API tests (SCRUM-130 onward)."""
 import json
+import socket
 
 from sqlalchemy import text
 from sqlalchemy.engine import Engine
@@ -29,3 +30,9 @@ def add_assessment(db_engine: Engine, child: int, skills: dict) -> None:
 def count_rows(db_engine: Engine, table: str) -> int:
     with db_engine.connect() as conn:
         return conn.execute(text(f"SELECT count(*) FROM {table}")).scalar_one()
+
+
+def free_port() -> int:
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        return probe.getsockname()[1]
