@@ -7,8 +7,10 @@ from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, text
 from sqlalchemy.engine import Engine, make_url
 from sqlalchemy.exc import OperationalError
+from sqlalchemy.orm import Session
 from sqlalchemy.pool import NullPool
 
+from app.db.session import get_db
 from app.main import create_app
 from tests.test_migrations import TEST_DATABASE_URL, _alembic_config, _reset
 
@@ -62,3 +64,16 @@ def child_id(db_engine: Engine) -> int:
             "INSERT INTO children (parent_id, display_name, birth_date, grade) "
             "VALUES (:p, 'Test Child', '2018-01-01', 2) RETURNING id"
         ), {"p": parent}).scalar_one()
+
+
+@pytest.fixture
+def api(db_engine: Engine) -> Iterator[TestClient]:
+    """The app, with each request using a session on the test database."""
+    def test_db() -> Iterator[Session]:
+        with Session(db_engine, expire_on_commit=False) as db:
+            yield db
+
+    app = create_app()
+    app.dependency_overrides[get_db] = test_db
+    with TestClient(app) as client:
+        yield client

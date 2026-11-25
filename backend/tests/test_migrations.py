@@ -35,9 +35,9 @@ EXPECTED_TABLES = {
     "items", "passages", "comprehension_questions",
     "item_responses", "reading_events",
     "skill_profile_snapshots", "error_profile_snapshots", "learner_profiles",
-    # Adaptive reading sessions (SCRUM-129, migration 0002).
+    # Adaptive reading sessions (SCRUM-129, migration 0003; SCRUM-131, migration 0004).
     "reading_sessions", "learner_intervention_states", "effectiveness_cells",
-    "intervention_records",
+    "intervention_records", "reading_segments",
 }
 
 # Key columns named in the D1-3 ticket and docs/assessment-plan.md section 3.
@@ -65,7 +65,7 @@ EXPECTED_COLUMNS = {
                                 "evidence_level", "created_at"},
     "learner_profiles": {"child_id", "reading_profile", "decoding_level", "passage_level",
                          "updated_at"},
-    # SCRUM-129 (migration 0002).
+    # SCRUM-129 (migration 0003) and SCRUM-131 (migration 0004).
     "reading_sessions": {"id", "child_id", "started_at", "ended_at", "status",
                          "config_version", "controller_state_json"},
     "learner_intervention_states": {"child_id", "skill_profile_json", "error_profile_json",
@@ -75,6 +75,8 @@ EXPECTED_COLUMNS = {
     "intervention_records": {"id", "child_id", "reading_session_id", "position",
                              "error_type", "intervention_id", "reward", "outcome",
                              "created_at"},
+    "reading_segments": {"id", "reading_session_id", "segment_id", "position",
+                         "candidate_errors_json", "interventions_json", "created_at"},
 }
 
 EXPECTED_INDEXES = {
