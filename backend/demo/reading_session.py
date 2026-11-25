@@ -1,0 +1,493 @@
+"""SCRUM-133: a scripted adaptive reading session, end to end over real HTTP.
+
+Not live mic. PASS_001 "The Rat in the Cat" (passage_library/) is read one sentence per
+segment, and each sentence carries the candidate errors the detection pipeline could have
+produced, scripted against that sentence's real words. Everything after that is the real
+system: uvicorn serving app.main:app, the reading-session endpoints, the intervention engine
+and Postgres.
+
+Run from backend/ (Postgres up: docker compose up -d db):
+
+    python -m demo.reading_session                 # one run, then the server stops
+    python -m demo.reading_session --keep-serving  # leave the server up (for the web page)
+
+Steps:
+1. Wipe and migrate the demo database (eris_demo, created if missing). Any database whose
+   name does not contain "demo" is refused before anything is touched.
+2. Add a demo parent and child, and a hand-written skill_profile_snapshots row standing in
+   for a finished assessment.
+3. Start uvicorn on that database (refusing a port that is already taken) and wait for /health.
+4. POST /reading-sessions, one POST /reading-sessions/{id}/segments per sentence, then
+   POST /reading-sessions/{id}/close.
+5. Read what was stored back from Postgres and print it.
+
+Same output every run: each segment's exploration is seeded with "<session id>:<position>"
+(app.interventions.segments.segment_rng), and a wiped database gives the same ids. A stale
+session is not left to the wipe alone: if starting returns 409 session_in_progress, that
+session is closed through the API and the start is retried once.
+"""
+import argparse
+import hashlib
+import json
+import os
+import re
+import socket
+import subprocess
+import sys
+import time
+import urllib.error
+import urllib.request
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+from alembic import command
+from alembic.config import Config
+from eris_intervention.session_bridge import (
+    _RELIABILITY_RANK,
+    DEFAULT_MIN_RELIABILITY,
+    DISABLED_ERROR_TYPES,
+)
+from sqlalchemy import create_engine, select, text
+from sqlalchemy.engine import URL, Engine, make_url
+from sqlalchemy.exc import OperationalError
+from sqlalchemy.orm import Session
+from sqlalchemy.pool import NullPool
+
+from app.config import get_config, get_settings
+from app.db.models import InterventionHistoryEntry, ReadingSegment, ReadingSession
+
+BACKEND_DIR = Path(__file__).resolve().parents[1]
+PASSAGE_LIBRARY = BACKEND_DIR.parent / "passage_library" / "passage_library.json"
+PASSAGE_ID = "PASS_001"
+DEMO_DATABASE = "eris_demo"
+DEFAULT_PORT = 8765
+DEMO_PARENT_EMAIL = "demo-parent@example.invalid"
+DEMO_CHILD_NAME = "Demo Child"
+
+# Stands in for a finished assessment: same shape as the assessment output's "skills" object.
+DEMO_SKILLS = {
+    "blending": {"score": 0.5, "n_scorable": 4, "confidence": "medium"},
+    "letter_sound": {"score": 0.4, "n_scorable": 6, "confidence": "medium"},
+    "sight_word": {"score": 0.75, "n_scorable": 12, "confidence": "high"},
+    "nonword": {"score": 0.25, "n_scorable": 4, "confidence": "medium"},
+    "comprehension": None,  # not reached
+}
+
+
+def _err(error_type: str, word: str, heard: str | None = None,
+         reliability: str = "medium") -> dict[str, Any]:
+    return {"type": error_type, "word": word, "heard": heard, "reliability": reliability}
+
+
+# Sentence number (1-based, in passage order) -> the errors scripted for that sentence. A
+# word must appear in its sentence; build_segments() checks this. Sentences not listed are
+# read cleanly. The story: the same sound slip on "rat" recurs, so the engine tries something
+# else; later slips resolve on a clean sentence, so what helped is kept.
+SCRIPT: dict[int, list[dict[str, Any]]] = {
+    2: [_err("phonological_substitution", "rat", heard="rap")],
+    3: [_err("phonological_substitution", "rat", heard="rap")],
+    4: [_err("phonological_substitution", "fast", heard="fask")],
+    5: [_err("visual_reversal", "But", heard="dut")],
+    6: [_err("phonological_substitution", "mat", heard="mad")],
+    8: [_err("repetition", "rat")],
+    9: [_err("hesitation", "searched")],
+    10: [_err("whole_word_guessing", "dustbin", heard="dishes"), _err("repetition", "the")],
+    12: [_err("phonological_substitution", "mat", heard="mad")],
+    14: [_err("visual_reversal", "Fat", heard="Tat", reliability="low")],
+    15: [_err("omission", "No")],
+}
+
+
+# --- the passage and the scripted segments -----------------------------------------------------
+
+
+def load_passage(passage_id: str = PASSAGE_ID, path: Path = PASSAGE_LIBRARY) -> dict[str, Any]:
+    for passage in json.loads(path.read_text(encoding="utf-8")):
+        if passage["passage_id"] == passage_id:
+            return passage
+    raise LookupError(f"{passage_id} is not in {path}")
+
+
+def split_sentences(passage_text: str) -> list[str]:
+    return [s for s in re.split(r"(?<=[.!?])\s+", passage_text.strip()) if s]
+
+
+def sentence_words(sentence: str) -> list[str]:
+    return re.findall(r"[A-Za-z']+", sentence)
+
+
+def _candidate_error(scripted: dict[str, Any], sentence: str) -> dict[str, Any]:
+    words = [w.lower() for w in sentence_words(sentence)]
+    target = scripted["word"].lower()
+    if target not in words:
+        raise ValueError(f"scripted word {scripted['word']!r} is not in {sentence!r}")
+    index = words.index(target)
+    if scripted["type"] == "repetition":  # the shape eris/pipeline.py emits for a repetition
+        error = {"type": "repetition", "heard": scripted["word"], "after_word_index": index}
+    else:
+        error = {"type": scripted["type"], "word": scripted["word"], "word_index": index,
+                 "expected": scripted["word"]}
+        if scripted["heard"] is not None:
+            error["observed"] = scripted["heard"]
+    # "scripted", not a model name: nothing here came from the speech models.
+    error.update(evidence=["scripted"], reliability=scripted["reliability"])
+    return error
+
+
+@dataclass(frozen=True)
+class ScriptedSegment:
+    number: int  # 1-based sentence number
+    segment_id: str
+    sentence: str
+    candidate_errors: list[dict[str, Any]]
+
+
+def build_segments(passage: dict[str, Any],
+                   script: dict[int, list[dict[str, Any]]] = SCRIPT) -> list[ScriptedSegment]:
+    sentences = split_sentences(passage["text"])
+    unknown = sorted(set(script) - set(range(1, len(sentences) + 1)))
+    if unknown:
+        raise ValueError(f"script names sentences {unknown}; the passage has {len(sentences)}")
+    return [
+        ScriptedSegment(
+            number=n, segment_id=f"{passage['passage_id']}-s{n:02d}", sentence=sentence,
+            candidate_errors=[_candidate_error(e, sentence) for e in script.get(n, [])],
+        )
+        for n, sentence in enumerate(sentences, start=1)
+    ]
+
+
+# --- the demo database ----------------------------------------------------------------------
+
+
+def default_database_url() -> str:
+    url = make_url(get_settings().database_url).set(database=DEMO_DATABASE)
+    return url.render_as_string(hide_password=False)
+
+
+def require_demo_database(database_url: str | URL) -> URL:
+    """The wipe below is destructive: only a database named for the demo is ever touched."""
+    url = make_url(database_url)
+    name = url.database or ""
+    if "demo" not in name:
+        raise ValueError(f"Refusing to wipe database {name!r}: its name must contain 'demo'.")
+    if not re.fullmatch(r"[A-Za-z0-9_]+", name):
+        raise ValueError(f"Database name {name!r} must be letters, digits and underscores.")
+    return url
+
+
+def reset_demo_database(database_url: str | URL) -> Engine:
+    """Create the demo database if missing, empty it and migrate it to head."""
+    url = require_demo_database(database_url)
+    admin = create_engine(url.set(database="postgres"), poolclass=NullPool,
+                          isolation_level="AUTOCOMMIT")
+    try:
+        with admin.connect() as conn:
+            exists = conn.execute(text("SELECT 1 FROM pg_database WHERE datname = :n"),
+                                  {"n": url.database}).first()
+            if exists is None:
+                conn.execute(text(f'CREATE DATABASE "{url.database}"'))
+    finally:
+        admin.dispose()
+
+    engine = create_engine(url, poolclass=NullPool)
+    with engine.begin() as conn:
+        conn.execute(text("DROP SCHEMA public CASCADE"))
+        conn.execute(text("CREATE SCHEMA public"))
+    cfg = Config(str(BACKEND_DIR / "alembic.ini"))
+    cfg.set_main_option("script_location", str(BACKEND_DIR / "alembic"))
+    cfg.set_main_option("sqlalchemy.url",
+                        url.render_as_string(hide_password=False).replace("%", "%%"))
+    command.upgrade(cfg, "head")
+    return engine
+
+
+def seed_demo_child(engine: Engine, skills: dict[str, Any] = DEMO_SKILLS) -> int:
+    """A demo parent and child, plus the skill_profile_snapshots row a finished assessment
+    would have written (nothing writes one yet, so it is inserted by hand)."""
+    with engine.begin() as conn:
+        parent = conn.execute(text(
+            "INSERT INTO parents (email, auth_provider) VALUES (:e, 'email') RETURNING id"
+        ), {"e": DEMO_PARENT_EMAIL}).scalar_one()
+        child = conn.execute(text(
+            "INSERT INTO children (parent_id, display_name, birth_date, grade) "
+            "VALUES (:p, :n, '2018-01-01', 2) RETURNING id"
+        ), {"p": parent, "n": DEMO_CHILD_NAME}).scalar_one()
+        assessment = conn.execute(text(
+            "INSERT INTO assessment_sessions (child_id, config_version, status) "
+            "VALUES (:c, :v, 'completed') RETURNING id"
+        ), {"c": child, "v": get_config()["config_version"]}).scalar_one()
+        conn.execute(text(
+            "INSERT INTO skill_profile_snapshots (session_id, child_id, scores_json, "
+            "confidence_json) VALUES (:s, :c, CAST(:scores AS jsonb), CAST('{}' AS jsonb))"
+        ), {"s": assessment, "c": child, "scores": json.dumps(skills)})
+    return child
+
+
+# --- the real server, over real HTTP ----------------------------------------------------------
+
+
+def _require_free_port(port: int) -> None:
+    # Otherwise /health could be answered by some other server on another database.
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
+        try:
+            probe.bind(("127.0.0.1", port))
+        except OSError:
+            raise RuntimeError(
+                f"Port {port} is already in use (a demo server left running?). Stop it, "
+                "or pass --port."
+            ) from None
+
+
+@contextmanager
+def demo_server(database_url: str | URL, port: int = DEFAULT_PORT,
+                startup_timeout: float = 30.0) -> Iterator[str]:
+    """uvicorn serving app.main:app on the demo database; yields its base URL."""
+    url = require_demo_database(database_url)
+    _require_free_port(port)
+    env = {**os.environ, "DATABASE_URL": url.render_as_string(hide_password=False)}
+    process = subprocess.Popen(
+        [sys.executable, "-m", "uvicorn", "app.main:app", "--host", "127.0.0.1",
+         "--port", str(port), "--log-level", "warning"],
+        cwd=BACKEND_DIR, env=env,
+    )
+    base_url = f"http://127.0.0.1:{port}"
+    try:
+        deadline = time.monotonic() + startup_timeout
+        while True:
+            if process.poll() is not None:
+                raise RuntimeError(f"the server exited with code {process.returncode}")
+            try:
+                with urllib.request.urlopen(f"{base_url}/health", timeout=1) as response:
+                    if response.status == 200:
+                        break
+            except (urllib.error.URLError, ConnectionError, TimeoutError):
+                pass
+            if time.monotonic() > deadline:
+                raise RuntimeError(f"the server did not answer /health in {startup_timeout}s")
+            time.sleep(0.2)
+        yield base_url
+    finally:
+        process.terminate()
+        try:
+            process.wait(timeout=10)
+        except subprocess.TimeoutExpired:
+            process.kill()
+            process.wait()
+
+
+class ApiError(RuntimeError):
+    def __init__(self, path: str, status: int, body: Any) -> None:
+        super().__init__(f"POST {path} -> {status}: {body}")
+        self.status = status
+        self.body = body
+
+
+class Api:
+    def __init__(self, base_url: str) -> None:
+        self.base_url = base_url.rstrip("/")
+
+    def post(self, path: str, body: dict[str, Any] | None = None) -> tuple[int, Any]:
+        request = urllib.request.Request(
+            self.base_url + path, method="POST",
+            data=json.dumps(body if body is not None else {}).encode(),
+            headers={"Content-Type": "application/json"},
+        )
+        try:
+            with urllib.request.urlopen(request, timeout=30) as response:
+                return response.status, json.load(response)
+        except urllib.error.HTTPError as error:
+            raw = error.read()
+            try:
+                return error.code, json.loads(raw)
+            except ValueError:
+                return error.code, raw.decode(errors="replace")
+
+    def expect(self, path: str, status: int, body: dict[str, Any] | None = None) -> Any:
+        got, payload = self.post(path, body)
+        if got != status:
+            raise ApiError(path, got, payload)
+        return payload
+
+
+def start_session(api: Api, child_id: int) -> tuple[dict[str, Any], list[int]]:
+    """Start a session; a session left open (a crashed run) is closed first. Returns the
+    started session and the ids of any stale sessions closed on the way."""
+    closed: list[int] = []
+    status, body = api.post("/reading-sessions", {"child_id": child_id})
+    if status == 409 and body["detail"]["code"] == "session_in_progress":
+        stale = body["detail"]["reading_session_id"]
+        api.expect(f"/reading-sessions/{stale}/close", 200)
+        closed.append(stale)
+        status, body = api.post("/reading-sessions", {"child_id": child_id})
+    if status != 201:
+        raise ApiError("/reading-sessions", status, body)
+    return body, closed
+
+
+# --- one run ----------------------------------------------------------------------------------
+
+
+@dataclass
+class DemoRun:
+    child_id: int
+    session_id: int
+    stale_sessions_closed: list[int]
+    steps: list[tuple[ScriptedSegment, list[dict[str, Any]]]] = field(default_factory=list)
+    closed: dict[str, Any] = field(default_factory=dict)
+    stored: dict[str, Any] = field(default_factory=dict)
+
+    def sequence(self) -> list[tuple[str, list[tuple[str, str, str]]]]:
+        """What was shown, per segment - the thing two fresh runs must agree on."""
+        return [
+            (seg.segment_id, [(i["error_type"], i["intervention_id"], i["word"]) for i in shown])
+            for seg, shown in self.steps
+        ]
+
+    def fingerprint(self) -> str:
+        payload = json.dumps({"sequence": self.sequence(), "records": self.stored["records"]})
+        return hashlib.sha256(payload.encode()).hexdigest()[:12]
+
+
+def read_stored(engine: Engine, session_id: int) -> dict[str, Any]:
+    """What the run left in Postgres, read back independently of the API responses."""
+    with Session(engine) as db:
+        row = db.get(ReadingSession, session_id)
+        segments = db.scalars(select(ReadingSegment)
+                              .where(ReadingSegment.reading_session_id == session_id)
+                              .order_by(ReadingSegment.position)).all()
+        records = db.scalars(select(InterventionHistoryEntry)
+                             .where(InterventionHistoryEntry.reading_session_id == session_id)
+                             .order_by(InterventionHistoryEntry.position)).all()
+        return {
+            "status": row.status.value,
+            "ended_at": row.ended_at,
+            "segments": [(s.position, s.segment_id) for s in segments],
+            "records": [(r.position, r.error_type.value, r.intervention_id, r.outcome.value,
+                         r.reward) for r in records],
+        }
+
+
+def run_session(api: Api, engine: Engine, child_id: int,
+                segments: list[ScriptedSegment]) -> DemoRun:
+    started, stale = start_session(api, child_id)
+    run = DemoRun(child_id=child_id, session_id=started["reading_session_id"],
+                  stale_sessions_closed=stale)
+    for seg in segments:
+        body = api.expect(f"/reading-sessions/{run.session_id}/segments", 200,
+                          {"segment_id": seg.segment_id, "candidate_errors": seg.candidate_errors})
+        run.steps.append((seg, body["interventions"]))
+    run.closed = api.expect(f"/reading-sessions/{run.session_id}/close", 200)
+    run.stored = read_stored(engine, run.session_id)
+    return run
+
+
+def run_demo(database_url: str | URL, port: int = DEFAULT_PORT,
+             keep_serving: bool = False, out: Callable[[str], None] = print) -> DemoRun:
+    passage = load_passage()
+    segments = build_segments(passage)
+    engine = reset_demo_database(database_url)
+    try:
+        child_id = seed_demo_child(engine)
+        with demo_server(database_url, port) as base_url:
+            run = run_session(Api(base_url), engine, child_id, segments)
+            print_report(run, passage, out)
+            if keep_serving:
+                out(f"\nServer still running at {base_url} (docs at {base_url}/docs). "
+                    "Ctrl+C to stop.")
+                try:
+                    while True:
+                        time.sleep(1)
+                except KeyboardInterrupt:
+                    pass
+        return run
+    finally:
+        engine.dispose()
+
+
+# --- printing -------------------------------------------------------------------------------
+
+
+def _marked(sentence: str, errors: list[dict[str, Any]]) -> str:
+    indexes = {e.get("word_index", e.get("after_word_index")) for e in errors}
+    words = iter(range(len(sentence_words(sentence))))
+    return re.sub(r"[A-Za-z']+",
+                  lambda m: f"[{m.group(0)}]" if next(words) in indexes else m.group(0),
+                  sentence)
+
+
+def _not_acted_on(error: dict[str, Any]) -> str:
+    """Why the engine counts an error without acting on it (the controller's own rules)."""
+    if error["type"] in DISABLED_ERROR_TYPES:
+        return " - counted; interventions for this type are paused (SCRUM-108)"
+    if _RELIABILITY_RANK[error["reliability"]] < _RELIABILITY_RANK[DEFAULT_MIN_RELIABILITY]:
+        return f" - counted; below the {DEFAULT_MIN_RELIABILITY} bar for acting on it"
+    return ""
+
+
+def print_report(run: DemoRun, passage: dict[str, Any],
+                 out: Callable[[str], None] = print) -> None:
+    out(f'{passage["passage_id"]} "{passage["title"]}" - reading session {run.session_id} '
+        f"for child {run.child_id}")
+    for stale in run.stale_sessions_closed:
+        out(f"(closed reading session {stale}, left open by an earlier run)")
+    last: dict[str, str] = {}  # error type -> the intervention shown for it last time
+    for seg, shown in run.steps:
+        out(f"\n{seg.number:>2}. {_marked(seg.sentence, seg.candidate_errors)}")
+        for error in seg.candidate_errors:
+            word = error.get("word") or error.get("heard")
+            heard = f' (heard "{error["observed"]}")' if "observed" in error else ""
+            out(f'    detected: {error["type"]} on "{word}"{heard}, '
+                f'reliability {error["reliability"]}{_not_acted_on(error)}')
+        if not seg.candidate_errors:
+            out("    read cleanly")
+        elif not shown:
+            out("    -> no intervention shown")
+        for item in shown:
+            before = last.get(item["error_type"])
+            change = ""
+            if before is not None:
+                change = ("   (same as last time)" if before == item["intervention_id"]
+                          else f"   (changed from {before})")
+            out(f'    -> {item["label"]} [{item["intervention_id"]}, {item["modality"]}, '
+                f'{item["delivery"]}]{change}')
+            last[item["error_type"]] = item["intervention_id"]
+
+    c = run.closed
+    out(f"\nClosed: {c['segments']} segments, {c['interventions_shown']} interventions shown, "
+        f"unresolved {c['unresolved_counts']}")
+    out(f"\nStored in Postgres (reading session {run.session_id}, "
+        f"status {run.stored['status']}):")
+    out(f"  {'#':>2}  {'error type':<26} {'intervention':<24} {'outcome':<14} reward")
+    for position, error_type, intervention_id, outcome, reward in run.stored["records"]:
+        out(f"  {position:>2}  {error_type:<26} {intervention_id:<24} {outcome:<14} "
+            f"{'-' if reward is None else reward}")
+    out(f"\nSequence fingerprint: {run.fingerprint()} (the same on every fresh run)")
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--database-url", default=default_database_url(),
+                        help=f"demo database; wiped every run (default: {DEMO_DATABASE} on "
+                             "the DATABASE_URL server). Its name must contain 'demo'.")
+    parser.add_argument("--port", type=int, default=DEFAULT_PORT)
+    parser.add_argument("--keep-serving", action="store_true",
+                        help="leave the server running after the run")
+    args = parser.parse_args(argv)
+    try:
+        run_demo(args.database_url, args.port, keep_serving=args.keep_serving)
+    except (ValueError, RuntimeError) as error:
+        print(f"demo failed: {error}", file=sys.stderr)
+        return 1
+    except OperationalError as error:
+        print(f"demo failed: Postgres not reachable - is `docker compose up -d db` running?\n"
+              f"{error}", file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

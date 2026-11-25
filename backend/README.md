@@ -29,6 +29,20 @@ pytest -q
 ruff check .
 ```
 
+## Demo: a scripted reading session (SCRUM-133)
+
+From `backend/`, with Postgres up:
+
+```bash
+python -m demo.reading_session                 # wipes + migrates eris_demo, runs, stops
+python -m demo.reading_session --keep-serving  # same, then leaves the server on :8765
+```
+
+It reads PASS_001 from `../passage_library/` sentence by sentence with scripted candidate
+errors, through the real HTTP API, and prints each intervention and what Postgres stored.
+Only a database whose name contains `demo` is ever wiped. Every fresh run prints the same
+sequence fingerprint.
+
 ## Layout
 
 ```
