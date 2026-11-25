@@ -1,4 +1,5 @@
-"""Adaptive reading sessions API (SCRUM-130: start a session; SCRUM-131: submit a segment)."""
+"""Adaptive reading sessions API: start (SCRUM-130), submit a segment (SCRUM-131), close
+(SCRUM-132)."""
 from datetime import datetime
 from typing import Annotated, Any, Literal
 
@@ -10,6 +11,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy.orm import Session
 
 from app.db.session import get_db
+from app.interventions.closing import close_reading_session
 from app.interventions.segments import (
     SegmentConflict,
     SessionNotFound,
@@ -195,6 +197,50 @@ def submit(
         position=segment.position,
         replayed=result.replayed,
         interventions=[_describe(t) for t in segment.interventions_json],
+    )
+    db.commit()
+    return response
+
+
+# --- SCRUM-132: close a session ---------------------------------------------------------------
+
+
+class ReadingSessionClosed(BaseModel):
+    reading_session_id: int
+    status: str
+    started_at: datetime
+    ended_at: datetime
+    # True when the session was already closed: nothing changed, the same summary is returned.
+    already_closed: bool
+    segments: int
+    interventions_shown: int
+    # Interventions this session that were never scored, by reason.
+    unresolved_counts: dict[str, int]
+
+
+@router.post(
+    "/{reading_session_id}/close",
+    response_model=ReadingSessionClosed,
+    responses={404: {"description": "No reading session with this id."}},
+)
+def close(
+    reading_session_id: int, db: Annotated[Session, Depends(get_db)]
+) -> ReadingSessionClosed:
+    try:
+        result = close_reading_session(db, reading_session_id)
+    except SessionNotFound:
+        db.rollback()
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Reading session not found.") from None
+    row, summary = result.session, result.summary
+    response = ReadingSessionClosed(
+        reading_session_id=row.id,
+        status=row.status.value,
+        started_at=row.started_at,
+        ended_at=row.ended_at,
+        already_closed=result.already_closed,
+        segments=summary.segments,
+        interventions_shown=summary.interventions_shown,
+        unresolved_counts=summary.unresolved_counts,
     )
     db.commit()
     return response
