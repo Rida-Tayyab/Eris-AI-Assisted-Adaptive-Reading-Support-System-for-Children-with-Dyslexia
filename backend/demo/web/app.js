@@ -9,7 +9,8 @@ import {
   errorWord,
   splitForDisplay,
 } from "./display.js";
-import { createClient, differsFromFreshRun } from "./session.js";
+import { startRecording } from "./audio.js";
+import { createClient, differsFromFreshRun, errorMessage } from "./session.js";
 
 const $ = (id) => document.getElementById(id);
 const LISTEN_MS = 700; // pacing for the "Listening..." moment; the call itself is real
@@ -126,7 +127,7 @@ function quietCard(error, reason) {
   return el("div", { class: "card quiet" },
     el("div", { class: "icon" }, "\u{1F4DD}"),
     el("div", {},
-      el("div", { class: "what" }, `Noticed ${errorLine(error)} - counted, no support shown`),
+      el("div", { class: "what" }, `Noticed ${errorLine(error)} - no support shown`),
       el("div", { class: "why" }, `Why: ${reason}.`),
       el("div", { class: "tags" },
         el("span", { class: "tag code" }, error.type),
@@ -179,13 +180,19 @@ function renderProgress() {
 
 // --- the flow ----------------------------------------------------------------------------------
 
-function freshState() {
-  return { session: null, index: -1, read: false, persistent: new Map(), log: [], pacer: null };
+function freshState(mode = "scripted") {
+  return { session: null, index: -1, read: false, persistent: new Map(), log: [], pacer: null,
+    mode, take: 0, recorder: null, busy: false };
+}
+
+function chosenMode() {
+  return document.querySelector('input[name="mode"]:checked')?.value ?? "scripted";
 }
 
 async function start() {
-  state = freshState();
+  state = freshState(chosenMode()); // the mode is fixed for the whole session
   $("summary").hidden = true;
+  $("heard").hidden = true;
   const started = await client.startSession(data.child_id);
   state.session = started.session.reading_session_id;
   const notice = $("notice");
@@ -198,19 +205,22 @@ async function start() {
       + "can differ from the clean demo run. For the clean sequence, restart with ",
       el("code", {}, "python -m demo.reading_session --web"), ".");
   }
+  const how = state.mode === "mic" ? "read aloud through the speech models" : "scripted errors";
   $("footer").textContent = `Live: reading session #${state.session} for child #${data.child_id}`
-    + " - every step is a real call to the ERIS API.";
+    + ` (${how}) - every step is a real call to the ERIS API.`;
   await nextSentence();
 }
 
 async function nextSentence() {
   state.index += 1;
   state.read = false;
+  state.take = 0;
   const segment = data.segments[state.index];
   renderProgress();
   renderSentence(segment);
   $("feedback").replaceChildren();
-  await readCurrent();
+  $("heard").hidden = true;
+  if (state.mode === "scripted") await readCurrent();
 }
 
 async function readCurrent() {
@@ -225,6 +235,32 @@ async function readCurrent() {
   showResult(segment, body.interventions);
 }
 
+// "Read it yourself": first press starts the mic, second press stops it and sends the take.
+async function recordOrSend() {
+  if (!state.recorder) {
+    state.recorder = await startRecording();
+    return;
+  }
+  const recorder = state.recorder;
+  state.recorder = null;
+  const wav = await recorder.stop();
+  const segment = data.segments[state.index];
+  state.take += 1;
+  $("listening").hidden = false;
+  try {
+    const result = await client.listen(state.session, segment.segment_id, state.take, wav);
+    state.read = true;
+    // Rendered exactly like a scripted sentence, with what the models heard as its errors.
+    showResult({ ...segment, candidate_errors: result.candidate_errors,
+      not_acted_on: result.not_acted_on }, result.segment.interventions);
+    $("heard").textContent = result.transcript
+      ? `Heard: "${result.transcript}"` : "Heard: (no words recognised)";
+    $("heard").hidden = false;
+  } finally {
+    $("listening").hidden = true;
+  }
+}
+
 async function finish() {
   clearInterval(state.pacer);
   const closed = await client.close(state.session);
@@ -235,7 +271,7 @@ async function finish() {
   $("summary").replaceChildren(
     el("h2", {}, "Story finished"),
     el("div", { class: "stats" },
-      stat(closed.segments, "sentences read"),
+      stat(closed.segments, state.mode === "mic" ? "readings sent" : "sentences read"),
       stat(closed.interventions_shown, "supports shown"),
       stat(closed.unresolved_counts.session_ended ?? 0, "still waiting at the end"),
       stat(closed.unresolved_counts.inconclusive ?? 0, "unclear outcome")),
@@ -247,32 +283,66 @@ async function finish() {
   renderProgress();
 }
 
-function updateButton() {
-  const button = $("next");
-  if (!state || state.index < 0) button.textContent = "Start reading";
-  else if (state.index >= data.segments.length) button.textContent = "Read again";
-  else if (!state.read) button.textContent = "Try again";
-  else if (state.index === data.segments.length - 1) button.textContent = "Finish reading";
-  else button.textContent = "Next sentence →";
+function inStory() {
+  return state && state.index >= 0 && state.index < data.segments.length;
 }
 
-async function onNext() {
-  const button = $("next");
-  button.disabled = true;
+function updateControls() {
+  const next = $("next");
+  const record = $("record");
+  const mic = state?.mode === "mic";
+  if (!inStory()) next.textContent = state?.index >= 0 ? "Read again" : "Start reading";
+  else if (!state.read) next.textContent = mic ? "Next sentence →" : "Try again";
+  else if (state.index === data.segments.length - 1) next.textContent = "Finish reading";
+  else next.textContent = "Next sentence →";
+  // In mic mode a sentence has to be read (at least once) before moving on.
+  next.disabled = state.busy || !!state.recorder || (inStory() && mic && !state.read);
+
+  record.hidden = !(inStory() && mic);
+  record.disabled = state.busy && !state.recorder;
+  record.classList.toggle("recording", !!state.recorder);
+  if (state.recorder) record.textContent = "■ Stop - I've finished reading";
+  else record.textContent = state.take ? "\u{1F3A4} Read it again" : "\u{1F3A4} Read it aloud";
+
+  // The mode can only change between sessions.
+  for (const input of document.querySelectorAll('input[name="mode"]')) {
+    input.disabled = inStory() || (input.value === "mic" && !data.mic_available);
+  }
+}
+
+async function run(action) {
   $("error").hidden = true;
+  state.busy = true;
+  updateControls();
   try {
-    if (!state || state.index < 0 || state.index >= data.segments.length) await start();
-    else if (!state.read) await readCurrent(); // a retry is safe: the API replays it
-    else if (state.index === data.segments.length - 1) await finish();
-    else await nextSentence();
+    await action();
   } catch (error) {
     $("listening").hidden = true;
-    $("error").textContent = `Something went wrong talking to the API: ${error.message}`;
+    $("error").textContent = `Something went wrong: ${errorMessage(error)}`;
     $("error").hidden = false;
   } finally {
-    updateButton();
-    button.disabled = false;
+    state.busy = false;
+    updateControls();
   }
+}
+
+function onNext() {
+  if (state.busy) return undefined;
+  return run(async () => {
+    if (!inStory()) await start();
+    else if (!state.read) await readCurrent(); // scripted retry: the API replays it
+    else if (state.index === data.segments.length - 1) await finish();
+    else await nextSentence();
+  });
+}
+
+function onRecord() {
+  if (state.busy) return undefined; // a take is being sent
+  if (state.recorder) return run(recordOrSend); // stop + send
+  return run(async () => {
+    await recordOrSend(); // start
+    state.busy = false; // stays clickable to stop
+  });
 }
 
 async function init() {
@@ -288,9 +358,12 @@ async function init() {
   $("title").textContent = data.passage.title;
   $("level").textContent = data.passage.level.replace(/_/g, " ");
   document.title = `ERIS - ${data.passage.title}`;
+  $("mic-note").textContent = data.mic_available ? ""
+    : "(start the demo with --web --mic to use the microphone)";
   renderProgress();
   $("next").addEventListener("click", onNext);
-  $("next").disabled = false;
+  $("record").addEventListener("click", onRecord);
+  updateControls();
 }
 
 init();

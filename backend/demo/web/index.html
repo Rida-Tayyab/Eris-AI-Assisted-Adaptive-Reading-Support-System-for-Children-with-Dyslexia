@@ -31,16 +31,23 @@
 
     <section class="page">
       <h1 id="title">Loading...</h1>
+      <div class="modes" role="radiogroup" aria-label="How to read">
+        <label><input type="radio" name="mode" value="scripted" checked> Scripted demo</label>
+        <label><input type="radio" name="mode" value="mic"> Read it yourself &#x1F3A4;
+          <span id="mic-note" class="mic-note"></span></label>
+      </div>
       <div id="notice" class="notice" hidden></div>
       <div id="progress" class="progress" aria-label="progress"></div>
 
       <p id="sentence" class="sentence"></p>
       <div id="listening" class="listening" hidden><span class="dot"></span> Listening...</div>
+      <div id="heard" class="heard" hidden></div>
       <div id="feedback" class="feedback"></div>
 
       <div id="supports" class="supports" hidden></div>
 
       <div class="actions">
+        <button id="record" class="record" hidden>&#x1F3A4; Read it aloud</button>
         <button id="next" class="primary" disabled>Start reading</button>
       </div>
 

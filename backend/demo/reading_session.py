@@ -12,6 +12,8 @@ Run from backend/ (Postgres up: docker compose up -d db):
     python -m demo.reading_session --keep-serving  # same, then leave the server up
     python -m demo.reading_session --web           # fresh database + the storybook page
                                                    # (SCRUM-147); the browser drives it
+    python -m demo.reading_session --web --mic     # + "Read it yourself": the speech
+                                                   # models in their own process (SCRUM-149)
 
 Steps:
 1. Wipe and migrate the demo database (eris_demo, created if missing). Any database whose
@@ -29,6 +31,7 @@ session is not left to the wipe alone: if starting returns 409 session_in_progre
 session is closed through the API and the start is retried once.
 """
 import argparse
+import contextlib
 import hashlib
 import json
 import os
@@ -47,8 +50,10 @@ from typing import Any
 
 from alembic import command
 from alembic.config import Config
+from eris.error_types import NON_ERROR_TYPES
 from eris_intervention.session_bridge import (
     _RELIABILITY_RANK,
+    COUNT_ONLY_BELOW_THRESHOLD,
     DEFAULT_MIN_RELIABILITY,
     DISABLED_ERROR_TYPES,
 )
@@ -68,6 +73,12 @@ from app.db.models import (
 )
 
 BACKEND_DIR = Path(__file__).resolve().parents[1]
+REPO_ROOT = BACKEND_DIR.parent
+# The model environment: torch/NeMo live in the repo-root .venv, not the backend's.
+DEFAULT_MODEL_PYTHON = REPO_ROOT / ".venv" / (
+    "Scripts/python.exe" if sys.platform == "win32" else "bin/python")
+DEFAULT_ASR_PORT = 8766
+MODEL_LOAD_TIMEOUT_S = 900.0
 PASSAGE_LIBRARY = BACKEND_DIR.parent / "passage_library" / "passage_library.json"
 PASSAGE_ID = "PASS_001"
 DEMO_DATABASE = "eris_demo"
@@ -277,11 +288,15 @@ def _require_free_port(port: int) -> None:
 @contextmanager
 def demo_server(database_url: str | URL, port: int = DEFAULT_PORT,
                 startup_timeout: float = 30.0, app_target: str = "app.main:app",
-                ) -> Iterator[str]:
-    """uvicorn serving app_target on the demo database; yields its base URL."""
+                asr_url: str | None = None) -> Iterator[str]:
+    """uvicorn serving app_target on the demo database; yields its base URL. asr_url is the
+    speech-model worker for the demo page's mic mode (None: mic mode off)."""
     url = require_demo_database(database_url)
     _require_free_port(port)
     env = {**os.environ, "DATABASE_URL": url.render_as_string(hide_password=False)}
+    env.pop("DEMO_ASR_URL", None)  # mic mode only when asked for, never inherited
+    if asr_url is not None:
+        env["DEMO_ASR_URL"] = asr_url
     process = subprocess.Popen(
         [sys.executable, "-m", "uvicorn", app_target, "--host", "127.0.0.1",
          "--port", str(port), "--log-level", "warning"],
@@ -446,7 +461,8 @@ def _serve_until_interrupted() -> None:
 
 
 @contextmanager
-def web_demo(database_url: str | URL, port: int = DEFAULT_PORT) -> Iterator[str]:
+def web_demo(database_url: str | URL, port: int = DEFAULT_PORT,
+             asr_url: str | None = None) -> Iterator[str]:
     """A wiped and seeded demo database, and the demo app (the real API plus the page at
     /demo/) serving it. The browser drives the session; nothing is submitted here."""
     engine = reset_demo_database(database_url)
@@ -454,14 +470,86 @@ def web_demo(database_url: str | URL, port: int = DEFAULT_PORT) -> Iterator[str]
         seed_demo_child(engine)
     finally:
         engine.dispose()
-    with demo_server(database_url, port, app_target="demo.web_app:app") as base_url:
+    with demo_server(database_url, port, app_target="demo.web_app:app",
+                     asr_url=asr_url) as base_url:
         yield base_url
 
 
+def _worker_health(base_url: str) -> dict[str, Any] | None:
+    try:
+        with urllib.request.urlopen(f"{base_url}/health", timeout=2) as response:
+            return json.load(response)
+    except (urllib.error.URLError, ConnectionError, TimeoutError, ValueError):
+        return None
+
+
+@contextmanager
+def asr_worker(model_python: str | Path = DEFAULT_MODEL_PYTHON, port: int = DEFAULT_ASR_PORT,
+               load_timeout: float = MODEL_LOAD_TIMEOUT_S,
+               out: Callable[[str], None] = print,
+               temp_dir: str | Path | None = None) -> Iterator[str]:
+    """demo/asr_worker.py on the model environment; yields its URL once the models are
+    loaded (they load once, at worker start), and stops it afterwards. temp_dir: where the
+    worker's temporary files go (NeMo unpacks its checkpoint there) - for a full system drive."""
+    model_python = Path(model_python)
+    if not model_python.exists():
+        raise RuntimeError(f"No model environment at {model_python}; pass --model-python.")
+    env = dict(os.environ)
+    if temp_dir is not None:
+        temp_dir = Path(temp_dir)
+        if not temp_dir.is_dir():
+            raise RuntimeError(f"--model-temp-dir {temp_dir} is not an existing directory.")
+        env.update(TEMP=str(temp_dir), TMP=str(temp_dir), TMPDIR=str(temp_dir))
+    _require_free_port(port)
+    process = subprocess.Popen(
+        [str(model_python), str(BACKEND_DIR / "demo" / "asr_worker.py"), "--port", str(port)],
+        cwd=REPO_ROOT, env=env,
+    )
+    base_url = f"http://127.0.0.1:{port}"
+    try:
+        out("Loading the speech models (once; this can take a minute or two)...")
+        started = time.monotonic()
+        next_note = started + 15
+        while True:
+            if process.poll() is not None:
+                raise RuntimeError(
+                    f"the speech-model worker exited with code {process.returncode}")
+            health = _worker_health(base_url)
+            if health is not None and health["status"] == "ready":
+                out(f"Speech models ready ({time.monotonic() - started:.0f}s).")
+                break
+            if health is not None and health["status"] == "error":
+                raise RuntimeError(f"the speech models failed to load:\n{health['detail']}")
+            now = time.monotonic()
+            if now > started + load_timeout:
+                raise RuntimeError(f"the speech models did not load in {load_timeout:.0f}s")
+            if now > next_note:
+                out(f"  still loading ({now - started:.0f}s)...")
+                next_note = now + 15
+            time.sleep(0.5)
+        yield base_url
+    finally:
+        process.terminate()
+        try:
+            process.wait(timeout=10)
+        except subprocess.TimeoutExpired:
+            process.kill()
+            process.wait()
+
+
 def serve_web(database_url: str | URL, port: int = DEFAULT_PORT,
-              out: Callable[[str], None] = print) -> None:
-    with web_demo(database_url, port) as base_url:
-        out(f"Demo database reset and seeded. Open {base_url}/demo/ (Ctrl+C to stop).")
+              out: Callable[[str], None] = print, mic: bool = False,
+              model_python: str | Path = DEFAULT_MODEL_PYTHON,
+              asr_port: int = DEFAULT_ASR_PORT,
+              model_temp_dir: str | Path | None = None) -> None:
+    with contextlib.ExitStack() as stack:
+        asr_url = None
+        if mic:
+            asr_url = stack.enter_context(asr_worker(model_python, asr_port, out=out,
+                                                     temp_dir=model_temp_dir))
+        base_url = stack.enter_context(web_demo(database_url, port, asr_url=asr_url))
+        mode = " - Read it yourself is on" if mic else ""
+        out(f"Demo database reset and seeded. Open {base_url}/demo/{mode} (Ctrl+C to stop).")
         _serve_until_interrupted()
 
 
@@ -477,18 +565,23 @@ def _marked(sentence: str, errors: list[dict[str, Any]]) -> str:
 
 
 def not_acted_on_reason(error: dict[str, Any]) -> str | None:
-    """Why the engine counts this error without acting on it (the controller's own rules),
-    or None if it can act on it. Shared by this report and the web page."""
+    """Why the engine does not act on this error (the controller's own rules), or None if it
+    can act on it. Shared by this report and the web page; live speech (SCRUM-149) can give
+    any of these, the script only the first two."""
+    if error["type"] in NON_ERROR_TYPES:
+        return "not one of the six error types, so not counted"
     if error["type"] in DISABLED_ERROR_TYPES:
         return "interventions for this type are currently paused"
     if _RELIABILITY_RANK[error["reliability"]] < _RELIABILITY_RANK[DEFAULT_MIN_RELIABILITY]:
-        return f"below the {DEFAULT_MIN_RELIABILITY} bar for acting on it"
+        if error["type"] in COUNT_ONLY_BELOW_THRESHOLD:
+            return f"counted, but below the {DEFAULT_MIN_RELIABILITY} bar for acting on it"
+        return f"below the {DEFAULT_MIN_RELIABILITY} bar, so not counted or acted on"
     return None
 
 
 def _not_acted_on(error: dict[str, Any]) -> str:
     reason = not_acted_on_reason(error)
-    return "" if reason is None else f" - counted; {reason}"
+    return "" if reason is None else f" - not acted on: {reason}"
 
 
 def print_report(run: DemoRun, passage: dict[str, Any],
@@ -543,10 +636,25 @@ def main(argv: list[str] | None = None) -> int:
     mode.add_argument("--web", action="store_true",
                       help="reset and seed, then serve the storybook page at /demo/; the "
                            "browser drives the session")
+    parser.add_argument("--mic", action="store_true",
+                        help="with --web: also offer 'Read it yourself' (live mic through "
+                             "the speech models, run in their own process)")
+    parser.add_argument("--model-python", default=str(DEFAULT_MODEL_PYTHON),
+                        help="python of the environment with the speech models")
+    parser.add_argument("--asr-port", type=int, default=DEFAULT_ASR_PORT)
+    parser.add_argument("--model-temp-dir",
+                        help="with --mic: temporary folder for the speech-model worker (NeMo "
+                             "unpacks its checkpoint there); use one on a drive with space")
     args = parser.parse_args(argv)
+    if args.mic and not args.web:
+        parser.error("--mic needs --web (it is a mode of the web page)")
+    if args.model_temp_dir and not args.mic:
+        parser.error("--model-temp-dir only applies with --mic")
     try:
         if args.web:
-            serve_web(args.database_url, args.port)
+            serve_web(args.database_url, args.port, mic=args.mic,
+                      model_python=args.model_python, asr_port=args.asr_port,
+                      model_temp_dir=args.model_temp_dir)
         else:
             run_demo(args.database_url, args.port, keep_serving=args.keep_serving)
     except (ValueError, RuntimeError) as error:

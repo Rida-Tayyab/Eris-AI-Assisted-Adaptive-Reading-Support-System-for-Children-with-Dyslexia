@@ -57,7 +57,36 @@ export function createClient(fetchImpl, baseUrl = "") {
     close(sessionId) {
       return expect(`/reading-sessions/${sessionId}/close`, 200);
     },
+
+    // SCRUM-149 "Read it yourself": the recorded sentence goes to the demo app, which runs
+    // the speech models and then the same segments route. Only the sentence's segment id is
+    // sent - the server looks up the sentence text itself. Each take gets its own segment.
+    async listen(sessionId, segmentId, take, wav) {
+      const query = new URLSearchParams({
+        reading_session_id: String(sessionId), segment_id: segmentId, take: String(take),
+      });
+      const path = `/demo/listen?${query}`;
+      const response = await fetchImpl(baseUrl + path, {
+        method: "POST", headers: { "Content-Type": "audio/wav" }, body: wav,
+      });
+      let data = null;
+      try {
+        data = await response.json();
+      } catch {
+        // not JSON; keep null
+      }
+      if (response.status !== 200) throw new ApiError(path, response.status, data);
+      return data;
+    },
   };
+}
+
+// The message to show for a failed call: the API's own explanation when it gave one.
+export function errorMessage(error) {
+  const detail = error?.body?.detail;
+  if (typeof detail === "string") return detail;
+  if (detail?.message) return detail.message;
+  return error?.message ?? String(error);
 }
 
 // A run that is not on a freshly seeded learner can choose differently from the clean demo

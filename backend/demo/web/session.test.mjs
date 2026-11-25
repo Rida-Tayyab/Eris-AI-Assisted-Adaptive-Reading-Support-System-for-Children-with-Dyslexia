@@ -3,8 +3,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { encodeWav, SAMPLE_RATE } from "./audio.js";
 import { chunkTokens, confusableIndexes, splitForDisplay } from "./display.js";
-import { ApiError, createClient, differsFromFreshRun } from "./session.js";
+import { ApiError, createClient, differsFromFreshRun, errorMessage } from "./session.js";
 
 // A fake fetch that answers from a queue and records every call.
 function fakeFetch(answers) {
@@ -87,4 +88,51 @@ test("confusable letters and text chunks", () => {
     ({ text, word_index: /\w/.test(text) ? i / 2 : null }));
   assert.deepEqual(chunkTokens(tokens).map((c) => c.map((t) => t.text).join("")),
     ["The cat ran ", "fast."]);
+});
+
+// --- SCRUM-149: "Read it yourself" -------------------------------------------------------------
+
+test("a take is posted as WAV with only the sentence's segment id, never its text", async () => {
+  const calls = [];
+  const fetchImpl = async (url, init) => {
+    calls.push({ url, init });
+    return { status: 200, json: async () => ({ segment: { interventions: [] } }) };
+  };
+  const wav = encodeWav(new Float32Array(160));
+  await createClient(fetchImpl).listen(3, "PASS_001-s06", 2, wav);
+  assert.equal(calls.length, 1);
+  const url = new URL(calls[0].url, "http://x");
+  assert.equal(url.pathname, "/demo/listen");
+  assert.deepEqual(Object.fromEntries(url.searchParams),
+    { reading_session_id: "3", segment_id: "PASS_001-s06", take: "2" });
+  assert.equal(calls[0].init.method, "POST");
+  assert.equal(calls[0].init.headers["Content-Type"], "audio/wav");
+  assert.equal(calls[0].init.body, wav);
+});
+
+test("a refused take raises with the API's own message", async () => {
+  const fetchImpl = async () => ({ status: 503, json: async () => ({
+    detail: { code: "asr_unavailable", message: "The speech models are not reachable" } }) });
+  const error = await createClient(fetchImpl).listen(3, "PASS_001-s01", 1, new ArrayBuffer(0))
+    .catch((e) => e);
+  assert.ok(error instanceof ApiError);
+  assert.equal(error.status, 503);
+  assert.equal(errorMessage(error), "The speech models are not reachable");
+});
+
+test("encodeWav writes a 16 kHz mono 16-bit PCM WAV the worker accepts", () => {
+  const samples = new Float32Array([0, 0.5, -0.5, 1, -1, 2, -2]);
+  const view = new DataView(encodeWav(samples));
+  const text = (at, n) => String.fromCharCode(...Array.from({ length: n }, (_, i) => view.getUint8(at + i)));
+  assert.equal(text(0, 4), "RIFF");
+  assert.equal(text(8, 4), "WAVE");
+  assert.equal(view.getUint32(4, true), 36 + samples.length * 2);
+  assert.equal(view.getUint16(20, true), 1); // PCM
+  assert.equal(view.getUint16(22, true), 1); // mono
+  assert.equal(view.getUint32(24, true), SAMPLE_RATE);
+  assert.equal(SAMPLE_RATE, 16000);
+  assert.equal(view.getUint16(34, true), 16);
+  assert.equal(view.getUint32(40, true), samples.length * 2);
+  const pcm = Array.from(samples, (_, i) => view.getInt16(44 + i * 2, true));
+  assert.deepEqual(pcm, [0, 16383, -16384, 32767, -32768, 32767, -32768]); // clamped
 });
