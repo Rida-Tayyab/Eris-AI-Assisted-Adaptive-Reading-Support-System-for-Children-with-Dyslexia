@@ -18,6 +18,7 @@ from demo.reading_session import (
     Api,
     build_segments,
     demo_server,
+    full_passage_text,
     load_passage,
     reset_demo_database,
     run_demo,
@@ -34,7 +35,7 @@ def test_the_script_reads_every_sentence_of_pass_001_and_names_its_real_words():
     passage = load_passage()
     assert passage["title"] == "The Rat in the Cat"
     segments = build_segments(passage)
-    assert " ".join(s.sentence for s in segments) == passage["text"]
+    assert " ".join(s.sentence for s in segments) == full_passage_text(passage)
     assert len({s.segment_id for s in segments}) == len(segments)
     scripted = 0
     for seg in segments:

@@ -3,30 +3,103 @@
     "passage_id": "PASS_001",
     "passage_level": "developing_decoder",
     "title": "The Rat in the Cat",
-    "text": "The cat saw a rat. The rat saw the cat and RAN. The cat ran after the rat. The cat ran fast. But the rat ran faster. The rat went under a mat. The cat jumped over it and MISSED! The rat hid. The cat searched up and down. The cat looked inside the dustbin and outside it. The rat stayed hidden. The cat slept on the mat. The rat ran. Fat cat. No rat."
+    "source_url": "https://storyweaver.org.in/en/stories/641131-the-rat-in-the-cat",
+    "page_breaks_verified": true,
+    "pages": [
+      { "page_number": 1, "image_file": "images/PASS_001/page_01.png", "text": "The cat saw a rat." },
+      { "page_number": 2, "image_file": "images/PASS_001/page_02.png", "text": "The rat saw the cat" },
+      { "page_number": 3, "image_file": "images/PASS_001/page_03.png", "text": "and RAN." },
+      { "page_number": 4, "image_file": "images/PASS_001/page_04.png", "text": "The cat ran after the rat. The cat ran fast. But the rat ran faster." },
+      { "page_number": 5, "image_file": "images/PASS_001/page_05.png", "text": "The rat went under a mat." },
+      { "page_number": 6, "image_file": "images/PASS_001/page_06.png", "text": "The cat jumped over it and" },
+      { "page_number": 7, "image_file": "images/PASS_001/page_07.png", "text": "MISSED!" },
+      { "page_number": 8, "image_file": "images/PASS_001/page_08.png", "text": "The rat hid. The cat searched up" },
+      { "page_number": 9, "image_file": "images/PASS_001/page_09.png", "text": "and down." },
+      { "page_number": 10, "image_file": "images/PASS_001/page_10.png", "text": "The cat looked inside the dustbin" },
+      { "page_number": 11, "image_file": "images/PASS_001/page_11.png", "text": "and outside it." },
+      { "page_number": 12, "image_file": "images/PASS_001/page_12.png", "text": "The rat stayed hidden. The cat slept on the mat." },
+      { "page_number": 13, "image_file": "images/PASS_001/page_13.png", "text": "The rat ran." },
+      { "page_number": 14, "image_file": "images/PASS_001/page_14.png", "text": "" },
+      { "page_number": 15, "image_file": "images/PASS_001/page_15.png", "text": "Fat cat. No rat." }
+    ]
   },
   {
     "passage_id": "PASS_002",
     "passage_level": "developing_decoder",
     "title": "Silkworm",
-    "text": "The worms laid small eggs on the leaves. We fed them mulberry leaves. They grew bigger and became fatter. The larvae made silk cocoons. Inside the cocoons, the worms turned into pupae. Some people breed silkworms for a certain purpose. In China, they keep thousands of kinds of silkworms. They make silk cloths using their cocoons."
+    "source_url": "https://storyweaver.org.in/en/stories/15216-silkworm",
+    "page_breaks_verified": true,
+    "pages": [
+      { "page_number": 1, "image_file": "images/PASS_002/page_01.png", "text": "The worms laid small eggs on the leaves." },
+      { "page_number": 2, "image_file": "images/PASS_002/page_02.png", "text": "We fed them mulberry leaves." },
+      { "page_number": 3, "image_file": "images/PASS_002/page_03.png", "text": "They grew bigger and became fatter." },
+      { "page_number": 4, "image_file": "images/PASS_002/page_04.png", "text": "The larvae made silk cocoons." },
+      { "page_number": 5, "image_file": "images/PASS_002/page_05.png", "text": "Inside the cocoons, the worms turned into pupae." },
+      { "page_number": 6, "image_file": "images/PASS_002/page_06.png", "text": "Some people breed silkworms for a certain purpose." },
+      { "page_number": 7, "image_file": "images/PASS_002/page_07.png", "text": "In China, they keep thousands of kinds of silkworms." },
+      { "page_number": 8, "image_file": "images/PASS_002/page_08.png", "text": "They make silk cloths using their cocoons." }
+    ]
   },
   {
     "passage_id": "PASS_003",
     "passage_level": "developing_reader",
     "title": "It's All the Cat's Fault!",
-    "text": "Why haven't you done your homework? Miss, it's all the cat's fault. If she had not got stuck on the tree, I would not have taken the ladder to climb it. If I had not taken the ladder to climb it, I would not have needed to fix it. If I had not needed to fix it, I wouldn't have woken up the baby. If I had not woken up the baby, my mother would not have rushed out of the kitchen. If my mother had not rushed out of the kitchen, the monkey would not have got in. If the monkey had not got in, he would not have eaten up all the food. If he had not eaten up all the food, my father would not have bought rotis and chicken curry at the tea-shop. If my father had not bought rotis and chicken curry at the tea-shop, the dog would not have followed him home. If the dog had not followed him home, he would not have eaten my homework. So, you're saying the dog ate your homework? Yes, Miss, it's all the cat's fault!"
+    "source_url": "https://storyweaver.org.in/en/stories/1281-it-s-all-the-cat-s-fault",
+    "page_breaks_verified": true,
+    "pages": [
+      { "page_number": 1, "image_file": "images/PASS_003/page_01.png", "text": "Why haven't you done your homework? Miss, it's all the cat's fault." },
+      { "page_number": 2, "image_file": "images/PASS_003/page_02.png", "text": "If she had not got stuck on the tree, I would not have taken the ladder to climb it." },
+      { "page_number": 3, "image_file": "images/PASS_003/page_03.png", "text": "If I had not taken the ladder to climb it, I would not have needed to fix it. If I had not needed to fix it, I wouldn't have woken up the baby." },
+      { "page_number": 4, "image_file": "images/PASS_003/page_04.png", "text": "If I had not woken up the baby, my mother would not have rushed out of the kitchen. If my mother had not rushed out of the kitchen, the monkey would not have got in." },
+      { "page_number": 5, "image_file": "images/PASS_003/page_05.png", "text": "If the monkey had not got in, he would not have eaten up all the food. If he had not eaten up all the food, my father would not have bought rotis and chicken curry at the tea-shop." },
+      { "page_number": 6, "image_file": "images/PASS_003/page_06.png", "text": "If my father had not bought rotis and chicken curry at the tea-shop, the dog would not have followed him home." },
+      { "page_number": 7, "image_file": "images/PASS_003/page_07.png", "text": "If the dog had not followed him home, he would not have eaten my homework." },
+      { "page_number": 8, "image_file": "images/PASS_003/page_08.png", "text": "So, you're saying the dog ate your homework?" },
+      { "page_number": 9, "image_file": "images/PASS_003/page_09.png", "text": "Yes, Miss, it's all the cat's fault!" }
+    ]
   },
   {
     "passage_id": "PASS_004",
     "passage_level": "developing_reader",
     "title": "Chunu & Munu: Our School",
-    "text": "\"Look Munu, this is our school. Isn't it a nice school?\" \"At school we have a ground to play in and a garden to dance in. Our school is so much fun!\" \"When we dance there, our feet don't tire. When we sing there, our voices don't tire.\" \"We are all children of our mother, and every year we grow up.\" \"Everybody goes to the next class at school.\" \"Reading is so much fun It's almost like singing and dancing.\" \"The classrooms are so clean, and our friends look so neat.\" \"Look how our teachers speak lovingly to all of us.\" \"Look at this library! From your heart, Munu, how do you feel?\" \"Everyone is sitting together nicely in the library reading.\" \"All the books are our good friends who never say no to us.\" \"Wherever we go, we can borrow the books from the library, and they come with us.\" \"The books never get tired of being with us. They are good friends.\" \"Is there another school like ours?"
+    "source_url": "https://storyweaver.org.in/en/stories/47561-chunu-munu-our-school",
+    "page_breaks_verified": true,
+    "pages": [
+      { "page_number": 1, "image_file": "images/PASS_004/page_01.png", "text": "\"Look Munu, this is our school. Isn't it a nice school?\"" },
+      { "page_number": 2, "image_file": "images/PASS_004/page_02.png", "text": "\"At school we have a ground to play in and a garden to dance in. Our school is so much fun!\"" },
+      { "page_number": 3, "image_file": "images/PASS_004/page_03.png", "text": "\"When we dance there, our feet don't tire. When we sing there, our voices don't tire.\"" },
+      { "page_number": 4, "image_file": "images/PASS_004/page_04.png", "text": "\"We are all children of our mother, and every year we grow up.\"" },
+      { "page_number": 5, "image_file": "images/PASS_004/page_05.png", "text": "\"Everybody goes to the next class at school.\"" },
+      { "page_number": 6, "image_file": "images/PASS_004/page_06.png", "text": "\"Reading is so much fun It's almost like singing and dancing.\"" },
+      { "page_number": 7, "image_file": "images/PASS_004/page_07.png", "text": "\"The classrooms are so clean, and our friends look so neat.\"" },
+      { "page_number": 8, "image_file": "images/PASS_004/page_08.png", "text": "\"Look how our teachers speak lovingly to all of us.\"" },
+      { "page_number": 9, "image_file": "images/PASS_004/page_09.png", "text": "\"Look at this library! From your heart, Munu, how do you feel?\"" },
+      { "page_number": 10, "image_file": "images/PASS_004/page_10.png", "text": "\"Everyone is sitting together nicely in the library reading.\"" },
+      { "page_number": 11, "image_file": "images/PASS_004/page_11.png", "text": "\"All the books are our good friends who never say no to us.\"" },
+      { "page_number": 12, "image_file": "images/PASS_004/page_12.png", "text": "\"Wherever we go, we can borrow the books from the library, and they come with us.\"" },
+      { "page_number": 13, "image_file": "images/PASS_004/page_13.png", "text": "\"The books never get tired of being with us. They are good friends.\"" },
+      { "page_number": 14, "image_file": "images/PASS_004/page_14.png", "text": "\"Is there another school like ours?\"" },
+      { "page_number": 15, "image_file": "images/PASS_004/page_15.png", "text": "" }
+    ]
   },
   {
     "passage_id": "PASS_005",
     "passage_level": "developing_reader",
     "title": "Aiman's School Bag",
-    "text": "Aiman is a young girl. I am Aiman's school bag. I am her friend. She wakes up in the morning and gets ready for school. I watch her from my place in the corner of the room. I feel happy that I will also be going out soon. Aiman carries me on her back when she leaves for school every morning. When she walks fast, my heart beats fast too. I ride on her back till we are out on the street. In the school bus, I sit comfortably on her lap. Aiman just loves me. I meet many other bags on our way to school. We chat, sing and reach school, jumping and running along with the children. Aiman keeps many things inside me: colourful books, note books, eraser, pencils and her lunch box too. The lovely smell of food comes from her lunch box. All these things get tossed around inside me. Aiman keeps jumping with me on her back. She runs up and down. I am always with her. During the lunch break, she leaves me in the classroom. I feel lonely but then, there are many other bags in the room. We all chat, laugh and sing but I miss Aiman. When school is over, do you know what Aiman does? Oof, she quickly stuffs all her things into me! She wants to reach home as quickly as possible. I start panting because she runs very fast towards the bus. She puts me in a corner after reaching home and forgets all about me. I watch her from a distance. As Aiman is growing up, my weight is also growing. She finds it difficult to carry me on her back now. Can someone make our burden lighter?"
+    "source_url": "https://storyweaver.org.in/en/stories/12012-aiman-s-school-bag",
+    "page_breaks_verified": true,
+    "pages": [
+      { "page_number": 1, "image_file": "images/PASS_005/page_01.png", "text": "Aiman is a young girl. I am Aiman's school bag. I am her friend. She wakes up in the morning and gets ready for school." },
+      { "page_number": 2, "image_file": "images/PASS_005/page_02.png", "text": "I watch her from my place in the corner of the room. I feel happy that I will also be going out soon." },
+      { "page_number": 3, "image_file": "images/PASS_005/page_03.png", "text": "Aiman carries me on her back when she leaves for school every morning. When she walks fast, my heart beats fast too." },
+      { "page_number": 4, "image_file": "images/PASS_005/page_04.png", "text": "I ride on her back till we are out on the street. In the school bus, I sit comfortably on her lap. Aiman just loves me." },
+      { "page_number": 5, "image_file": "images/PASS_005/page_05.png", "text": "I meet many other bags on our way to school. We chat, sing and reach school, jumping and running along with the children." },
+      { "page_number": 6, "image_file": "images/PASS_005/page_06.png", "text": "Aiman keeps many things inside me: colourful books, note books, eraser, pencils and her lunch box too. The lovely smell of food comes from her lunch box." },
+      { "page_number": 7, "image_file": "images/PASS_005/page_07.png", "text": "All these things get tossed around inside me. Aiman keeps jumping with me on her back. She runs up and down. I am always with her." },
+      { "page_number": 8, "image_file": "images/PASS_005/page_08.png", "text": "During the lunch break, she leaves me in the classroom. I feel lonely but then, there are many other bags in the room. We all chat, laugh and sing but I miss Aiman." },
+      { "page_number": 9, "image_file": "images/PASS_005/page_09.png", "text": "When school is over, do you know what Aiman does? Oof, she quickly stuffs all her things into me! She wants to reach home as quickly as possible. I start panting because she runs very fast towards the bus." },
+      { "page_number": 10, "image_file": "images/PASS_005/page_10.png", "text": "She puts me in a corner after reaching home and forgets all about me. I watch her from a distance." },
+      { "page_number": 11, "image_file": "images/PASS_005/page_11.png", "text": "As Aiman is growing up, my weight is also growing. She finds it difficult to carry me on her back now. Can someone make our burden lighter?" }
+    ]
   }
 ]
