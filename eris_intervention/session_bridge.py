@@ -67,12 +67,21 @@ finished the attempt. This doesn't achieve the actual goal, so it was deliberate
 reverted. Hesitation intervention will remain disabled until SCRUM-108 implements true
 real-time streaming detection.
 """
+import copy
 import logging
 import random
 from typing import Any, Dict, List, Optional
 
 from eris.error_types import ERROR_TYPE_NORMALIZATION, NON_ERROR_TYPES
+from .candidates import generate_candidates
 from .engine import on_error_detected, on_recovery_observed, on_recovery_unresolved
+from .prioritization import (
+    ErrorTypeEvidence,
+    rank_error_types,
+    validate_max_interventions,
+    validate_priority_weights,
+)
+from .settings import intervention_settings
 from .types import OUTCOME_INCONCLUSIVE, OUTCOME_SESSION_ENDED, UNRESOLVED_OUTCOMES
 
 logger = logging.getLogger(__name__)
@@ -93,6 +102,9 @@ COUNT_ONLY_BELOW_THRESHOLD = {"visual_reversal", "whole_word_guessing"}
 # See DECISION 2 above.
 DEFAULT_MIN_RELIABILITY = "medium"
 _RELIABILITY_RANK = {"low": 0, "candidate": 1, "medium": 2, "high": 3}
+
+# InterventionController.snapshot() format; bump when its shape changes (SCRUM-129).
+SNAPSHOT_VERSION = 1
 
 
 def _normalize_error_type(raw_type: str) -> Optional[str]:
@@ -120,7 +132,24 @@ class InterventionController:
         recovery_window_segments: int = 1,
         min_reliability: str = DEFAULT_MIN_RELIABILITY,
         rng: Optional[random.Random] = None,
+        max_interventions_per_segment: Optional[int] = None,
+        priority_weights: Optional[Dict[str, float]] = None,
     ):
+        # Prioritization (SCRUM-69): values not passed explicitly come from
+        # assessment_config.json -> "intervention" (validated; bad values raise).
+        if max_interventions_per_segment is None or priority_weights is None:
+            configured = intervention_settings()
+            if max_interventions_per_segment is None:
+                max_interventions_per_segment = configured["max_interventions_per_segment"]
+            if priority_weights is None:
+                priority_weights = configured["priority_weights"]
+        self.max_interventions_per_segment = validate_max_interventions(
+            max_interventions_per_segment
+        )
+        self.priority_weights = validate_priority_weights(priority_weights)
+        # Per-session tally for the session-evidence part of the score.
+        self._segments_seen = 0
+        self._type_segment_counts: Dict[str, int] = {}
         self.learner_state = learner_state
         # Optional seeded RNG for the epsilon-greedy draw; None = global `random` module.
         self.rng = rng
@@ -160,6 +189,71 @@ class InterventionController:
                 "recorded as %r (not scored).", n_ended, OUTCOME_SESSION_ENDED,
             )
         return dict(self.unresolved_counts)
+
+    # --- persistence (SCRUM-129) ---------------------------------------------------------
+    # Over HTTP every segment is a separate request, so the controller's per-session state
+    # must survive between requests. snapshot() is plain JSON-safe data; restore() rebuilds
+    # an equivalent controller. The learner_state and learner_matrix are NOT in the
+    # snapshot - they belong to the child, not the session, and are persisted separately.
+    # The rng is not persisted either (production uses the global `random` module; tests
+    # pass a seeded one to restore()).
+
+    def snapshot(self) -> Dict[str, Any]:
+        """JSON-safe copy of this session's settings and runtime state."""
+        return copy.deepcopy({
+            "version": SNAPSHOT_VERSION,
+            "settings": {
+                "epsilon": self.epsilon,
+                "recovery_window_segments": self.recovery_window_segments,
+                "min_reliability": self.min_reliability,
+                "max_interventions_per_segment": self.max_interventions_per_segment,
+                "priority_weights": self.priority_weights,
+            },
+            "state": {
+                "pending": self._pending,
+                "last_interventions": self.last_interventions,
+                "unresolved_counts": self.unresolved_counts,
+                "closed": self._closed,
+                "segments_seen": self._segments_seen,
+                "type_segment_counts": self._type_segment_counts,
+            },
+        })
+
+    @classmethod
+    def restore(
+        cls,
+        snapshot: Dict[str, Any],
+        learner_state,
+        learner_matrix,
+        rng: Optional[random.Random] = None,
+    ) -> "InterventionController":
+        """Rebuild a controller from snapshot(). Uses the snapshot's settings, not the
+        current assessment_config.json, so a resumed session keeps the settings it started
+        with. Raises ValueError on an unknown version or a malformed snapshot."""
+        if not isinstance(snapshot, dict) or snapshot.get("version") != SNAPSHOT_VERSION:
+            raise ValueError(
+                f"unsupported controller snapshot version: "
+                f"{snapshot.get('version') if isinstance(snapshot, dict) else snapshot!r}"
+            )
+        try:
+            settings, state = snapshot["settings"], snapshot["state"]
+            controller = cls(learner_state, learner_matrix, rng=rng, **settings)
+            pending = copy.deepcopy(state["pending"])
+            for entry in pending:
+                if set(entry) != {"error_type", "intervention_id", "segments_waited"}:
+                    raise ValueError(f"malformed pending entry: {entry!r}")
+            unresolved = dict(state["unresolved_counts"])
+            if set(unresolved) != set(UNRESOLVED_OUTCOMES):
+                raise ValueError(f"malformed unresolved_counts: {unresolved!r}")
+            controller._pending = pending
+            controller.last_interventions = copy.deepcopy(state["last_interventions"])
+            controller.unresolved_counts = unresolved
+            controller._closed = bool(state["closed"])
+            controller._segments_seen = int(state["segments_seen"])
+            controller._type_segment_counts = dict(state["type_segment_counts"])
+        except (KeyError, TypeError) as exc:
+            raise ValueError(f"malformed controller snapshot: {exc!r}") from exc
+        return controller
 
     def on_segment_done(self, result: Dict[str, Any], profile: Optional[Dict[str, Any]] = None):
         if self._closed:
@@ -207,39 +301,62 @@ class InterventionController:
                 still_pending.append(pending)
         self._pending = still_pending
 
-        # Step 2: handle this segment's new errors - at most one intervention per
-        # error_type per segment (if a word is hesitated AND substituted in the same
-        # segment, that's still one decision for that error_type, not two).
-        triggered = []
-        handled_types = set()
+        # Step 2: this segment's new errors. Each error type is ONE decision per segment
+        # (several detections of a type count once). Competing types are ranked
+        # (SCRUM-68/69, docs/intervention-prioritization.md) and at most
+        # max_interventions_per_segment of them trigger; the rest are only counted.
+        reliable: Dict[str, Dict[str, Any]] = {}  # error_type -> evidence this segment
+        count_only = set()
         for error in candidate_errors:
             error_type = _normalize_error_type(error["type"])
             if error_type is None:
-                continue  # Skip non-error diagnostic categories
-            if error_type in handled_types:
-                continue
-            meets_threshold = _meets_reliability(error, self.min_reliability)
-            if not meets_threshold and error_type not in COUNT_ONLY_BELOW_THRESHOLD:
-                continue
-            handled_types.add(error_type)
-
-            # Count-only cases: disabled error types, and review-required types that
-            # fall below the trigger threshold - tracked in error_profile, no intervention.
-            if error_type in DISABLED_ERROR_TYPES or not meets_threshold:
-                self.learner_state["error_profile"][error_type] = (
-                    self.learner_state["error_profile"].get(error_type, 0) + 1
+                continue  # not one of the six error types
+            if _meets_reliability(error, self.min_reliability):
+                # Same rule as _meets_reliability: a missing/unknown label ranks as "low".
+                level = error.get("reliability")
+                level = level if level in _RELIABILITY_RANK else "low"
+                ev = reliable.setdefault(
+                    error_type, {"detections": 0, "best": level, "first_error": error},
                 )
-                continue  # Skip intervention for disabled error types
+                ev["detections"] += 1
+                if _RELIABILITY_RANK[level] > _RELIABILITY_RANK[ev["best"]]:
+                    ev["best"] = level
+            elif error_type in COUNT_ONLY_BELOW_THRESHOLD:
+                count_only.add(error_type)  # counted regardless of reliability (item 2)
 
-            # Normal processing for all other error types
-            intervention_id = on_error_detected(
+        # Count-only: below-threshold review-required types, and disabled types.
+        for error_type in count_only - set(reliable):
+            self._count(error_type)
+        for error_type in DISABLED_ERROR_TYPES & set(reliable):
+            self._count(error_type)
+            del reliable[error_type]
+
+        candidates_by_type = {et: self.actionable_candidates(et) for et in reliable}
+        evidence = [
+            ErrorTypeEvidence(
+                error_type=et, detections=ev["detections"], best_reliability=ev["best"],
+                earlier_segment_share=(
+                    self._type_segment_counts.get(et, 0) / self._segments_seen
+                    if self._segments_seen else 0.0
+                ),
+            )
+            for et, ev in reliable.items()
+        ]
+        ranked = rank_error_types(
+            evidence, candidates_by_type=candidates_by_type,
+            skill_profile=self.learner_state["skill_profile"],
+            learner_matrix=self.learner_matrix, weights=self.priority_weights,
+        )
+        selected = ranked[: self.max_interventions_per_segment]
+
+        triggered = []
+        for error_type in selected:
+            intervention_id = on_error_detected(   # counts error_type in error_profile
                 self.learner_state, self.learner_matrix,
                 error_type, segment_id, epsilon=self.epsilon, rng=self.rng,
+                candidates=candidates_by_type[error_type],
             )
-            
-            if intervention_id is None:
-                continue  # nothing eligible for this error_type - nothing to show
-
+            first = reliable[error_type]["first_error"]
             self._pending.append({
                 "error_type": error_type, "intervention_id": intervention_id,
                 "segments_waited": 0,
@@ -247,9 +364,30 @@ class InterventionController:
             triggered.append({
                 "error_type": error_type,
                 "intervention_id": intervention_id,
-                "word": error.get("word") or error.get("heard"),
+                "word": first.get("word") or first.get("heard"),
                 "segment_id": segment_id,
             })
+        # Reliable types that did not get a slot - below the cap, or nothing usable to show
+        # - are still counted, exactly as before prioritization existed.
+        for error_type in set(reliable) - set(selected):
+            self._count(error_type)
+
+        # Session evidence for LATER segments (R3): this segment's reliable types count
+        # whether or not they won a slot.
+        for error_type in reliable:
+            self._type_segment_counts[error_type] = self._type_segment_counts.get(error_type, 0) + 1
+        self._segments_seen += 1
 
         self.last_interventions = triggered
         return triggered
+
+    def actionable_candidates(self, error_type: str) -> List[str]:
+        """The interventions usable for this error type RIGHT NOW (SCRUM-68 "Extension
+        point"). Its result decides whether the type competes (empty = it does not), feeds
+        the expected-benefit tie-break, and is passed to the selector as `candidates` - so
+        ranking and selection always agree. SCRUM-71 extends THIS method with cooldown."""
+        return generate_candidates(error_type)
+
+    def _count(self, error_type: str) -> None:
+        profile = self.learner_state["error_profile"]
+        profile[error_type] = profile.get(error_type, 0) + 1

@@ -23,7 +23,9 @@
     "asr.min_audio_ms",
     "asr.min_confidence",
     "asr.hesitation_onset_ms",
-    "error_signals.enable_flap_tolerance"
+    "error_signals.enable_flap_tolerance",
+    "intervention.max_interventions_per_segment",
+    "intervention.priority_weights"
   ],
   "stage1": {
     "preamble": ["mic_check", "practice"],
@@ -113,6 +115,15 @@
     "reversal_groups": [["b", "d", "p", "q"]],
     "substitution_max_edit_distance": 1,
     "enable_flap_tolerance": false
+  },
+  "intervention": {
+    "max_interventions_per_segment": 1,
+    "priority_weights": {
+      "skill_weakness": 0.4,
+      "session_evidence": 0.4,
+      "reliability": 0.2,
+      "severity": 0.0
+    }
   },
   "reading_profiles": {
     "emerging_decoder": "Emerging Decoder",

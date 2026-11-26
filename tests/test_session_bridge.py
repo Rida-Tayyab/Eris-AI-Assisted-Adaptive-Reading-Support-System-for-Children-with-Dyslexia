@@ -403,7 +403,10 @@ def test_close_marks_open_interventions_session_ended_without_scoring():
     outcome "session_ended": not scored either way, Q-values untouched, and counted."""
     state = new_learner_state()
     matrix = _fresh_matrix()
-    controller = InterventionController(state, matrix, recovery_window_segments=3)
+    # Two interventions open at once needs a cap of 2 (default is 1, SCRUM-69).
+    controller = InterventionController(
+        state, matrix, recovery_window_segments=3, max_interventions_per_segment=2,
+    )
 
     controller.on_segment_done(_segment("seg_1", [
         _error("repetition", "the"), _error("omission", "a"),
