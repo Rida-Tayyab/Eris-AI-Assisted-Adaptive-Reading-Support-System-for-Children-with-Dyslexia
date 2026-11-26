@@ -384,3 +384,32 @@ class InterventionHistoryEntry(Base):
         enum_column(InterventionOutcome, "intervention_outcome")
     )
     created_at: Mapped[datetime] = created_at_column()
+
+
+class ReadingSegment(Base):
+    """One segment submitted to a reading session (SCRUM-131), in order. Stores what was
+    sent and what the engine triggered, so a retried segment_id is answered from here
+    instead of being processed a second time."""
+
+    __tablename__ = "reading_segments"
+    __table_args__ = (
+        UniqueConstraint(
+            "reading_session_id", "segment_id",
+            name="uq_reading_segments_reading_session_id_segment_id",
+        ),
+        UniqueConstraint(
+            "reading_session_id", "position",
+            name="uq_reading_segments_reading_session_id_position",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    reading_session_id: Mapped[int] = fk("reading_sessions.id")
+    segment_id: Mapped[str] = mapped_column(String(128))
+    # 0-based order within the session (the controller's segments_seen before this one).
+    position: Mapped[int] = mapped_column(Integer)
+    # The candidate_errors as received (word-level results only; never audio).
+    candidate_errors_json: Mapped[list[Any]] = mapped_column(JSONB)
+    # The controller's triggered interventions for this segment, as returned.
+    interventions_json: Mapped[list[Any]] = mapped_column(JSONB)
+    created_at: Mapped[datetime] = created_at_column()
