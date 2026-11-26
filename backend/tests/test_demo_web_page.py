@@ -156,11 +156,20 @@ def test_the_pages_session_logic_and_drawing_helpers():
         if os.environ.get("CI"):
             pytest.fail(message)
         pytest.skip(message)
-    result = subprocess.run([node, "--test", str(WEB_DIR / "session.test.mjs")],
-                            capture_output=True, text=True, timeout=120)
+    test_file = WEB_DIR / "session.test.mjs"
+    # The reporter is pinned: Node's default output differs between versions ("# fail 0"
+    # here, "ℹ fail 0" on newer runners), and only the summary below is read from it.
+    result = subprocess.run(
+        [node, "--test", "--test-reporter=tap", str(test_file)],
+        capture_output=True, text=True, encoding="utf-8", timeout=120,
+    )
+    # Pass/fail is node's exit code: any failing test makes it non-zero.
     assert result.returncode == 0, result.stdout + result.stderr
-    assert re.search(r"^# fail 0$", result.stdout, re.MULTILINE), result.stdout
-    assert not re.search(r"^# pass 0$", result.stdout, re.MULTILINE), result.stdout
+    # Exit code 0 also when nothing ran - and a file with no tests is reported as one passing
+    # test - so node must have run exactly the tests the file declares.
+    declared = len(re.findall(r"^test\(", test_file.read_text(encoding="utf-8"), re.MULTILINE))
+    ran = re.search(r"^# tests (\d+)$", result.stdout, re.MULTILINE)
+    assert declared > 0 and ran and int(ran.group(1)) == declared, result.stdout
 
 
 # --- --web: a fresh, seeded database and the page's calls give the demo sequence --------------
