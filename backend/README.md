@@ -29,7 +29,7 @@ pytest -q
 ruff check .
 ```
 
-## Demo: a scripted reading session (SCRUM-133)
+## Scripted reading session (test harness, no microphone)
 
 From `backend/`, with Postgres up:
 
@@ -40,10 +40,17 @@ python -m demo.reading_session --web           # wipes + seeds, then the storybo
                                                # at http://127.0.0.1:8765/demo/ (SCRUM-147)
 ```
 
+It reads PASS_001 from `../passage_library/` sentence by sentence with scripted candidate
+errors, through the real HTTP API, and prints each intervention and what Postgres stored.
+Only a database whose name contains `demo` is ever wiped. Every fresh run prints the same
+sequence fingerprint.
+
 With `--web` the browser drives the session through the real API, one sentence per click,
 and shows the same interventions as the terminal run. Reloading mid-story starts a new
 session on the saved learner state (the page says so); re-run `--web` for the clean run.
 The page's JavaScript tests run under `node --test` from pytest.
+
+## Reading aloud on the page: `--web --mic` (SCRUM-149)
 
 `--web --mic` adds "Read it yourself" (SCRUM-149): the viewer reads each sentence into the
 microphone and the real speech models find the errors. The models run in their own process
@@ -51,11 +58,6 @@ microphone and the real speech models find the errors. The models run in their o
 start. If the system drive is short of space, pass `--model-temp-dir D:\somewhere` (NeMo
 unpacks its checkpoint there). Audio is never stored. The real-model test is opt-in:
 `ERIS_MODEL_TESTS=1 pytest -q backend/tests/test_demo_live_mic.py`.
-
-It reads PASS_001 from `../passage_library/` sentence by sentence with scripted candidate
-errors, through the real HTTP API, and prints each intervention and what Postgres stored.
-Only a database whose name contains `demo` is ever wiped. Every fresh run prints the same
-sequence fingerprint.
 
 ## Recorded segments: the speech-model worker (SCRUM-150)
 
