@@ -19,6 +19,7 @@ eris_intervention/
 ├── engine.py                # on_error_detected, on_recovery_observed
 ├── selector.py              # Epsilon-greedy intervention selection
 ├── eligibility.py           # Error type → intervention mappings
+├── library.py               # Intervention metadata (InterventionSpec, SCRUM-72)
 ├── evidence_priors.py       # Research-based initial Q-values
 ├── matrix.py                # Effectiveness matrix (Q-table)
 ├── reward.py                # Recovery observation and reward
@@ -27,7 +28,7 @@ eris_intervention/
 ├── types.py                 # LearnerState, InterventionRecord
 ├── simulation.py            # Synthetic learner scenarios
 ├── candidates.py            # Candidate generation
-└── test_session_bridge.py   # Integration tests
+(tests live in the repo-level tests/ directory, e.g. tests/test_session_bridge.py)
 ```
 
 ## Key Components
@@ -65,6 +66,11 @@ result = session.process_segment("seg_1", audio_16k, reference_text)
 # Get triggered interventions
 interventions = controller.last_interventions
 # [{'error_type': 'hesitation', 'intervention_id': 'syllable_highlight', ...}]
+
+# End of session: interventions still in their recovery window are recorded as
+# outcome "session_ended" (not scored). Returns this session's unscored counts.
+unresolved = controller.close()
+# {'inconclusive': 0, 'session_ended': 1}
 ```
 
 **Features:**
@@ -73,6 +79,7 @@ interventions = controller.last_interventions
 - Applies reliability filtering (default: medium/high only)
 - Duration-tiered hesitation response (3s/6s thresholds)
 - Tracks pending interventions for recovery observation
+- Ranks competing error types in a segment and triggers at most `max_interventions_per_segment` (default 1); see `docs/intervention-prioritization.md` (SCRUM-68/69)
 
 ### 2. Q-Learning Engine (`engine.py`)
 
@@ -196,7 +203,10 @@ learner_state = new_learner_state()
 # Structure:
 # {
 #     "intervention_history": [
-#         {"error_type": str, "intervention_id": str, "reward": float | None},
+#         {"error_type": str, "intervention_id": str, "reward": float | None,
+#          "outcome": "pending" | "resolved" | "inconclusive" | "session_ended"},
+#         # reward is set only when outcome == "resolved"; "inconclusive" and
+#         # "session_ended" records are closed without a score (see session_bridge.py)
 #         ...
 #     ],
 #     "error_profile": {
@@ -256,17 +266,24 @@ top_errors = extract_top_error_hint(engine.profile)
 
 ## Intervention IDs
 
-Common interventions (from eligibility mappings):
+The 10 interventions in use. Which error types each is eligible for comes from
+`eligibility.py` (`ELIGIBLE_INTERVENTIONS`, the source of truth). Per-intervention
+metadata (modality, delivery, target skills, intrusiveness, whether it reveals the word,
+cooldown group) lives in `library.py` (`INTERVENTION_LIBRARY`). Those metadata values
+are **provisional**, pending pedagogical review; see the note at the top of `library.py`.
 
-- `phoneme_audio_cue` - Play target phoneme sound
-- `syllable_highlight` - Highlight syllables sequentially
-- `pronunciation_playback` - Play correct word pronunciation
-- `minimal_pair_contrast` - Show/play minimal pair (bat/dat)
-- `visual_cue` - Show visual aid (letter shape, color)
-- `word_shape_cue` - Outline word shape
-- `continuation_prompt` - "Keep going"
-- `word_highlight` - Highlight skipped word
-- `re_prompt` - "Try that again"
+| id | What it does | Eligible for |
+|---|---|---|
+| `phoneme_audio_cue` | Play the target sound | phonological_substitution |
+| `pronunciation_playback` | Play the whole word (reveals it) | hesitation |
+| `syllable_highlight` | Highlight syllables | phonological_substitution, hesitation, omission |
+| `morpheme_highlight` | Highlight word parts | whole_word_guessing |
+| `letter_anchoring` | Mark easily confused letters | visual_reversal |
+| `spacing` | Increase letter and word spacing | visual_reversal, whole_word_guessing, omission |
+| `font_size_increase` | Increase text size | hesitation |
+| `sentence_shortening` | Show shorter chunks of text | whole_word_guessing, hesitation, repetition, omission |
+| `moving_word_highlight` | Moving highlight along the line | repetition |
+| `paced_word_highlight` | Word-by-word paced highlight | omission |
 
 ## Q-Learning Details
 
@@ -299,10 +316,10 @@ Epsilon-greedy with `DEFAULT_EPSILON = 0.2`:
 Run integration tests:
 
 ```bash
-# Run all 16 tests (9 original + 7 SCRUM-107 fixes)
-python -m eris_intervention.test_session_bridge
+# Run the session bridge tests (from the repo root)
+python -m pytest -q tests/test_session_bridge.py
 
-# Expected output: 16 PASSED + 2 summaries
+# Expected: all tests pass
 ```
 
 **Test Coverage:**
@@ -365,7 +382,9 @@ controller = InterventionController(
     learner_matrix,
     epsilon=0.2,                    # Exploration rate (default: 0.2)
     recovery_window_segments=1,     # Segments to wait before resolving (default: 1)
-    min_reliability="medium"        # Filter threshold (default: "medium")
+    min_reliability="medium",       # Filter threshold (default: "medium")
+    max_interventions_per_segment=None,  # None = from assessment_config.json (default 1)
+    priority_weights=None,          # None = from assessment_config.json
 )
 ```
 
@@ -382,6 +401,7 @@ controller = InterventionController(
 4. **No Contextual Features** - Q-learning uses only error_type (no learner context, time of day, etc.)
 5. **Epsilon-Greedy** - Simple policy (Thompson Sampling, LinUCB planned for Phase 5)
 6. **No Intervention Fade** - Q-values don't decay over time
+7. **Abnormal Exit Skips `close()`** - `scripts/live_mic_test.py` only calls `controller.close()` on a normal `q` exit. A Ctrl+C exit skips it, so interventions still in their recovery window stay `"pending"` in the saved state instead of being marked `"session_ended"`. State is still saved after every segment, and pending-forever records are never scored by mistake (resolution always takes the newest pending record)
 
 ## Future Enhancements (Phase 5+)
 

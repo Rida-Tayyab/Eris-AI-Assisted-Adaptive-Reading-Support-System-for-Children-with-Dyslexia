@@ -9,11 +9,20 @@ All of those are deferred on purpose until after the vertical slice proves the l
 """
 from typing import Dict, List, Optional, TypedDict
 
+# InterventionRecord["outcome"] - where this record is in its life cycle, so "still waiting"
+# and "will never be scored" are explicit and queryable instead of both being reward=None.
+OUTCOME_PENDING = "pending"              # shown; recovery window still open
+OUTCOME_RESOLVED = "resolved"            # scored: reward is 0.0 (recurred) or 1.0 (recovered)
+OUTCOME_INCONCLUSIVE = "inconclusive"    # error reappeared only below min_reliability - unscored
+OUTCOME_SESSION_ENDED = "session_ended"  # session ended before the window closed - unscored
+UNRESOLVED_OUTCOMES = (OUTCOME_INCONCLUSIVE, OUTCOME_SESSION_ENDED)
+
 
 class InterventionRecord(TypedDict):
     error_type: str
     intervention_id: str
-    reward: Optional[float]   # None until the recovery window has been measured
+    reward: Optional[float]   # set only when outcome == "resolved"; None otherwise
+    outcome: str              # one of the OUTCOME_* values above
 
 
 class LearnerState(TypedDict):

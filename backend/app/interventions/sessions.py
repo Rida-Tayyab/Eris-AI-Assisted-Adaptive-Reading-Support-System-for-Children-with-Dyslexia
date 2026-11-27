@@ -1,0 +1,96 @@
+"""Starting an adaptive reading session (SCRUM-130).
+
+Rules:
+- A child must have finished an assessment first: their most recent skill_profile_snapshots
+  row. Without one the session is refused (AssessmentRequired).
+- A child with saved engine state continues from it. Their state is never re-seeded, even if
+  a newer assessment exists: that would throw away what the engine has learned about them.
+- A child with no saved state is seeded once, from that snapshot (skill profile) plus the
+  shared evidence-based matrix.
+- One reading session in progress per child (SessionInProgress carries its id). The child row
+  is locked for the check, so two simultaneous requests cannot both open one.
+
+Nothing here commits; the caller (an API request) owns the transaction.
+"""
+from dataclasses import dataclass
+
+from eris_intervention.assessment_bridge import seed_learner_state_from_assessment
+from eris_intervention.matrix import build_shared_matrix, new_learner_matrix
+from eris_intervention.session_bridge import InterventionController
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.config import get_config
+from app.db.enums import ReadingSessionStatus
+from app.db.models import Child, ReadingSession, SkillProfileSnapshot
+from app.interventions.persistence import create_reading_session, load_learner, save_learner
+
+
+class ChildNotFound(LookupError):
+    pass
+
+
+class AssessmentRequired(Exception):
+    """The child has no finished assessment (no skill profile snapshot)."""
+
+
+class SessionInProgress(Exception):
+    def __init__(self, session_id: int) -> None:
+        super().__init__(f"reading session {session_id} is already in progress")
+        self.session_id = session_id
+
+
+@dataclass(frozen=True)
+class StartedSession:
+    session: ReadingSession
+    # "assessment": first session, state seeded now; "saved": continued from saved state.
+    learner_state_source: str
+
+
+def latest_skill_snapshot(db: Session, child_id: int) -> SkillProfileSnapshot | None:
+    return db.scalars(
+        select(SkillProfileSnapshot)
+        .where(SkillProfileSnapshot.child_id == child_id)
+        .order_by(SkillProfileSnapshot.created_at.desc(), SkillProfileSnapshot.id.desc())
+        .limit(1)
+    ).first()
+
+
+def start_reading_session(db: Session, child_id: int) -> StartedSession:
+    # Lock the child row: serialises concurrent starts for the same child.
+    child = db.scalars(select(Child).where(Child.id == child_id).with_for_update()).first()
+    if child is None:
+        raise ChildNotFound(child_id)
+
+    open_session = db.scalars(
+        select(ReadingSession.id).where(
+            ReadingSession.child_id == child_id,
+            ReadingSession.status == ReadingSessionStatus.IN_PROGRESS,
+        )
+    ).first()
+    if open_session is not None:
+        raise SessionInProgress(open_session)
+
+    snapshot = latest_skill_snapshot(db, child_id)
+    if snapshot is None:
+        raise AssessmentRequired(child_id)
+
+    saved = load_learner(db, child_id)
+    if saved is not None:
+        learner_state, learner_matrix = saved
+        source = "saved"
+    else:
+        # scores_json is read as the Assessment Output Blueprint's "skills" object:
+        # {skill: {"score": float | None, ...} | None}. To confirm when the assessment
+        # engine starts writing snapshots.
+        learner_state = seed_learner_state_from_assessment({"skills": snapshot.scores_json})
+        learner_matrix = new_learner_matrix(build_shared_matrix())
+        source = "assessment"
+
+    controller = InterventionController(learner_state, learner_matrix)
+    row = create_reading_session(
+        db, child_id, controller, config_version=get_config()["config_version"]
+    )
+    if source == "assessment":
+        save_learner(db, child_id, learner_state, learner_matrix, reading_session_id=row.id)
+    return StartedSession(session=row, learner_state_source=source)

@@ -264,6 +264,230 @@ def test_hesitation_disabled_but_counted():
     print("hesitation disabled but counted: PASSED")
 
 
+# === REVIEW-REQUIRED TYPES: COUNTED REGARDLESS OF RELIABILITY, NOT TRIGGERED ===
+
+def test_candidate_reliability_types_counted_but_not_triggered_by_default():
+    """The pipeline always emits visual_reversal / whole_word_guessing as reliability
+    "candidate" (below the default "medium" threshold). They must still be counted in
+    error_profile, but must NOT trigger an intervention, history entry, or pending entry."""
+    state = new_learner_state()
+    controller = InterventionController(state, _fresh_matrix())
+
+    triggered = controller.on_segment_done(_segment("seg_1", [
+        _error("visual_reversal", "bed", reliability="candidate"),
+        _error("whole_word_guessing", "house", reliability="candidate"),
+    ]))
+
+    assert triggered == []
+    assert state["error_profile"]["visual_reversal"] == 1, state["error_profile"]
+    assert state["error_profile"]["whole_word_guessing"] == 1, state["error_profile"]
+    assert state["intervention_history"] == []
+    assert controller._pending == []
+    print("candidate-reliability types counted but not triggered: PASSED")
+
+
+def test_candidate_reliability_types_counted_once_per_segment():
+    """Two visual_reversal detections in one segment count once - the same
+    one-decision-per-error-type-per-segment rule every other type follows."""
+    state = new_learner_state()
+    controller = InterventionController(state, _fresh_matrix())
+
+    controller.on_segment_done(_segment("seg_1", [
+        _error("visual_reversal", "bed", reliability="candidate"),
+        _error("visual_reversal", "dog", reliability="candidate"),
+    ]))
+
+    assert state["error_profile"]["visual_reversal"] == 1, state["error_profile"]
+    print("candidate-reliability types counted once per segment: PASSED")
+
+
+def test_candidate_reliability_types_trigger_without_double_count_when_threshold_lowered():
+    """If the team later lowers min_reliability to "candidate", these types go through the
+    normal trigger path - and must be counted exactly once, not once by the count-only
+    path and again by on_error_detected()."""
+    state = new_learner_state()
+    controller = InterventionController(state, _fresh_matrix(), min_reliability="candidate")
+
+    triggered = controller.on_segment_done(_segment("seg_1", [
+        _error("visual_reversal", "bed", reliability="candidate"),
+    ]))
+
+    assert len(triggered) == 1
+    assert triggered[0]["error_type"] == "visual_reversal"
+    assert state["error_profile"]["visual_reversal"] == 1, state["error_profile"]
+    assert len(state["intervention_history"]) == 1
+    print("lowered threshold triggers without double count: PASSED")
+
+
+def test_other_types_below_threshold_still_not_counted():
+    """Only the review-required types bypass the reliability gate for counting. A
+    low-reliability repetition is still neither triggered nor counted (unchanged)."""
+    state = new_learner_state()
+    controller = InterventionController(state, _fresh_matrix())
+
+    controller.on_segment_done(_segment("seg_1", [
+        _error("repetition", "the", reliability="low"),
+    ]))
+
+    assert state["error_profile"]["repetition"] == 0, state["error_profile"]
+    print("other below-threshold types still not counted: PASSED")
+
+
+# === RECURRENCE USES THE SAME RELIABILITY THRESHOLD AS TRIGGERING ===
+
+def test_low_reliability_repeat_is_inconclusive():
+    """A repeat that is below min_reliability is INCONCLUSIVE: it must be scored neither
+    as recurred (Q down) nor as recovered (Q up). The pending record is cleared and no
+    recovery event is recorded - on_recovery_observed() is never called for it."""
+    state = new_learner_state()
+    matrix = _fresh_matrix()
+    controller = InterventionController(state, matrix, recovery_window_segments=1)
+
+    triggered = controller.on_segment_done(_segment("seg_1", [_error("repetition", "the")]))
+    intervention_id = triggered[0]["intervention_id"]
+    q_before = dict(matrix["repetition"])
+
+    controller.on_segment_done(_segment("seg_2", [
+        _error("repetition", "the", reliability="low"),
+    ]))
+
+    assert matrix["repetition"] == q_before, (
+        f"Q-values changed on an inconclusive repeat: {q_before} -> {matrix['repetition']}"
+    )
+    assert controller._pending == [], f"pending record not cleared: {controller._pending}"
+    assert state["intervention_history"] == [
+        {"error_type": "repetition", "intervention_id": intervention_id, "reward": None,
+         "outcome": "inconclusive"},
+    ], f"a recovery event was recorded: {state['intervention_history']}"
+    assert controller.unresolved_counts == {"inconclusive": 1, "session_ended": 0}
+
+    # And it stays unscored: a later quiet segment must not resolve it via the window.
+    controller.on_segment_done(_segment("seg_3", []))
+    assert matrix["repetition"] == q_before
+    assert state["intervention_history"][0]["reward"] is None
+    assert state["intervention_history"][0]["outcome"] == "inconclusive"
+    print("low-reliability repeat is inconclusive: PASSED")
+
+
+def test_reliable_repeat_still_counts_as_recurrence():
+    """Regression guard: a repeat that DOES meet min_reliability is still a recurrence."""
+    state = new_learner_state()
+    matrix = _fresh_matrix()
+    controller = InterventionController(state, matrix, recovery_window_segments=1)
+
+    controller.on_segment_done(_segment("seg_1", [_error("repetition", "the")]))
+    controller.on_segment_done(_segment("seg_2", [_error("repetition", "the", reliability="high")]))
+
+    assert state["intervention_history"][0]["reward"] == 0.0, state["intervention_history"]
+    print("reliable repeat still counts as recurrence: PASSED")
+
+
+def test_low_reliability_repeat_counts_when_threshold_lowered():
+    """The recurrence filter follows min_reliability, not a hard-coded level."""
+    state = new_learner_state()
+    controller = InterventionController(
+        state, _fresh_matrix(), recovery_window_segments=1, min_reliability="low",
+    )
+
+    controller.on_segment_done(_segment("seg_1", [_error("repetition", "the")]))
+    controller.on_segment_done(_segment("seg_2", [_error("repetition", "the", reliability="low")]))
+
+    assert state["intervention_history"][0]["reward"] == 0.0, state["intervention_history"]
+    print("low-reliability repeat counts when threshold lowered: PASSED")
+
+
+# === SESSION END: close() ===
+
+def test_close_marks_open_interventions_session_ended_without_scoring():
+    """Interventions still in their recovery window at session end are closed with
+    outcome "session_ended": not scored either way, Q-values untouched, and counted."""
+    state = new_learner_state()
+    matrix = _fresh_matrix()
+    # Two interventions open at once needs a cap of 2 (default is 1, SCRUM-69).
+    controller = InterventionController(
+        state, matrix, recovery_window_segments=3, max_interventions_per_segment=2,
+    )
+
+    controller.on_segment_done(_segment("seg_1", [
+        _error("repetition", "the"), _error("omission", "a"),
+    ]))
+    q_before = {et: dict(matrix[et]) for et in ("repetition", "omission")}
+
+    counts = controller.close()
+
+    assert counts == {"inconclusive": 0, "session_ended": 2}
+    assert controller.unresolved_counts == counts
+    assert controller._pending == []
+    assert [r["outcome"] for r in state["intervention_history"]] == ["session_ended"] * 2
+    assert [r["reward"] for r in state["intervention_history"]] == [None, None]
+    assert {et: matrix[et] for et in q_before} == q_before
+    print("close() marks open interventions session_ended without scoring: PASSED")
+
+
+def test_close_logs_how_many_were_left_open(caplog):
+    state = new_learner_state()
+    controller = InterventionController(state, _fresh_matrix(), recovery_window_segments=3)
+    controller.on_segment_done(_segment("seg_1", [_error("repetition", "the")]))
+
+    with caplog.at_level("INFO", logger="eris_intervention.session_bridge"):
+        controller.close()
+
+    assert "1 intervention(s)" in caplog.text and "session_ended" in caplog.text, caplog.text
+
+
+def test_close_leaves_already_resolved_records_alone():
+    """Only still-pending interventions are closed; a resolved one keeps its score."""
+    state = new_learner_state()
+    controller = InterventionController(state, _fresh_matrix(), recovery_window_segments=1)
+    controller.on_segment_done(_segment("seg_1", [_error("repetition", "the")]))
+    controller.on_segment_done(_segment("seg_2", []))  # window closes -> recovered
+
+    counts = controller.close()
+
+    assert counts == {"inconclusive": 0, "session_ended": 0}
+    assert state["intervention_history"][0]["outcome"] == "resolved"
+    assert state["intervention_history"][0]["reward"] == 1.0
+
+
+def test_close_is_idempotent():
+    state = new_learner_state()
+    controller = InterventionController(state, _fresh_matrix(), recovery_window_segments=3)
+    controller.on_segment_done(_segment("seg_1", [_error("repetition", "the")]))
+
+    first = controller.close()
+    second = controller.close()
+
+    assert first == second == {"inconclusive": 0, "session_ended": 1}
+    assert len(state["intervention_history"]) == 1
+
+
+def test_on_segment_done_after_close_raises():
+    """A closed controller must not silently accept more segments."""
+    controller = InterventionController(new_learner_state(), _fresh_matrix())
+    controller.close()
+    try:
+        controller.on_segment_done(_segment("seg_1", [_error("repetition", "the")]))
+    except RuntimeError:
+        pass
+    else:
+        raise AssertionError("on_segment_done() after close() should raise RuntimeError")
+
+
+def test_scored_interventions_are_marked_resolved():
+    """Both scored paths (recurred, recovered) set outcome "resolved"."""
+    state = new_learner_state()
+    controller = InterventionController(state, _fresh_matrix(), recovery_window_segments=1)
+
+    controller.on_segment_done(_segment("seg_1", [_error("repetition", "the")]))
+    controller.on_segment_done(_segment("seg_2", [_error("repetition", "the")]))  # recurred
+    controller.on_segment_done(_segment("seg_3", []))  # second one recovers
+
+    history = state["intervention_history"]
+    assert [(r["outcome"], r["reward"]) for r in history] == [
+        ("resolved", 0.0), ("resolved", 1.0),
+    ], history
+
+
 if __name__ == "__main__":
     # Original 9 tests
     test_new_error_triggers_an_intervention()
@@ -281,4 +505,17 @@ if __name__ == "__main__":
     test_word_substitution_filtered()
     test_insertion_filtered()
     test_hesitation_disabled_but_counted()
+    test_candidate_reliability_types_counted_but_not_triggered_by_default()
+    test_candidate_reliability_types_counted_once_per_segment()
+    test_candidate_reliability_types_trigger_without_double_count_when_threshold_lowered()
+    test_other_types_below_threshold_still_not_counted()
+    test_low_reliability_repeat_is_inconclusive()
+    test_reliable_repeat_still_counts_as_recurrence()
+    test_low_reliability_repeat_counts_when_threshold_lowered()
+    test_close_marks_open_interventions_session_ended_without_scoring()
+    test_close_leaves_already_resolved_records_alone()
+    test_close_is_idempotent()
+    test_on_segment_done_after_close_raises()
+    test_scored_interventions_are_marked_resolved()
+    # test_close_logs_how_many_were_left_open needs pytest's caplog fixture - run via pytest.
     print("ALL NEW TESTS PASSED")

@@ -36,9 +36,8 @@ def load_pasketti(model_id="drivendata/pasketti-phonetic", device="cpu"):
         device = torch.device("cpu")
     elif isinstance(device, str):
         device = torch.device(device)
-    else:
-        device = device
-    
+    # else: already a torch.device - use as given
+
     processor = Wav2Vec2Processor.from_pretrained(model_id)
     model = WavLMForCTC.from_pretrained(model_id).to(device).eval()
     vocab = processor.tokenizer.get_vocab()
@@ -155,7 +154,11 @@ def get_device_info():
         try:
             import cpuinfo
             device_name = cpuinfo.get_cpu_info()['brand_raw']
-        except:
+        except Exception:
+            # cpuinfo is optional and only used for a display label; it can be missing
+            # (ImportError), lack the key (KeyError), or fail while probing the system.
+            # Fall back to a generic name - but unlike the previous bare `except:`, do not
+            # swallow KeyboardInterrupt / SystemExit.
             device_name = "CPU"
         recommended = "cpu"
     

@@ -39,3 +39,21 @@ class EvidenceLevel(StrEnum):
     LOW = "low"
     MEDIUM = "medium"
     HIGH = "high"
+
+
+class ReadingSessionStatus(StrEnum):
+    """Life cycle of an adaptive reading session (SCRUM-129), distinct from an assessment."""
+
+    IN_PROGRESS = "in_progress"
+    CLOSED = "closed"
+
+
+class InterventionOutcome(StrEnum):
+    """Where an intervention record is in its life cycle. Must match eris_intervention's
+    OUTCOME_* values exactly (backend/tests/test_reading_persistence.py checks this).
+    "pending" and the two unresolved outcomes keep reward NULL; only "resolved" has one."""
+
+    PENDING = "pending"
+    RESOLVED = "resolved"
+    INCONCLUSIVE = "inconclusive"
+    SESSION_ENDED = "session_ended"

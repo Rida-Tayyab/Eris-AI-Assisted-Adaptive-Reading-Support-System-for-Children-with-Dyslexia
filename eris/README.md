@@ -22,6 +22,8 @@ eris/
 └── utils.py              # Core utilities (alignment, eSpeak TTS, timing)
 ```
 
+**Lazy API exports:** `from eris import assess` (and the other names in `__init__.py`) loads `eris.service` / `eris.models` - and therefore torch - only on first use, so importing light submodules like `eris.error_types` or `eris.pipeline` stays fast. As a result, a missing or broken torch install raises its `ImportError` at the first such `from eris import ...`, not at `import eris`.
+
 ## Key Components
 
 ### 1. Service Layer (`service.py`)

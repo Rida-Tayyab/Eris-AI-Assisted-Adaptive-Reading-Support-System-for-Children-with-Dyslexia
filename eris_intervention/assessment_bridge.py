@@ -22,7 +22,7 @@ its own live-event contract (the blueprint mentions a `reading_events` raw-evide
 table in its section 2 architecture diagram, but that table's per-event shape has not
 been blueprinted yet). Do not call this bridge from inside the per-word error loop.
 """
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List
 
 from .types import LearnerState, new_learner_state
 
