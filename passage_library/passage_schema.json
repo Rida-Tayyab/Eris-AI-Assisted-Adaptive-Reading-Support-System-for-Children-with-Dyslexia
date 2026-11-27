@@ -1,0 +1,21 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "ERIS Passage Record",
+  "type": "object",
+  "required": ["passage_id", "passage_level", "title", "text"],
+  "properties": {
+    "passage_id": { "type": "string", "pattern": "^PASS_[0-9]{3}$" },
+    "passage_level": {
+      "type": "string",
+      "enum": [
+        "developing_decoder",
+        "developing_reader",
+        "growing_fluency",
+        "independent_reader"
+      ]
+    },
+    "title": { "type": "string", "minLength": 1 },
+    "text": { "type": "string", "minLength": 1 }
+  },
+  "additionalProperties": false
+}

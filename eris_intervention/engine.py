@@ -10,12 +10,15 @@ Everything heavier (contextual features beyond error_type, discounting/fading,
 composite reward) is deliberately NOT here yet - this is the vertical slice: the crudest
 version of the full loop that still actually closes end to end, so every later upgrade
 (Thompson Sampling, personalization fading, composite reward) has a working baseline to
-beat. See test_vertical_slice.py for proof this loop actually learns, not just runs.
+beat. See tests/test_vertical_slice.py for proof this loop actually learns, not just runs.
 """
+import random
 from typing import List, Optional
 
-from .reward import observe_recovery
+from .evidence_priors import initial_estimate_for
+from .reward import close_unresolved, observe_recovery
 from .selector import select_intervention
+from .types import OUTCOME_PENDING
 
 LEARNING_RATE = 0.2  # eta in Q_new = Q_old + eta * (R - Q_old)
 
@@ -27,6 +30,7 @@ def on_error_detected(
     item_id: str,
     epsilon: float = 0.2,
     candidates: Optional[List[str]] = None,
+    rng: Optional[random.Random] = None,
 ) -> Optional[str]:
     """Picks an intervention for this error, logs it as pending (reward=None) in the
     learner's intervention_history, bumps the raw error_profile count, and returns the
@@ -43,9 +47,12 @@ def on_error_detected(
                    restricts selection to this list instead of all eligible interventions.
                    When None (the default), behaves exactly as before - all existing call
                    sites keep working unchanged.
+        rng: Optional random.Random passed through to select_intervention() so the
+             epsilon-greedy draw can be seeded (tests, reproducible simulations). When
+             None (the default), the global `random` module is used, exactly as before.
     """
     intervention_id = select_intervention(
-        error_type, learner_matrix, epsilon=epsilon, candidates=candidates
+        error_type, learner_matrix, epsilon=epsilon, rng=rng, candidates=candidates
     )
 
     learner_state["error_profile"][error_type] = (
@@ -59,6 +66,7 @@ def on_error_detected(
         "error_type": error_type,
         "intervention_id": intervention_id,
         "reward": None,
+        "outcome": OUTCOME_PENDING,
     })
     return intervention_id
 
@@ -85,7 +93,26 @@ def on_recovery_observed(
 
     intervention_id = record["intervention_id"]
     reward = record["reward"]
-    old_q = learner_matrix[error_type].get(intervention_id, 0.5)
+    # Missing cell (stale matrix): start from what a fresh learner's matrix would hold -
+    # the same fallback select_intervention() ranks it at.
+    old_q = learner_matrix[error_type].get(
+        intervention_id, initial_estimate_for(error_type, intervention_id)
+    )
     new_q = old_q + LEARNING_RATE * (reward - old_q)
     learner_matrix[error_type][intervention_id] = new_q
     return new_q
+
+
+def on_recovery_unresolved(
+    learner_state,
+    error_type: str,
+    item_id: str,
+    outcome: str,
+):
+    """Closes the most recent pending intervention of this error_type WITHOUT scoring it:
+    outcome is "inconclusive" (the error reappeared only below min_reliability) or
+    "session_ended" (the session ended before the recovery window closed). No reward, no
+    Q-value update - the record just says why it was never scored. Returns the record, or
+    None if nothing was pending. item_id is accepted for symmetry with
+    on_recovery_observed() and future per-item matching."""
+    return close_unresolved(learner_state["intervention_history"], error_type, outcome)
