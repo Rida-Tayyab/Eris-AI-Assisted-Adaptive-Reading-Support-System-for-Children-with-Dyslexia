@@ -2,7 +2,7 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "ERIS Passage Record",
   "type": "object",
-  "required": ["passage_id", "passage_level", "title", "text"],
+  "required": ["passage_id", "passage_level", "title", "source_url", "pages"],
   "properties": {
     "passage_id": { "type": "string", "pattern": "^PASS_[0-9]{3}$" },
     "passage_level": {
@@ -15,7 +15,28 @@
       ]
     },
     "title": { "type": "string", "minLength": 1 },
-    "text": { "type": "string", "minLength": 1 }
+    "source_url": { "type": "string", "format": "uri" },
+    "page_breaks_verified": {
+      "type": "boolean",
+      "description": "True only once this passage's page[].text boundaries have been checked against the actual StoryWeaver story/PDF page-by-page, not just reconstructed from the old joined-text blob."
+    },
+    "pages": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["page_number", "image_file", "text"],
+        "properties": {
+          "page_number": { "type": "integer", "minimum": 1 },
+          "image_file": { "type": "string", "minLength": 1 },
+          "text": {
+            "type": "string",
+            "description": "The page's caption as printed in the original story. Some StoryWeaver spreads are illustration-only (no caption) - that is a real, verified layout choice, not missing data, so empty string is allowed here."
+          }
+        },
+        "additionalProperties": false
+      }
+    }
   },
   "additionalProperties": false
 }

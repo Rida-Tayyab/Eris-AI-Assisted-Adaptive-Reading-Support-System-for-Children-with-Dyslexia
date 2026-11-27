@@ -130,6 +130,20 @@ def load_passage(passage_id: str = PASSAGE_ID, path: Path = PASSAGE_LIBRARY) -> 
     raise LookupError(f"{passage_id} is not in {path}")
 
 
+def full_passage_text(passage: dict[str, Any]) -> str:
+    """The story's full text, in reading order, for sentence splitting.
+
+    SCRUM-142 replaced the single joined-text `text` field with a `pages[]` array (one
+    caption per story page, so the illustration and that page's own text can be shown
+    together). Join the pages back into one string here rather than changing what counts
+    as a "sentence" for the scripted demo errors: this reproduces the old `text` field
+    byte-for-byte (illustration-only pages have an empty caption and are skipped), so
+    `split_sentences()` and the by-sentence-number SCRIPT above are unaffected."""
+    if "pages" in passage:
+        return " ".join(page["text"] for page in passage["pages"] if page["text"])
+    return passage["text"]  # pre-SCRUM-142 flat shape, kept for any caller still on it
+
+
 def split_sentences(passage_text: str) -> list[str]:
     return [s for s in re.split(r"(?<=[.!?])\s+", passage_text.strip()) if s]
 
@@ -184,7 +198,7 @@ class ScriptedSegment:
 
 def build_segments(passage: dict[str, Any],
                    script: dict[int, list[dict[str, Any]]] = SCRIPT) -> list[ScriptedSegment]:
-    sentences = split_sentences(passage["text"])
+    sentences = split_sentences(full_passage_text(passage))
     unknown = sorted(set(script) - set(range(1, len(sentences) + 1)))
     if unknown:
         raise ValueError(f"script names sentences {unknown}; the passage has {len(sentences)}")
