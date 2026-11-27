@@ -282,7 +282,7 @@ def test_mic_availability_follows_the_worker_address(monkeypatch):
 
 
 def test_the_production_app_has_no_demo_listen_route():
-    # SCRUM-150 added production's own audio route; the demo's stays demo-only.
+    # SCRUM-150 added production's own audio route; the page's /demo/listen stays out of it.
     paths = create_app().openapi()["paths"]
     assert "/demo/listen" not in paths
     assert [p for p in paths if "listen" in p or "audio" in p] == [

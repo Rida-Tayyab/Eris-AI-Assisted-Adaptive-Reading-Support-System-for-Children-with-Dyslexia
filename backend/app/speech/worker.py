@@ -1,7 +1,7 @@
 """The speech-model worker (SCRUM-149; production since SCRUM-150).
 
 Turns a recorded segment into candidate_errors for POST /reading-sessions/{id}/segments/listen
-(app/api/reading_sessions.py) and for the demo page's "Read it yourself" mode.
+(app/api/reading_sessions.py) and for the reading-session page's "Read it yourself" mode.
 
 The backend environment has no torch/NeMo and the model environment (repo-root .venv) has no
 FastAPI/SQLAlchemy, so the models run here, in their own process, on the root .venv. Standard
@@ -22,8 +22,8 @@ temporary directory that is removed when the call ends, on success or error.)
 
 Run from the repo root, on the model environment:
     .venv/Scripts/python backend/app/speech/worker.py --port 8766
-and point the API at it with ERIS_ASR_URL=http://127.0.0.1:8766. The demo starts it itself
-(`python -m demo.reading_session --web --mic`).
+and point the API at it with ERIS_ASR_URL=http://127.0.0.1:8766. The reading-session page
+starts it itself (`python -m demo.reading_session --web --mic`).
 """
 import argparse
 import base64
@@ -108,7 +108,7 @@ class Worker:
         try:
             self._assess = self._loader()
             self.status = "ready"
-        except Exception:  # reported through /health; the demo script stops on it
+        except Exception:  # reported through /health; whoever started the worker stops on it
             self.status, self.detail = "error", traceback.format_exc(limit=3)
         finally:
             self._ready.set()
@@ -161,7 +161,7 @@ def make_handler(worker: Worker) -> type[BaseHTTPRequestHandler]:
                 self._send(500, {"error": f"{type(error).__name__}: {error}"})
 
         def log_message(self, format: str, *args: Any) -> None:  # noqa: A002
-            pass  # quiet: the demo script prints what matters
+            pass  # quiet: the API and the reading-session script report what matters
 
     return Handler
 
