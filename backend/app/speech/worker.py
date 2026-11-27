@@ -1,22 +1,29 @@
-"""SCRUM-149: the speech-model worker behind the demo page's "Read it yourself" mode.
+"""The speech-model worker (SCRUM-149; production since SCRUM-150).
+
+Turns a recorded segment into candidate_errors for POST /reading-sessions/{id}/segments/listen
+(app/api/reading_sessions.py) and for the demo page's "Read it yourself" mode.
 
 The backend environment has no torch/NeMo and the model environment (repo-root .venv) has no
 FastAPI/SQLAlchemy, so the models run here, in their own process, on the root .venv. Standard
-library + numpy only; eris is imported when the models load, never at import time, so the
-backend tests can run this server with a fake pipeline.
+library + numpy only, and nothing from the app package; eris is imported when the models load,
+never at import time, so the backend tests can run this server with a fake pipeline.
 
     GET  /health  -> {"status": "loading" | "ready" | "error", "detail": ...}
     POST /assess  JSON {"reference_text", "recording_id", "wav_base64"} (16 kHz mono PCM16)
                   -> {"status", "candidate_errors", "transcript", "timing_s"}
 
 The models load ONCE, in a background thread started with the server (so /health answers
-while they load), and the same warm pipeline serves every request. eris.service.assess() is
-the call - the same pipeline scripts/live_mic_test.py uses, without its session wrapper,
-whose controller callback would duplicate submit_segment(). Audio is held in memory for the
-request only: never written to disk.
+while they load), and the same warm pipeline serves every request, one at a time.
+eris.service.assess() is the call - the same pipeline scripts/live_mic_test.py uses, without
+its session wrapper, whose controller callback would duplicate submit_segment(). Audio is held
+in memory for the request; nothing here writes it to disk or keeps it. (Inside the pipeline,
+NeMo's transcribe() reads from a file, so eris/pipeline.py writes each recording to a
+temporary directory that is removed when the call ends, on success or error.)
 
-Started by `python -m demo.reading_session --web --mic`; by hand, from the repo root:
-    .venv/Scripts/python backend/demo/asr_worker.py --port 8766
+Run from the repo root, on the model environment:
+    .venv/Scripts/python backend/app/speech/worker.py --port 8766
+and point the API at it with ERIS_ASR_URL=http://127.0.0.1:8766. The demo starts it itself
+(`python -m demo.reading_session --web --mic`).
 """
 import argparse
 import base64
@@ -168,7 +175,7 @@ def serve(port: int, loader: Callable[[], Assess] = load_eris_assess,
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="ERIS speech-model worker for the demo page")
+    parser = argparse.ArgumentParser(description="ERIS speech-model worker")
     parser.add_argument("--port", type=int, default=8766)
     args = parser.parse_args(argv)
     server, _ = serve(args.port)

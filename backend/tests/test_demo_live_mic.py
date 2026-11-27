@@ -2,7 +2,7 @@
 segments route, in the demo app only.
 
 CI has no speech models, so these use a fake worker: in-process (get_asr overridden), or the
-real worker server (demo/asr_worker.py) with a fake model loader, over real HTTP. One test
+real worker server (app/speech/worker.py) with a fake model loader, over real HTTP. One test
 runs the real models end to end; it is opt-in (ERIS_MODEL_TESTS=1, needs the repo-root .venv
 with the models and eSpeak NG) and reported as skipped otherwise.
 """
@@ -31,7 +31,8 @@ from sqlalchemy.orm import Session
 from app.db.models import ReadingSegment, ReadingSession
 from app.db.session import get_db
 from app.main import create_app
-from demo import asr_worker
+from app.speech import worker as asr_worker
+from app.speech.client import AsrClient, AsrRejectedAudio, AsrUnavailable
 from demo.reading_session import (
     DEFAULT_MODEL_PYTHON,
     build_segments,
@@ -43,14 +44,7 @@ from demo.reading_session import (
 from demo.reading_session import (
     asr_worker as start_asr_worker,
 )
-from demo.web_app import (
-    MAX_WAV_BYTES,
-    AsrClient,
-    AsrRejectedAudio,
-    AsrUnavailable,
-    create_demo_app,
-    get_asr,
-)
+from demo.web_app import MAX_WAV_BYTES, create_demo_app, get_asr
 from tests.reading_helpers import free_port
 
 SENTENCES = {seg.segment_id: seg.sentence for seg in build_segments(load_passage())}
@@ -287,10 +281,12 @@ def test_mic_availability_follows_the_worker_address(monkeypatch):
     assert get_asr().base_url == "http://127.0.0.1:8766"
 
 
-def test_the_production_app_takes_no_audio():
+def test_the_production_app_has_no_demo_listen_route():
+    # SCRUM-150 added production's own audio route; the demo's stays demo-only.
     paths = create_app().openapi()["paths"]
     assert "/demo/listen" not in paths
-    assert not [p for p in paths if "listen" in p or "audio" in p]
+    assert [p for p in paths if "listen" in p or "audio" in p] == [
+        "/reading-sessions/{reading_session_id}/segments/listen"]
 
 
 # --- word_index means the same word on the page and in the pipeline --------------------------
@@ -301,7 +297,7 @@ def test_the_pipelines_word_numbering_matches_the_pages_for_every_sentence():
         assert split_reference(sentence) == sentence_words(sentence), sentence
 
 
-# --- the worker (demo/asr_worker.py), with a fake model loader ------------------------------
+# --- the worker (app/speech/worker.py), with a fake model loader ----------------------------
 
 
 def test_the_worker_reads_only_16k_mono_pcm16_wav():
