@@ -41,7 +41,7 @@ from typing import Any
 import numpy as np
 
 SAMPLE_RATE = 16000
-REPO_ROOT = Path(__file__).resolve().parents[2]
+REPO_ROOT = Path(__file__).resolve().parents[3]  # backend/app/speech/worker.py -> the repo
 
 Assess = Callable[[np.ndarray, str, str], dict[str, Any]]
 

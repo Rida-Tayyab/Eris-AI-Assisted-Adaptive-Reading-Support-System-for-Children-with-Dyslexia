@@ -117,6 +117,16 @@ def test_the_api_and_the_worker_accept_the_same_recordings(recording):
     assert api_accepts == worker_accepts
 
 
+# --- the worker finds the pipeline -------------------------------------------------------------
+
+
+def test_the_worker_looks_for_eris_in_the_repo_root():
+    # load_eris_assess() puts REPO_ROOT on sys.path to import eris; CI never runs the real
+    # loader, so this is what catches a wrong REPO_ROOT (as when the worker moved, SCRUM-150).
+    assert (worker.REPO_ROOT / "eris" / "service.py").is_file()
+    assert (worker.REPO_ROOT / "backend" / "app" / "speech" / "worker.py").is_file()
+
+
 # --- reaching the worker -----------------------------------------------------------------------
 
 
