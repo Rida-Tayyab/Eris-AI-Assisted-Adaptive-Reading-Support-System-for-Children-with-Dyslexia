@@ -10,14 +10,18 @@ in (assessment_config.json). The only literals in this file are the stage number
 
 How the caller drives it
 ------------------------
+* Item results are the D2-1 `ItemResult` (app.assessment.scoring). Pass every stored attempt of
+  the session; `counted_results` picks the one that counts for each item. Retries of an unusable
+  answer (`should_retry`) happen before the next call.
 * `ServeItems` / `ServeExtraItems`: fetch those items from the content bank (excluding items
   already used), present them, and add one `ItemResult` per item (stage 3 and 4 passages add a
-  `PassageMetrics` instead). Mark results from `ServeExtraItems` with `pool=ItemPool.EXTRA`, or
-  `ItemPool.SPARE` when `reason` is `REPLACEMENT`. Every result counts toward the per-stage limit
-  on extra items, whatever its status, so a child never gets more than the configured number.
+  `PassageMetrics` instead). Results from `ServeExtraItems` carry `pool=ItemPool.EXTRA`, or
+  `ItemPool.SPARE` when `reason` is `REPLACEMENT`; passages carry `extra_for_stage` and, for a
+  replacement, `is_replacement=True`. Every one counts toward its configured limit, whatever its
+  status.
 * `StageComplete`: store the stage outcome in `state.stage_results`, then call again.
-* `RepeatMicCheck`: clear the stage 1 results of the current attempt, add one to
-  `stage1_repeats`, and run the mic check and stage 1 again.
+* `RepeatMicCheck`: add one to `stage1_repeats`, run the mic check, and record the repeated
+  stage 1 under a new, higher `stage_run_id`. Keep the earlier results.
 * `Finish`: store the decision. Nothing more is served.
 
 Results describe reading-support needs only; they are not a clinical assessment.
@@ -29,7 +33,7 @@ from enum import StrEnum
 from fractions import Fraction
 from typing import Any
 
-from app.assessment.results import ItemPool, ItemResult, summarize
+from app.assessment.scoring import ItemPool, ItemResult, Summary, counted_results, summarize
 from app.db.enums import ResponseStatus, StageOutcome
 
 STAGE_1, STAGE_2, STAGE_3, STAGE_4, STAGE_5 = 1, 2, 3, 4, 5
@@ -65,14 +69,15 @@ class PassageMetrics:
     long_pauses: int
     status: ResponseStatus = ResponseStatus.SCORED
     extra_for_stage: int | None = None  # None = planned passage; 3 or 4 = extra passage
+    is_replacement: bool = False  # served because a passage could not be scored
 
     def __post_init__(self) -> None:
         if self.status is ResponseStatus.SCORED and not 0 <= self.words_correct <= self.words_total:
             raise ValueError("words_correct must be between 0 and words_total")
 
     @property
-    def accuracy(self) -> Fraction:
-        return Fraction(self.words_correct, self.words_total)
+    def usable(self) -> bool:
+        return self.status is ResponseStatus.SCORED and self.words_total > 0
 
 
 @dataclass(frozen=True)
@@ -101,18 +106,29 @@ class AssessmentState:
     def results_for(
         self, stage: int, task_code: str | None = None, pool: ItemPool | None = None
     ) -> list[ItemResult]:
+        """The counted result of each item (retries and repeated runs never count twice)."""
         return [
             r
-            for r in self.results
-            if r.stage == stage
+            for r in counted_results(self.results)
+            if r.stage_no == stage
             and (task_code is None or r.task_code == task_code)
             and (pool is None or r.pool is pool)
         ]
 
+    def current_run_results(self, stage: int) -> list[ItemResult]:
+        """Results of the stage run in progress; empty until a repeated stage 1 has started."""
+        stage_results = [r for r in self.results if r.stage_no == stage]
+        runs = {r.stage_run_id for r in stage_results}
+        if not runs or (stage == STAGE_1 and len(runs) <= self.stage1_repeats):
+            return []
+        return counted_results(r for r in stage_results if r.stage_run_id == max(runs))
+
     def extra_items_used(self, stage: int) -> int:
-        """Extra items (borderline or passages) already used in a stage."""
+        """Check-again extras (items or passages) used in a stage; replacements not included."""
         if stage in (STAGE_3, STAGE_4):
-            return sum(1 for p in self.passages if p.extra_for_stage == stage)
+            return sum(
+                1 for p in self.passages if p.extra_for_stage == stage and not p.is_replacement
+            )
         return len(self.results_for(stage, pool=ItemPool.EXTRA))
 
 
@@ -212,6 +228,11 @@ def _gate(
     return 0, score >= mark, True
 
 
+def _accuracy(summary: Summary) -> Fraction | None:
+    """Exact correct / scorable (`Summary.score` is a float, too coarse for the zone edges)."""
+    return Fraction(summary.n_correct, summary.n_scorable) if summary.n_scorable else None
+
+
 def _done(
     state: AssessmentState,
     stage: int,
@@ -246,21 +267,22 @@ def _insufficient(state: AssessmentState, stage: int, **detail: Any) -> StageCom
 
 def _stage1(state: AssessmentState, cfg: Mapping[str, Any]) -> Action:
     c = cfg["stage1"]
-    results = state.results_for(STAGE_1)
+    run = state.current_run_results(STAGE_1)
     for task in c["task_order"]:
-        missing = c["item_counts"][task] - len(state.results_for(STAGE_1, task, ItemPool.CORE))
+        served = sum(1 for r in run if r.task_code == task and r.pool is ItemPool.CORE)
+        missing = c["item_counts"][task] - served
         if missing > 0:
             return ServeItems(task, missing)
 
-    summary = summarize(results)
-    if summary.scorable < c["min_scorable_items"]:
+    summary = summarize(state.results_for(STAGE_1))
+    if summary.n_scorable < c["min_scorable_items"]:
         if state.stage1_repeats < c["max_stage_repeats_on_insufficient_data"]:
             return RepeatMicCheck()
         return _insufficient(state, STAGE_1)
 
     extras_left = c["extra_items_on_borderline"] - state.extra_items_used(STAGE_1)
     extras, passed, in_zone = _gate(
-        summary.accuracy,
+        _accuracy(summary),
         _frac(c["pass_threshold"]),
         _frac(c["borderline_margin"]),
         extras_left,
@@ -268,7 +290,7 @@ def _stage1(state: AssessmentState, cfg: Mapping[str, Any]) -> Action:
     )
     if extras:
         return ServeExtraItems(STAGE_1, c["extra_item_task"], extras)
-    return _done(state, STAGE_1, passed, summary.accuracy, in_zone)
+    return _done(state, STAGE_1, passed, _accuracy(summary), in_zone)
 
 
 # ------------------------------------------------------------------------- stage 2
@@ -292,9 +314,9 @@ def _level_status(results: list[ItemResult], c: Mapping[str, Any]) -> _Level:
     """Unscorable and skipped words are never wrong: a level fails only when too many words
     are wrong for it to be passed, and stays undecided while unscorable words leave it open."""
     s = summarize(results)
-    if s.correct >= c["level_pass_min_correct"]:
+    if s.n_correct >= c["level_pass_min_correct"]:
         return _Level.PASS
-    if s.incorrect > c["words_per_level"] - c["level_pass_min_correct"]:
+    if s.n_scorable - s.n_correct > c["words_per_level"] - c["level_pass_min_correct"]:
         return _Level.FAIL
     return _Level.UNDECIDED
 
@@ -315,7 +337,7 @@ def _walk_ladder(state: AssessmentState, c: Mapping[str, Any]) -> _Ladder:
                 state.results_for(STAGE_2, task, ItemPool.SPARE)
             )
             if spare_left > 0:
-                need = min(spare_left, c["words_per_level"] - summarize(counted).scorable)
+                need = min(spare_left, c["words_per_level"] - summarize(counted).n_scorable)
                 pending = ServeExtraItems(STAGE_2, task, need, level, ExtraReason.REPLACEMENT)
                 return _Ladder(highest, None, False, pending)
             return _Ladder(highest, None, True, None)
@@ -340,7 +362,7 @@ def _stage2(state: AssessmentState, cfg: Mapping[str, Any]) -> Action:
     detail = {"decoding_level": ladder.highest_passed}
     ladder_ok = ladder.highest_passed >= c["pass_requires_level"]
     if not ladder_ok and not c["nonwords_after_failed_ladder"]:
-        return _done(state, STAGE_2, False, ladder_words.accuracy, False, **detail)
+        return _done(state, STAGE_2, False, _accuracy(ladder_words), False, **detail)
 
     task = c["nonword_task"]
     core = state.results_for(STAGE_2, task, ItemPool.CORE)
@@ -349,18 +371,20 @@ def _stage2(state: AssessmentState, cfg: Mapping[str, Any]) -> Action:
     spares = state.results_for(STAGE_2, task, ItemPool.SPARE)
     extras_used = state.extra_items_used(STAGE_2)
     reserve_left = c["spare_nonword_items"] - len(spares) - extras_used
-    replace = c["nonword_items"] - summarize(core + spares).scorable
+    replace = c["nonword_items"] - summarize(core + spares).n_scorable
     if replace > 0 and reserve_left > 0:
         return ServeExtraItems(
             STAGE_2, task, min(replace, reserve_left), reason=ExtraReason.REPLACEMENT
         )
 
     summary = summarize(state.results_for(STAGE_2, task))
-    if summary.accuracy is None:
+    if summary.n_scorable < c["min_scorable_nonwords"]:
+        if not ladder_ok:  # the ladder has already decided the stage
+            return _done(state, STAGE_2, False, _accuracy(ladder_words), False, **detail)
         return _insufficient(state, STAGE_2, **detail)
     extras_left = max(0, min(c["extra_items_on_borderline"] - extras_used, reserve_left))
     extras, passed, in_zone = _gate(
-        summary.accuracy,
+        _accuracy(summary),
         _frac(c["nonword_pass_threshold"]),
         _frac(c["borderline_margin"]),
         extras_left,
@@ -372,9 +396,9 @@ def _stage2(state: AssessmentState, cfg: Mapping[str, Any]) -> Action:
         state,
         STAGE_2,
         ladder_ok and passed,
-        ladder_words.accuracy,
+        _accuracy(ladder_words),
         in_zone,
-        nonword_score=float(summary.accuracy),
+        nonword_score=float(_accuracy(summary)),
         **detail,
     )
 
@@ -391,7 +415,7 @@ class _PassageSummary:
 
 def _passage_summary(passages: list[PassageMetrics]) -> _PassageSummary | None:
     """Combine the scorable passages; longer passages weigh more. None if none were scorable."""
-    scored = [p for p in passages if p.status is ResponseStatus.SCORED and p.words_total]
+    scored = [p for p in passages if p.usable]
     if not scored:
         return None
     total = sum(p.words_total for p in scored)
@@ -406,17 +430,43 @@ def _decoding_level(state: AssessmentState, cfg: Mapping[str, Any]) -> int:
     return _walk_ladder(state, cfg["stage2"]).highest_passed
 
 
+def _passage_room(state: AssessmentState, cfg: Mapping[str, Any]) -> int:
+    """Passages still available to this session (the content bank holds a few per level)."""
+    return max(0, cfg["stage3"]["max_passages_per_session"] - len(state.passages))
+
+
+def _passage_replacements(
+    state: AssessmentState, stage: int, planned: int, cfg: Mapping[str, Any]
+) -> int:
+    """Passages to serve in place of unusable ones. Stage 3 owns the planned passage and its
+    own extras; stage 4 owns only its extras."""
+    own = [
+        p
+        for p in state.passages
+        if p.extra_for_stage == stage or (stage == STAGE_3 and p.extra_for_stage is None)
+    ]
+    needed = planned + state.extra_items_used(stage) - sum(1 for p in own if p.usable)
+    spare_left = cfg[f"stage{stage}"]["spare_passages"] - sum(1 for p in own if p.is_replacement)
+    return max(0, min(needed, spare_left, _passage_room(state, cfg)))
+
+
 def _stage3(state: AssessmentState, cfg: Mapping[str, Any]) -> Action:
     c = cfg["stage3"]
     level = _decoding_level(state, cfg)  # stage3.passage_level_source
     planned = [p for p in state.passages if p.extra_for_stage is None]
     if len(planned) < c["passages_per_attempt"]:
         return ServeItems(c["task_code"], c["passages_per_attempt"] - len(planned), level)
+    replace = _passage_replacements(state, STAGE_3, c["passages_per_attempt"], cfg)
+    if replace:
+        return ServeExtraItems(STAGE_3, c["task_code"], replace, level, ExtraReason.REPLACEMENT)
 
     summary = _passage_summary([p for p in state.passages if p.extra_for_stage in (None, STAGE_3)])
     if summary is None:
         return _insufficient(state, STAGE_3)
-    extras_left = c["extra_passages_on_borderline"] - state.extra_items_used(STAGE_3)
+    extras_left = min(
+        c["extra_passages_on_borderline"] - state.extra_items_used(STAGE_3),
+        _passage_room(state, cfg),
+    )
     extras, passed, in_zone = _gate(
         summary.accuracy,
         _frac(c["accuracy_pass_threshold"]),
@@ -437,11 +487,18 @@ def _benchmark_wpm(grade: int, c: Mapping[str, Any]) -> Fraction:
 
 def _stage4(state: AssessmentState, cfg: Mapping[str, Any]) -> Action:
     c = cfg["stage4"]
+    task, level = cfg["stage3"]["task_code"], _decoding_level(state, cfg)
+    replace = _passage_replacements(state, STAGE_4, 0, cfg)
+    if replace:
+        return ServeExtraItems(STAGE_4, task, replace, level, ExtraReason.REPLACEMENT)
     summary = _passage_summary(list(state.passages))
     if summary is None:
         return _insufficient(state, STAGE_4)
     ratio = summary.wpm / _benchmark_wpm(state.grade, c)
-    extras_left = c["extra_passages_on_borderline"] - state.extra_items_used(STAGE_4)
+    extras_left = min(
+        c["extra_passages_on_borderline"] - state.extra_items_used(STAGE_4),
+        _passage_room(state, cfg),
+    )
     extras, wpm_ok, in_zone = _gate(
         ratio,
         _frac(c["wpm_pass_fraction_of_benchmark"]),
@@ -450,9 +507,7 @@ def _stage4(state: AssessmentState, cfg: Mapping[str, Any]) -> Action:
         cfg,
     )
     if extras:
-        return ServeExtraItems(
-            STAGE_4, cfg["stage3"]["task_code"], extras, _decoding_level(state, cfg)
-        )
+        return ServeExtraItems(STAGE_4, task, extras, level)
     pauses_ok = summary.long_pauses <= c["max_long_pauses"]
     return _done(
         state,
@@ -471,26 +526,28 @@ def _stage4(state: AssessmentState, cfg: Mapping[str, Any]) -> Action:
 
 def _stage5(state: AssessmentState, cfg: Mapping[str, Any]) -> Action:
     """Comprehension sets the status only. A question that could not be scored is replaced from
-    the spare questions; if the status is still open after that, `needs_support` is used so that
-    an Independent Reader always carries a status."""
+    the spare questions; if the answers still cannot settle the status, the stage is
+    insufficient_data and comprehension is reported as not assessed."""
     c = cfg["stage5"]
     core = state.results_for(STAGE_5, pool=ItemPool.CORE)
     if len(core) < c["questions"]:
         return ServeItems(c["task_code"], c["questions"] - len(core), _decoding_level(state, cfg))
     spares = state.results_for(STAGE_5, pool=ItemPool.SPARE)
     s = summarize(core + spares)
-    good = s.correct >= c["good_min_correct"]
-    out_of_reach = s.incorrect > c["questions"] - c["good_min_correct"]
+    good = s.n_correct >= c["good_min_correct"]
+    out_of_reach = s.n_scorable - s.n_correct > c["questions"] - c["good_min_correct"]
+    if good or out_of_reach:
+        return _done(state, STAGE_5, good, _accuracy(s), False)
     spare_left = c["spare_questions"] - len(spares)
-    if not good and not out_of_reach and spare_left > 0:
+    if spare_left > 0:
         return ServeExtraItems(
             STAGE_5,
             c["task_code"],
-            min(spare_left, c["questions"] - s.scorable),
+            min(spare_left, c["questions"] - s.n_scorable),
             _decoding_level(state, cfg),
             ExtraReason.REPLACEMENT,
         )
-    return _done(state, STAGE_5, good, s.accuracy, False)
+    return _insufficient(state, STAGE_5)
 
 
 # ------------------------------------------------------------------- decision, driver
@@ -529,8 +586,10 @@ def _decide(state: AssessmentState, cfg: Mapping[str, Any]) -> Decision:
     if gate_stage is None:
         outcome = AssessmentOutcome.COMPLETED
         profile = cfg["stage4"]["reading_profile_on_pass"]
-        passed = state.stage_results[STAGE_5].outcome is StageOutcome.PASS
-        comprehension = c5["status_good"] if passed else c5["status_needs_support"]
+        comprehension = {
+            StageOutcome.PASS: c5["status_good"],
+            StageOutcome.FAIL: c5["status_needs_support"],
+        }.get(state.stage_results[STAGE_5].outcome, c5["status_not_assessed"])
     elif state.stage_results[gate_stage].outcome is StageOutcome.FAIL:
         outcome = AssessmentOutcome.STOPPED_AT_GATE
         profile = cfg[f"stage{gate_stage}"]["reading_profile_on_fail"]

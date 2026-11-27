@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 
 from app.assessment.scoring import (
+    ItemPool,
     ItemResult,
     SpeechInput,
     SpeechWord,
@@ -560,6 +561,20 @@ def test_row_for_tap_response_has_no_asr_json():
     row = to_item_response_row(r)
     assert row["asr_json"] is None
     assert row["events_json"]["chosen_option"] == "d"
+
+
+def test_row_keeps_a_non_core_pool_so_the_state_machine_limits_survive_storage():
+    r = make_item_result(
+        score_tap_response("b", "b"),
+        item_id=2,
+        stage_run_id=1,
+        task_code="1B",
+        stage_no=1,
+        level=None,
+        response_time_ms=700,
+        pool=ItemPool.EXTRA,
+    )
+    assert to_item_response_row(r)["events_json"]["pool"] == "extra"
 
 
 def test_row_for_skipped_and_silent_needs_no_provenance():

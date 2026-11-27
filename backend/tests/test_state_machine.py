@@ -15,7 +15,7 @@ from pathlib import Path
 import pytest
 
 from app.assessment import state_machine as sm
-from app.assessment.results import ItemPool, ItemResult
+from app.assessment.scoring import ItemPool, ItemResult, UnscorableReason
 from app.assessment.state_machine import (
     AssessmentOutcome,
     AssessmentState,
@@ -79,6 +79,34 @@ GOOD_PASSAGE = [passage(98, wpm=100)]  # 98%, 103% of the grade 3 benchmark (97)
 S5_GOOD = "cccc"
 
 
+def item(
+    stage: int,
+    task: str,
+    status: ResponseStatus,
+    correct: bool | None = None,
+    pool: ItemPool = ItemPool.CORE,
+    *,
+    item_id: int,
+    level: int | None = None,
+    run_id: int | None = None,
+    attempt: int = 1,
+) -> ItemResult:
+    reason = UnscorableReason.NO_SPEECH if status is ResponseStatus.UNSCORABLE else None
+    return ItemResult(
+        item_id=item_id,
+        stage_run_id=run_id or stage * 10,
+        task_code=task,
+        stage_no=stage,
+        level=level,
+        status=status,
+        correct=correct,
+        response_time_ms=None,
+        attempt_no=attempt,
+        unscorable_reason=reason,
+        pool=pool,
+    )
+
+
 def stage_of(task: str) -> int:
     return {"S3": 3, "S5": 5}.get(task) or int(task[0])
 
@@ -121,15 +149,36 @@ def run(
     repeats = 0
     actions: list = []
 
-    def serve(task: str, count: int, level, pool: ItemPool, extra_for: int | None) -> None:
+    def serve(
+        task: str,
+        count: int,
+        level,
+        pool: ItemPool,
+        extra_for: int | None,
+        replacement: bool = False,
+    ) -> None:
         for _ in range(count):
             assert queues.get(task), f"script has no more answers for {task}"
             answer = queues[task].pop(0)
             if isinstance(answer, PassageMetrics):
-                passages.append(replace(answer, extra_for_stage=extra_for))
+                passages.append(
+                    replace(answer, extra_for_stage=extra_for, is_replacement=replacement)
+                )
             else:
                 status, correct = ANSWERS[answer]
-                results.append(ItemResult(stage_of(task), task, status, correct, level, pool))
+                stage = stage_of(task)
+                results.append(
+                    item(
+                        stage,
+                        task,
+                        status,
+                        correct,
+                        pool,
+                        item_id=len(results) + 1,
+                        level=level,
+                        run_id=stage * 10 + (repeats if stage == 1 else 0),
+                    )
+                )
 
     for _ in range(300):
         state = AssessmentState(
@@ -147,13 +196,18 @@ def run(
             case ServeItems():
                 serve(action.task_code, action.count, action.level, ItemPool.CORE, None)
             case ServeExtraItems():
-                pool = (
-                    ItemPool.SPARE if action.reason is ExtraReason.REPLACEMENT else ItemPool.EXTRA
+                replacement = action.reason is ExtraReason.REPLACEMENT
+                pool = ItemPool.SPARE if replacement else ItemPool.EXTRA
+                serve(
+                    action.task_code,
+                    action.count,
+                    action.level,
+                    pool,
+                    action.stage,
+                    replacement,
                 )
-                serve(action.task_code, action.count, action.level, pool, action.stage)
             case RepeatMicCheck():
-                results[:] = [r for r in results if r.stage != 1]
-                repeats += 1
+                repeats += 1  # earlier results are kept; new ones get a higher stage_run_id
             case StageComplete():
                 stage_results[action.stage] = StageResult(
                     action.outcome, action.score, action.borderline
@@ -183,7 +237,10 @@ def assert_consistent(decision: sm.Decision, stage_results: dict[int, StageResul
     # Independent reader (and only the independent reader) carries a comprehension value
     if d.reading_profile == "independent_reader":
         assert d.failed_stage is None and d.stage_reached == 5
-        assert d.comprehension_status in owns_comprehension
+        if stored[5] is StageOutcome.INSUFFICIENT_DATA:
+            assert d.comprehension_status == c5["status_not_assessed"]
+        else:
+            assert d.comprehension_status in owns_comprehension
     else:
         assert d.comprehension_status == c5["status_not_assessed"]
     # Not enough evidence
@@ -441,17 +498,15 @@ def test_extras_are_served_once_even_if_extras_are_unscorable():
 
 
 def test_a_partly_answered_extra_round_only_asks_for_what_is_left():
-    core = [
-        ItemResult(1, task, ResponseStatus.SCORED, correct, None, ItemPool.CORE)
-        for task, correct in zip(
-            [t for t, n in BASE["stage1"]["item_counts"].items() for _ in range(n)],
-            [True] * 9 + [False] * 3,
-            strict=True,
-        )
+    tasks = [t for t, n in BASE["stage1"]["item_counts"].items() for _ in range(n)]
+    answers = [True] * 9 + [False] * 3
+    results = [
+        item(1, task, ResponseStatus.SCORED, correct, item_id=i)
+        for i, (task, correct) in enumerate(zip(tasks, answers, strict=True))
     ]
-    one_extra = ItemResult(1, "1D", ResponseStatus.SCORED, False, None, ItemPool.EXTRA)
-    state = AssessmentState(grade=3, results=tuple(core) + (one_extra,))
+    results.append(item(1, "1D", ResponseStatus.SCORED, False, ItemPool.EXTRA, item_id=99))
     # 9 of 13 right (69%) is still inside the zone, so the second extra is still wanted.
+    state = AssessmentState(grade=3, results=tuple(results))
     assert next_action(state, BASE) == ServeExtraItems(1, "1D", 1)
 
 
@@ -622,10 +677,61 @@ def test_stage3_passage_level_follows_decoding_level():
     assert r.decision.passage_level == 3
 
 
-def test_stage3_unscorable_passage_is_insufficient_data_not_a_fail():
-    bad = PassageMetrics(100, 0, 0, 0, status=ResponseStatus.UNSCORABLE)
-    r = run(stage3_script(bad))
+BAD_PASSAGE = PassageMetrics(100, 0, 0, 0, status=ResponseStatus.UNSCORABLE)
+
+
+def passage_requests(r: Run) -> list[tuple[int, ExtraReason]]:
+    return [
+        (a.stage, a.reason)
+        for a in r.actions
+        if isinstance(a, ServeExtraItems) and a.task_code == "S3"
+    ]
+
+
+def test_stage3_unusable_passage_is_replaced():
+    r = run({**stage3_script(BAD_PASSAGE, passage(98)), "S5": S5_GOOD})
+    assert passage_requests(r) == [(3, ExtraReason.REPLACEMENT)]
+    assert r.decision.reading_profile == "independent_reader"
+
+
+def test_stage3_is_insufficient_data_only_if_the_replacement_is_unusable_too():
+    r = run(stage3_script(BAD_PASSAGE, BAD_PASSAGE))
+    assert passage_requests(r) == [(3, ExtraReason.REPLACEMENT)]
     assert r.decision.assessment_outcome is AssessmentOutcome.INSUFFICIENT_DATA
+    assert r.decision.failed_stage is None
+
+
+def test_a_replacement_does_not_use_up_the_check_again_passage():
+    script = {**stage3_script(BAD_PASSAGE, passage(90), passage(100)), "S5": S5_GOOD}
+    r = run(script, make_cfg(THRESH))
+    assert passage_requests(r)[:2] == [(3, ExtraReason.REPLACEMENT), (3, ExtraReason.BORDERLINE)]
+    assert r.decision.reading_profile == "independent_reader"
+
+
+def test_stage3_unusable_check_again_passage_is_replaced_not_counted_against_the_child():
+    # 90% is inside the zone; the extra passage is noise; its replacement settles it (97%).
+    script = stage3_script(passage(45, 50), BAD_PASSAGE, passage(100))
+    r = run(script, make_cfg(LOWER), until_stage=3)
+    assert passage_requests(r) == [(3, ExtraReason.BORDERLINE), (3, ExtraReason.REPLACEMENT)]
+    assert r.stage_completes[2].outcome is StageOutcome.PASS
+
+
+def test_stage4_unusable_check_again_passage_is_replaced():
+    slow = passage(98, wpm=0.8 * 97)  # inside the stage 4 zone
+    script = {**S1_PASS, **S2_PASS, "S3": [slow, BAD_PASSAGE, passage(98, wpm=130)]}
+    r = run(script, make_cfg(LOWER), until_stage=4)
+    assert passage_requests(r) == [(4, ExtraReason.BORDERLINE), (4, ExtraReason.REPLACEMENT)]
+    assert r.stage_completes[3].outcome is StageOutcome.PASS
+
+
+def test_no_more_passages_are_asked_for_than_the_session_allows():
+    # Planned passage unusable, replacement in the stage 3 zone, then the check-again passage:
+    # that is 3, so a stage 4 score in its zone is settled without a fourth passage.
+    p = passage(90, wpm=0.8 * 97)
+    r = run(stage3_script(BAD_PASSAGE, p, p), make_cfg(THRESH), until_stage=4)
+    assert len(r.state.passages) == BASE["stage3"]["max_passages_per_session"]
+    assert [stage for stage, _ in passage_requests(r)] == [3, 3]
+    assert r.stage_completes[3].borderline
 
 
 # ------------------------------------------------------------------------------ stage 4
@@ -701,10 +807,9 @@ def test_stage4_uses_the_childs_grade():
         ("cwwu", "needs_support"),  # 2 wrong already rules out 3 of 4
         ("ccuu" + "cu", "good"),  # unscorable questions are replaced from the spares
         ("ccuu" + "ww", "needs_support"),
-        (
-            "ccuu" + "uu",
-            "needs_support",
-        ),  # spares used up: status still open, so the support default
+        ("ccuu" + "uu", "not_assessed"),  # 2 right, none wrong: cannot be settled
+        ("ssss" + "ss", "not_assessed"),  # nothing answered
+        ("uuuu" + "uu", "not_assessed"),  # nothing usable
     ],
 )
 def test_stage5_comprehension_status(answers, status):
@@ -754,13 +859,6 @@ def test_no_threshold_is_hard_coded_in_the_state_machine():
     assert set(numbers) <= {0, 1, 2, 3, 4, 5}  # stage numbers and zero only
 
 
-def test_results_must_say_correct_only_when_scored():
-    with pytest.raises(ValueError):
-        ItemResult(1, "1A", ResponseStatus.SCORED)
-    with pytest.raises(ValueError):
-        ItemResult(1, "1A", ResponseStatus.UNSCORABLE, correct=False)
-
-
 def test_stage2_nonwords_all_unscorable_is_insufficient_data_not_a_fail():
     r = run({**S1_PASS, **L_PASS, "2E": "uuuu" + "uu"})
     assert r.decision.assessment_outcome is AssessmentOutcome.INSUFFICIENT_DATA
@@ -795,3 +893,46 @@ def test_comprehension_is_not_assessed_for_every_level_below_independent_reader(
         d = run(script).decision
         if d.reading_profile != "independent_reader":
             assert d.comprehension_status == "not_assessed"
+
+
+# -------------------------------------------------------- minimum nonwords, retries, repeats
+
+
+@pytest.mark.parametrize(
+    ("nonwords", "outcome"),
+    [
+        ("cuuu" + "uu", StageOutcome.INSUFFICIENT_DATA),  # 1 scorable: 1/1 must not pass
+        ("ccuu" + "uu", StageOutcome.INSUFFICIENT_DATA),  # 2 scorable
+        ("cccu" + "u", StageOutcome.PASS),  # 3 scorable: the minimum
+    ],
+    ids=["one_scorable", "two_scorable", "three_scorable"],
+)
+def test_stage2_needs_a_minimum_number_of_scorable_nonwords(nonwords, outcome):
+    # The last "u" in the third case is the second spare.
+    answers = nonwords + "u" if outcome is StageOutcome.PASS else nonwords
+    r = run({**S1_PASS, **L_PASS, "2E": answers}, until_stage=2)
+    assert r.stage_completes[1].outcome is outcome
+
+
+def test_a_failed_ladder_stays_a_fail_when_too_few_nonwords_are_scorable():
+    cfg = make_cfg({"stage2.nonwords_after_failed_ladder": True})
+    r = run({**S1_PASS, "2A": "www", "2E": "uuuu" + "uu"}, cfg)
+    assert r.decision.failed_stage == 2
+
+
+def test_a_retried_item_counts_once():
+    first = item(1, "1A", ResponseStatus.UNSCORABLE, item_id=1)
+    second = item(1, "1A", ResponseStatus.SCORED, True, item_id=1, attempt=2)
+    state = AssessmentState(grade=3, results=(first, second))
+    assert state.results_for(1) == [second]
+    assert next_action(state, BASE) == ServeItems("1A", 1)
+
+
+def test_a_repeated_stage1_is_served_again_and_keeps_the_earlier_results():
+    counts = BASE["stage1"]["item_counts"]
+    script = {t: "u" * n + "c" * n for t, n in counts.items()}
+    script["1A"] = "cc" + "cc"  # 2 scorable in the first run: below the minimum of 3
+    r = run(script, until_stage=1)
+    assert sum(isinstance(a, RepeatMicCheck) for a in r.actions) == 1
+    assert r.stage_completes[0].outcome is StageOutcome.PASS
+    assert len({x.stage_run_id for x in r.state.results}) == 2

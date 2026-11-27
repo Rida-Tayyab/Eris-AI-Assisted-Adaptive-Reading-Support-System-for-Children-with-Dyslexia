@@ -1,6 +1,6 @@
 # Assessment rules: one page
 
-**Status: DRAFT for therapist review.** Version 1.2.0 · English only · Every number below is read from
+**Status: DRAFT for therapist review.** Version 1.3.0 · English only · Every number below is read from
 `backend/assessment_config.json`; changing a number there changes the behaviour without any code change.
 Results describe reading-support needs only. They are not a clinical assessment.
 
@@ -59,6 +59,9 @@ English as a second language may need lower values.
 8. **Stage 4 uses words correct per minute** for the benchmark. The current speech code divides all passage words by time, which is slightly generous; that is a code change for later.
 9. **English only** for now (see below).
 10. **Which way an unresolved check-again result falls is a setting** (`borderline.resolve_by`). `lower_level` (draft default, as in the paragraph above) takes the lower profile; `threshold` compares the score with the pass mark. A score of 72% after the extra items fails under the first and passes under the second. Therapist to confirm. See `docs/decision-table.md` for every case.
+11. **Nonwords need at least 3 scorable answers.** With fewer, there is not enough information to pass or fail on them.
+12. **A passage that cannot be scored is replaced once**, and a session never uses more than 3 passages.
+13. **Comprehension is "not assessed"** when the usable answers cannot settle it, even after 2 spare questions. A missing answer never counts against the child.
 
 ## Values still provisional (therapist to confirm)
 

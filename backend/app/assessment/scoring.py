@@ -19,6 +19,7 @@ from typing import Any
 from app.db.enums import ResponseStatus
 
 __all__ = [
+    "ItemPool",
     "ItemResult",
     "ResponseStatus",
     "SpeechInput",
@@ -37,6 +38,14 @@ __all__ = [
     "summarize_by_task",
     "to_item_response_row",
 ]
+
+
+class ItemPool(StrEnum):
+    """Why an item was served. The stage state machine counts its limits with this."""
+
+    CORE = "core"  # the planned items for the task
+    SPARE = "spare"  # replaces an item that could not be scored
+    EXTRA = "extra"  # extra evidence for a score inside the check-again zone
 
 
 class UnscorableReason(StrEnum):
@@ -112,6 +121,7 @@ class ItemResult:
     chosen_option: str | None = None
     said_word: str | None = None
     asr_confidence: float | None = None
+    pool: ItemPool = ItemPool.CORE
 
     def __post_init__(self) -> None:
         if self.status == ResponseStatus.SCORED:
@@ -215,6 +225,7 @@ def make_item_result(
     level: int | None,
     response_time_ms: int | None,
     attempt_no: int = 1,
+    pool: ItemPool = ItemPool.CORE,
 ) -> ItemResult:
     """Attach item context to a verdict."""
     return ItemResult(
@@ -231,6 +242,7 @@ def make_item_result(
         chosen_option=verdict.chosen_option,
         said_word=verdict.said_word,
         asr_confidence=verdict.asr_confidence,
+        pool=pool,
     )
 
 
@@ -317,15 +329,17 @@ def to_item_response_row(
 ) -> dict[str, Any]:
     """Map a result onto `item_responses` columns.
 
-    The unscorable reason and the tapped option go in `events_json`. Speech details go in
-    `asr_json`, which the table requires to name the ASR model and pipeline version, so
-    `asr_provenance` must carry both whenever there is speech data to store.
+    The unscorable reason, the tapped option and a non-core pool go in `events_json`. Speech
+    details go in `asr_json`, which the table requires to name the ASR model and pipeline
+    version, so `asr_provenance` must carry both whenever there is speech data to store.
     """
     events: dict[str, Any] = {}
     if result.unscorable_reason is not None:
         events["unscorable_reason"] = str(result.unscorable_reason)
     if result.chosen_option is not None:
         events["chosen_option"] = result.chosen_option
+    if result.pool != ItemPool.CORE:
+        events["pool"] = str(result.pool)
 
     asr: dict[str, Any] | None = None
     if result.said_word is not None or result.asr_confidence is not None:
