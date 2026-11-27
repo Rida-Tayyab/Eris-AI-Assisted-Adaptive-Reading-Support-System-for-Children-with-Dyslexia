@@ -44,15 +44,12 @@ class UnscorableReason(StrEnum):
     TOO_SHORT = "too_short"
     LOW_CONFIDENCE = "low_confidence"
     NOISY_AUDIO = "noisy_audio"
+    TOO_MANY_WORDS = "too_many_words"
 
 
-# Task code -> skill. Sight-word levels 2A-2D share one skill; S3/S5 are stage-level task codes.
-TASK_SKILLS: Mapping[str, str] = {
-    "1A": "blending",
-    "1B": "segmenting",
-    "1C": "letter_sound",
-    "1D": "simple_decoding",
-    "1E": "letter_id",
+# Task code -> skill for the tasks outside Stage 1; Stage 1 names come from config
+# (stage1.task_skill). Sight-word levels 2A-2D share one skill; S3/S5 are stage-level codes.
+LATER_STAGE_TASK_SKILLS: Mapping[str, str] = {
     "2A": "sight_word",
     "2B": "sight_word",
     "2C": "sight_word",
@@ -103,6 +100,7 @@ class ItemResult:
     """One response to one item (one attempt)."""
 
     item_id: int
+    stage_run_id: int
     task_code: str
     stage_no: int
     level: int | None
@@ -166,12 +164,20 @@ def score_speech_response(
 ) -> Verdict:
     """Speech items (1A, 1D, 2A-2E).
 
-    Checks run in this order: no speech / too short, low confidence, noise. Only then is the
-    said word compared with the expected word and its accepted variants.
+    Only the last non-filler word is judged, so a self-correction ("sin ... sun") counts and a
+    right word followed by a different one ("sun ... sin") does not. Filler words come from
+    asr.filler_words, unless the word is itself an accepted answer. The confidence used is that
+    of the judged word.
+
+    Checks run in this order: no speech / too short, more non-filler words than
+    asr.max_transcript_words, low confidence, noise. Each gives an unscorable result.
     """
     asr_cfg = config["asr"]
-    words = list(speech_input.words)
-    confidence = sum(w.confidence for w in words) / len(words) if words else None
+    accepted = {normalise_word(expected_word), *(normalise_word(v) for v in accepted_variants)}
+    fillers = {normalise_word(f) for f in asr_cfg["filler_words"]} - accepted
+    heard = [(normalise_word(w.word), w.confidence) for w in speech_input.words]
+    words = [(text, conf) for text, conf in heard if text and text not in fillers]
+    said_word, confidence = words[-1] if words else (None, None)
 
     def unscorable(reason: UnscorableReason) -> Verdict:
         return Verdict(
@@ -184,19 +190,17 @@ def score_speech_response(
         return unscorable(UnscorableReason.NO_SPEECH)
     if speech_input.speech_duration_ms < asr_cfg["min_audio_ms"]:
         return unscorable(UnscorableReason.TOO_SHORT)
-    if confidence is not None and confidence < asr_cfg["min_confidence"]:
+    if len(words) > asr_cfg["max_transcript_words"]:
+        return unscorable(UnscorableReason.TOO_MANY_WORDS)
+    if confidence < asr_cfg["min_confidence"]:
         return unscorable(UnscorableReason.LOW_CONFIDENCE)
     if speech_input.noise_flag:
         return unscorable(UnscorableReason.NOISY_AUDIO)
 
-    accepted = {normalise_word(expected_word), *(normalise_word(v) for v in accepted_variants)}
-    said = [normalise_word(w.word) for w in words]
-    # A filler before the target ("um ... sun") should not turn a right answer into a wrong one.
-    matched = next((s for s in said if s in accepted), None)
     return Verdict(
         status=ResponseStatus.SCORED,
-        correct=matched is not None,
-        said_word=matched if matched is not None else said[0],
+        correct=said_word in accepted,
+        said_word=said_word,
         asr_confidence=confidence,
     )
 
@@ -205,6 +209,7 @@ def make_item_result(
     verdict: Verdict,
     *,
     item_id: int,
+    stage_run_id: int,
     task_code: str,
     stage_no: int,
     level: int | None,
@@ -214,6 +219,7 @@ def make_item_result(
     """Attach item context to a verdict."""
     return ItemResult(
         item_id=item_id,
+        stage_run_id=stage_run_id,
         task_code=task_code,
         stage_no=stage_no,
         level=level,
@@ -228,16 +234,19 @@ def make_item_result(
     )
 
 
-def should_retry(attempt_no: int, result: ItemResult, config: Mapping[str, Any]) -> bool:
-    """An unscorable response is retried up to the configured limit; otherwise it stays excluded."""
+def should_retry(result: ItemResult, config: Mapping[str, Any]) -> bool:
+    """An unscorable response is retried up to the configured limit; otherwise it stays excluded.
+
+    stage1.max_retries_per_item counts retries, not attempts: 2 allows up to 3 attempts.
+    """
     if result.status != ResponseStatus.UNSCORABLE:
         return False
-    return attempt_no <= config["stage1"]["max_retries_per_item"]
+    return result.attempt_no <= config["stage1"]["max_retries_per_item"]
 
 
-def skill_for_task(task_code: str) -> str:
+def skill_for_task(task_code: str, config: Mapping[str, Any]) -> str:
     try:
-        return TASK_SKILLS[task_code]
+        return {**LATER_STAGE_TASK_SKILLS, **config["stage1"]["task_skill"]}[task_code]
     except KeyError:
         raise ValueError(f"unknown task code: {task_code!r}") from None
 
@@ -246,17 +255,23 @@ def skill_for_task(task_code: str) -> str:
 
 
 def counted_results(results: Iterable[ItemResult]) -> list[ItemResult]:
-    """Keep only the attempt that counts for each item: the one with the highest attempt number.
+    """Keep only the result that counts for each item in a stage.
 
-    Earlier attempts (for example an unscorable first try that was retried) stay in the stored
-    record but do not enter any count or score.
+    A scored result beats an unscorable or skipped one; then the later stage run wins (higher
+    stage_run_id); then the higher attempt number. So a repeated stage never counts an item
+    twice, and never discards a scored answer for one that could not be scored. The other
+    results stay in the stored record but do not enter any count or score.
     """
-    latest: dict[tuple[int, int], ItemResult] = {}
+
+    def rank(r: ItemResult) -> tuple[bool, int, int]:
+        return (r.status == ResponseStatus.SCORED, r.stage_run_id, r.attempt_no)
+
+    best: dict[tuple[int, int], ItemResult] = {}
     for r in results:
         key = (r.stage_no, r.item_id)
-        if key not in latest or r.attempt_no > latest[key].attempt_no:
-            latest[key] = r
-    return list(latest.values())
+        if key not in best or rank(r) > rank(best[key]):
+            best[key] = r
+    return list(best.values())
 
 
 def summarize(results: Iterable[ItemResult]) -> Summary:
@@ -288,8 +303,10 @@ def summarize_by_task(results: Iterable[ItemResult]) -> dict[str, Summary]:
     return _summarize_grouped(results, lambda r: r.task_code)
 
 
-def summarize_by_skill(results: Iterable[ItemResult]) -> dict[str, Summary]:
-    return _summarize_grouped(results, lambda r: skill_for_task(r.task_code))
+def summarize_by_skill(
+    results: Iterable[ItemResult], config: Mapping[str, Any]
+) -> dict[str, Summary]:
+    return _summarize_grouped(results, lambda r: skill_for_task(r.task_code, config))
 
 
 # --- Storage mapping ---------------------------------------------------------------------------
@@ -298,7 +315,7 @@ def summarize_by_skill(results: Iterable[ItemResult]) -> dict[str, Summary]:
 def to_item_response_row(
     result: ItemResult, *, asr_provenance: Mapping[str, str] | None = None
 ) -> dict[str, Any]:
-    """Map a result onto `item_responses` columns (the caller adds `stage_run_id`).
+    """Map a result onto `item_responses` columns.
 
     The unscorable reason and the tapped option go in `events_json`. Speech details go in
     `asr_json`, which the table requires to name the ASR model and pipeline version, so
@@ -323,6 +340,7 @@ def to_item_response_row(
         }
 
     return {
+        "stage_run_id": result.stage_run_id,
         "item_id": result.item_id,
         "status": result.status,
         "correct": result.correct,

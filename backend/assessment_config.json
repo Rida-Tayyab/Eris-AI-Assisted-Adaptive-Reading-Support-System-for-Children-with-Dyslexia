@@ -1,5 +1,5 @@
 {
-  "config_version": "1.1.0",
+  "config_version": "1.2.0",
   "review_status": "draft_pending_therapist_review",
   "language": "en",
   "provisional": [
@@ -22,6 +22,8 @@
     "stage5.good_min_correct",
     "asr.min_audio_ms",
     "asr.min_confidence",
+    "asr.max_transcript_words",
+    "asr.filler_words",
     "asr.hesitation_onset_ms"
   ],
   "stage1": {
@@ -106,6 +108,7 @@
     "silence_rms": 0.005,
     "min_confidence": 0.5,
     "max_transcript_words": 3,
+    "filler_words": ["um", "uh", "er", "erm", "hmm", "mm", "ah"],
     "hesitation_onset_ms": 2000
   },
   "error_signals": {

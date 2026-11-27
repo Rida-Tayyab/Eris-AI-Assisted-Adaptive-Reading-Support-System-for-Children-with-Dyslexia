@@ -42,6 +42,7 @@ def speech(word="sun", *, conf=0.9, duration_ms=800, noise=False) -> SpeechInput
 def result(
     *,
     item_id=1,
+    stage_run_id=1,
     task_code="1D",
     stage_no=1,
     status=ResponseStatus.SCORED,
@@ -52,6 +53,7 @@ def result(
 ) -> ItemResult:
     return ItemResult(
         item_id=item_id,
+        stage_run_id=stage_run_id,
         task_code=task_code,
         stage_no=stage_no,
         level=None,
@@ -163,11 +165,11 @@ def test_unscorable_wrong_looking_word_is_never_marked_incorrect():
 
 
 def test_speech_thresholds_come_from_config_not_code():
-    strict = {"asr": {"min_audio_ms": 1500, "min_confidence": 0.95}}
+    strict = {"asr": {**CFG["asr"], "min_audio_ms": 1500, "min_confidence": 0.95}}
     assert score_speech_response("sun", [], speech("sun"), strict).unscorable_reason == (
         UnscorableReason.TOO_SHORT
     )
-    lenient = {"asr": {"min_audio_ms": 10, "min_confidence": 0.1}}
+    lenient = {"asr": {**CFG["asr"], "min_audio_ms": 10, "min_confidence": 0.1}}
     assert score_speech_response("sun", [], speech("sun", conf=0.2), lenient).status == (
         ResponseStatus.SCORED
     )
@@ -186,12 +188,66 @@ def test_speech_extra_filler_word_still_matches_target():
     assert (v.correct, v.said_word) == (True, "sun")
 
 
+def said(*words) -> SpeechInput:
+    """Words as (text, confidence) pairs."""
+    return SpeechInput(
+        words=[SpeechWord(w, 0.0, 0.5, c) for w, c in words], speech_duration_ms=900
+    )
+
+
+def test_speech_wrong_word_then_right_word_is_correct():
+    v = score_speech_response("sun", [], said(("sin", 0.9), ("sun", 0.9)), CFG)
+    assert (v.correct, v.said_word) == (True, "sun")
+
+
+@pytest.mark.parametrize("words", [("sun", "sin"), ("sun", "sin", "sat")])
+def test_speech_right_word_then_wrong_word_is_incorrect(words):
+    v = score_speech_response("sun", [], said(*[(w, 0.9) for w in words]), CFG)
+    assert (v.status, v.correct, v.said_word) == (ResponseStatus.SCORED, False, words[-1])
+
+
+def test_speech_trailing_filler_is_ignored():
+    v = score_speech_response("sun", [], said(("sun", 0.9), ("um", 0.9)), CFG)
+    assert v.correct is True
+
+
+def test_speech_too_many_words_is_unscorable():
+    limit = CFG["asr"]["max_transcript_words"]
+    spoken = said(*[("cat", 0.9)] * limit, ("sun", 0.9))
+    v = score_speech_response("sun", [], spoken, CFG)
+    assert (v.correct, v.unscorable_reason) == (None, UnscorableReason.TOO_MANY_WORDS)
+
+
+def test_speech_fillers_do_not_count_towards_the_word_limit():
+    spoken = said(*[("um", 0.9)] * 5, ("sun", 0.9))
+    assert score_speech_response("sun", [], spoken, CFG).correct is True
+
+
+def test_speech_only_fillers_is_no_speech():
+    v = score_speech_response("sun", [], said(("um", 0.9), ("uh", 0.9)), CFG)
+    assert v.unscorable_reason == UnscorableReason.NO_SPEECH
+
+
+def test_speech_filler_that_is_the_answer_is_still_judged():
+    assert score_speech_response("ah", [], said(("ah", 0.9)), CFG).correct is True
+
+
+def test_speech_unclear_filler_does_not_hide_a_clear_answer():
+    v = score_speech_response("sun", [], said(("um", 0.05), ("sun", 0.9)), CFG)
+    assert (v.correct, v.asr_confidence) == (True, pytest.approx(0.9))
+
+
+def test_speech_clear_filler_does_not_rescue_an_unclear_answer():
+    v = score_speech_response("sun", [], said(("um", 0.9), ("sun", 0.2)), CFG)
+    assert v.unscorable_reason == UnscorableReason.LOW_CONFIDENCE
+
+
 # --- retry -------------------------------------------------------------------------------------
 
 
 def test_retry_after_first_unscorable():
     r = result(status=ResponseStatus.UNSCORABLE, reason=UnscorableReason.NO_SPEECH)
-    assert should_retry(1, r, CFG) is True
+    assert should_retry(r, CFG) is True
 
 
 def test_no_retry_after_limit_reached():
@@ -200,21 +256,23 @@ def test_no_retry_after_limit_reached():
         reason=UnscorableReason.NO_SPEECH,
         attempt_no=MAX_RETRIES + 1,
     )
-    assert should_retry(MAX_RETRIES + 1, r, CFG) is False
+    assert should_retry(r, CFG) is False
 
 
 @pytest.mark.parametrize("status", [ResponseStatus.SCORED, ResponseStatus.SKIPPED])
 def test_no_retry_unless_unscorable(status):
-    assert should_retry(1, result(status=status), CFG) is False
+    assert should_retry(result(status=status), CFG) is False
 
 
 def test_retry_limit_is_read_from_config():
-    r = result(status=ResponseStatus.UNSCORABLE, reason=UnscorableReason.NOISY_AUDIO)
-    cfg = {"stage1": {"max_retries_per_item": 0}}
-    assert should_retry(1, r, cfg) is False
-    cfg = {"stage1": {"max_retries_per_item": 2}}
-    assert should_retry(2, r, cfg) is True
-    assert should_retry(3, r, cfg) is False
+    def attempt(n):
+        return result(
+            status=ResponseStatus.UNSCORABLE, reason=UnscorableReason.NOISY_AUDIO, attempt_no=n
+        )
+
+    assert should_retry(attempt(1), {"stage1": {"max_retries_per_item": 0}}) is False
+    two = {"stage1": {"max_retries_per_item": 2}}
+    assert [should_retry(attempt(n), two) for n in (1, 2, 3)] == [True, True, False]
 
 
 def test_retry_succeeds_earlier_attempt_kept_but_excluded_from_score():
@@ -241,6 +299,25 @@ def test_attempt_order_in_input_does_not_matter():
     assert summarize([second, first]).n_scorable == 1
 
 
+@pytest.mark.parametrize("reverse", [False, True])
+def test_later_stage_run_counts_whatever_the_input_order(reverse):
+    rs = [result(stage_run_id=1, correct=True), result(stage_run_id=2, correct=False)]
+    s = summarize(rs[::-1] if reverse else rs)
+    assert (s.n_scorable, s.score) == (1, 0.0)
+
+
+@pytest.mark.parametrize("reverse", [False, True])
+def test_unscorable_repeat_does_not_replace_a_scored_answer(reverse):
+    rs = [
+        result(stage_run_id=1, correct=True),
+        result(
+            stage_run_id=2, status=ResponseStatus.UNSCORABLE, reason=UnscorableReason.NO_SPEECH
+        ),
+    ]
+    s = summarize(rs[::-1] if reverse else rs)
+    assert (s.n_scorable, s.n_correct, s.n_unscorable) == (1, 1, 0)
+
+
 # --- skill mapping -----------------------------------------------------------------------------
 
 
@@ -251,7 +328,7 @@ def test_attempt_order_in_input_does_not_matter():
         ("1B", "segmenting"),
         ("1C", "letter_sound"),
         ("1D", "simple_decoding"),
-        ("1E", "letter_id"),
+        ("1E", "letter_identification"),
         ("2A", "sight_word"),
         ("2B", "sight_word"),
         ("2C", "sight_word"),
@@ -262,17 +339,22 @@ def test_attempt_order_in_input_does_not_matter():
     ],
 )
 def test_skill_for_task(task, skill):
-    assert skill_for_task(task) == skill
+    assert skill_for_task(task, CFG) == skill
 
 
 def test_skill_for_unknown_task_raises():
     with pytest.raises(ValueError, match="9Z"):
-        skill_for_task("9Z")
+        skill_for_task("9Z", CFG)
 
 
 def test_stage1_task_codes_in_config_are_all_mapped():
     for code in CFG["stage1"]["task_order"]:
-        skill_for_task(code)
+        assert skill_for_task(code, CFG) == CFG["stage1"]["task_skill"][code]
+
+
+def test_stage1_skill_names_follow_the_config():
+    cfg = {"stage1": {"task_skill": {"1A": "renamed"}}}
+    assert skill_for_task("1A", cfg) == "renamed"
 
 
 # --- summarize ---------------------------------------------------------------------------------
@@ -349,7 +431,7 @@ def test_summarize_by_skill_groups_sight_word_levels():
         result(item_id=3, task_code="2D", stage_no=2, correct=True),
         result(item_id=4, task_code="2E", stage_no=2, correct=True),
     ]
-    by = summarize_by_skill(rs)
+    by = summarize_by_skill(rs, CFG)
     assert set(by) == {"sight_word", "nonword"}
     assert by["sight_word"].n_scorable == 3
     assert by["sight_word"].score == pytest.approx(2 / 3)
@@ -374,7 +456,8 @@ def test_retry_dedup_applies_within_groups():
 def test_make_item_result_from_scored_verdict():
     v = score_tap_response("b", "d")
     r = make_item_result(
-        v, item_id=3, task_code="1B", stage_no=1, level=None, response_time_ms=900, attempt_no=1
+        v, item_id=3, stage_run_id=1, task_code="1B", stage_no=1, level=None,
+        response_time_ms=900, attempt_no=1
     )
     assert r.status == ResponseStatus.SCORED
     assert r.correct is False
@@ -386,6 +469,7 @@ def test_item_result_correct_must_be_none_unless_scored():
     with pytest.raises(ValueError, match="correct"):
         ItemResult(
             item_id=1,
+            stage_run_id=1,
             task_code="1D",
             stage_no=1,
             level=None,
@@ -401,6 +485,7 @@ def test_item_result_scored_requires_a_verdict():
     with pytest.raises(ValueError, match="correct"):
         ItemResult(
             item_id=1,
+            stage_run_id=1,
             task_code="1D",
             stage_no=1,
             level=None,
@@ -415,6 +500,7 @@ def test_item_result_unscorable_requires_reason():
     with pytest.raises(ValueError, match="reason"):
         ItemResult(
             item_id=1,
+            stage_run_id=1,
             task_code="1D",
             stage_no=1,
             level=None,
@@ -428,11 +514,13 @@ def test_item_result_unscorable_requires_reason():
 def test_row_for_scored_speech_response():
     v = score_speech_response("sun", [], speech("sun"), CFG)
     r = make_item_result(
-        v, item_id=5, task_code="1D", stage_no=1, level=None, response_time_ms=1200, attempt_no=1
+        v, item_id=5, stage_run_id=1, task_code="1D", stage_no=1, level=None,
+        response_time_ms=1200, attempt_no=1
     )
     row = to_item_response_row(
         r, asr_provenance={"asr_model": "test-asr", "pipeline_version": "0.0"}
     )
+    assert row["stage_run_id"] == 1
     assert row["item_id"] == 5
     assert row["status"] == ResponseStatus.SCORED
     assert row["correct"] is True
@@ -447,7 +535,8 @@ def test_row_for_scored_speech_response():
 def test_row_for_unscorable_keeps_reason_and_no_verdict():
     v = score_speech_response("sun", [], speech("sun", noise=True), CFG)
     r = make_item_result(
-        v, item_id=5, task_code="1D", stage_no=1, level=None, response_time_ms=None, attempt_no=1
+        v, item_id=5, stage_run_id=1, task_code="1D", stage_no=1, level=None,
+        response_time_ms=None, attempt_no=1
     )
     row = to_item_response_row(
         r, asr_provenance={"asr_model": "test-asr", "pipeline_version": "0.0"}
@@ -461,6 +550,7 @@ def test_row_for_tap_response_has_no_asr_json():
     r = make_item_result(
         score_tap_response("b", "d"),
         item_id=2,
+        stage_run_id=1,
         task_code="1B",
         stage_no=1,
         level=None,
@@ -476,6 +566,7 @@ def test_row_for_skipped_and_silent_needs_no_provenance():
     r = make_item_result(
         score_tap_response("b", None),
         item_id=2,
+        stage_run_id=1,
         task_code="1B",
         stage_no=1,
         level=None,
@@ -490,7 +581,8 @@ def test_row_for_skipped_and_silent_needs_no_provenance():
 def test_row_with_asr_data_but_no_provenance_is_rejected():
     v = score_speech_response("sun", [], speech("sun"), CFG)
     r = make_item_result(
-        v, item_id=5, task_code="1D", stage_no=1, level=None, response_time_ms=1, attempt_no=1
+        v, item_id=5, stage_run_id=1, task_code="1D", stage_no=1, level=None,
+        response_time_ms=1, attempt_no=1
     )
     with pytest.raises(ValueError, match="asr_model"):
         to_item_response_row(r)
@@ -502,6 +594,7 @@ def test_row_keys_match_item_responses_columns():
     r = make_item_result(
         score_tap_response("b", "b"),
         item_id=2,
+        stage_run_id=1,
         task_code="1B",
         stage_no=1,
         level=None,
