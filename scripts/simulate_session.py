@@ -7,6 +7,7 @@ A script maps a task code to the answers the child gives, in the order the items
 
     "c" correct, "w" wrong, "u" unscorable (no speech), "s" skipped,
     "w:x" a wrong tap that picked "x"
+    "w@hesitation" a spoken answer that carries a classified error event (confidence 0.9)
 
 Passage tasks ("S3") take passage_result dicts (the Day 3 speech pipeline stand-in). The mic
 check ("MIC") and the practice item ("PRACTICE") are answered correctly unless the script says
@@ -94,7 +95,8 @@ def _answer(token: Any, item: Mapping[str, Any], key: AnswerKey) -> dict:
         if token == "u":
             return {**body, "passage_result": passage(0, 0, 0, unscorable_reason="no_speech")}
         return {**body, "passage_result": token}
-    mark, _, chosen = str(token).partition(":")
+    token, _, event = str(token).partition("@")
+    mark, _, chosen = token.partition(":")
     if mark == "s":
         return body
     if item["task_code"] == "S5":
@@ -103,7 +105,10 @@ def _answer(token: Any, item: Mapping[str, Any], key: AnswerKey) -> dict:
         answer = str(key.item(item)["expected_json"]["answer"])
     if kind == "speech":
         word = {"c": answer, "w": "zzz", "u": None}[mark]
-        return {**body, "speech_result": _speech(word)}
+        speech = _speech(word)
+        if event:
+            speech["error_events"] = [{"error_type": event, "confidence": 0.9}]
+        return {**body, "speech_result": speech}
     if mark == "u":
         raise ValueError("a tap or choice answer cannot be unscorable; use 's' to skip")
     picked = answer if mark == "c" else (chosen or _wrong_option(item.get("options"), answer))

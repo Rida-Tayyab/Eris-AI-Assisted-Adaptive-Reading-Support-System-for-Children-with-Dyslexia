@@ -962,7 +962,13 @@ def _evidence(loaded: _Loaded) -> AssessmentEvidence:
             targets[row.item.id] = str((row.item.expected_json or {}).get("answer", ""))
             if row.events.get("self_corrected") and row.item.task_code in ladder:
                 self_corrections += 1
-            link = {"item_id": row.item.id}
+            # The exact answer: an event from a retried attempt or an earlier Stage 1 run is
+            # never counted for the answer that replaced it.
+            link = {
+                "item_id": row.item.id,
+                "stage_run_id": row.run.id,
+                "attempt_no": row.response.attempt_no,
+            }
             stage = row.item.stage_no
         elif row.question is not None:
             targets[row.question.id] = row.question.correct_option
