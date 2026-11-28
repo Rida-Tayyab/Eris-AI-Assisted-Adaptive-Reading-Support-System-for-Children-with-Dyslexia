@@ -1,0 +1,431 @@
+"""Integration tests for the assessment sessions API (D2-4), against the test database.
+
+The content bank is loaded with the real seed loader. A scripted child
+(scripts/simulate_session.py, reused on Day 5) drives the API end to end; see that file for the
+script format.
+"""
+import importlib.util
+import itertools
+import json
+from collections.abc import Iterator
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import text
+from sqlalchemy.engine import Engine
+from sqlalchemy.orm import Session
+
+from app.db.session import get_db
+from app.main import create_app
+from app.seed.loader import load_seed
+from app.seed.validate import load_seed_data
+
+_SCRIPT = Path(__file__).resolve().parents[2] / "scripts" / "simulate_session.py"
+_spec = importlib.util.spec_from_file_location("simulate_session", _SCRIPT)
+sim = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(sim)
+
+ANSWER_FIELDS = {"answer", "accepted_variants", "correct_option", "expected", "expected_json",
+                 "distractors", "confusion_pairs", "grapheme", "spoken_letter"}
+
+
+@pytest.fixture
+def seeded(db_engine: Engine) -> Engine:
+    items, passages = load_seed_data()
+    load_seed(db_engine, items, passages)
+    return db_engine
+
+
+@pytest.fixture
+def api(seeded: Engine) -> Iterator[TestClient]:
+    with _client(seeded) as client:
+        yield client
+
+
+def _client(engine: Engine) -> TestClient:
+    def test_db() -> Iterator[Session]:
+        with Session(engine, expire_on_commit=False) as db:
+            yield db
+
+    app = create_app()
+    app.dependency_overrides[get_db] = test_db
+    return TestClient(app)
+
+
+def _rows(engine: Engine, sql: str, **params) -> list:
+    with engine.connect() as conn:
+        return list(conn.execute(text(sql), params).mappings())
+
+
+_PARENTS = itertools.count(1)
+
+
+def _new_child(engine: Engine, grade: int = 2) -> int:
+    with engine.begin() as conn:
+        parent = conn.execute(text(
+            "INSERT INTO parents (email, auth_provider) VALUES (:e, 'email') RETURNING id"
+        ), {"e": f"parent{next(_PARENTS)}@example.com"}).scalar_one()
+        return conn.execute(text(
+            "INSERT INTO children (parent_id, display_name, birth_date, grade) "
+            "VALUES (:p, 'Child', '2019-01-15', :g) RETURNING id"
+        ), {"p": parent, "g": grade}).scalar_one()
+
+
+@pytest.fixture
+def child(seeded: Engine) -> int:
+    return _new_child(seeded)
+
+
+# --- Full sessions to each result ----------------------------------------------------------------
+
+RESULTS = [
+    ("stage1_fail", "emerging_decoder", "not_assessed", 1),
+    ("stage2_fail", "developing_decoder", "not_assessed", 2),
+    ("stage3_fail", "developing_reader", "not_assessed", 3),
+    ("stage4_fail", "growing_fluency", "not_assessed", 4),
+    ("independent_good", "independent_reader", "good", None),
+    ("independent_needs_support", "independent_reader", "needs_support", None),
+]
+
+
+@pytest.mark.parametrize(("scenario", "profile", "comprehension", "failed_stage"), RESULTS)
+def test_full_session_reaches_each_result(api, child, scenario, profile, comprehension,
+                                          failed_stage):
+    out = sim.run_session(api, child, sim.SCENARIOS[scenario])
+    result = out["result"]
+    d = result["decision"]
+    assert result["status"] == "finished"
+    assert (d["reading_profile"], d["comprehension_status"], d["failed_stage"]) == (
+        profile, comprehension, failed_stage
+    )
+    assert result["learner_profile"]["reading_profile"] == profile
+    assert result["learner_profile_updated"] is True
+    assert result["skill_profile"]["session_id"] == str(out["session_id"])
+    assert out["steps"][0]["kind"] == "mic_check" and out["steps"][1]["kind"] == "practice"
+    # The same through GET /result.
+    again = api.get(f"/sessions/{out['session_id']}/result").json()
+    assert again == result
+
+
+def test_stage_transitions_are_announced(api, child):
+    out = sim.run_session(api, child, sim.SCENARIOS["independent_good"])
+    transitions = [s["item"]["stage_no"] for s in out["steps"] if s["kind"] == "stage_transition"]
+    assert transitions == [2, 3, 5]  # Stage 4 serves nothing: it is computed from the passage
+
+
+def test_progress_counts_items_in_the_stage(api, child):
+    out = sim.run_session(api, child, sim.SCENARIOS["stage1_fail"])
+    stage1 = [s["progress"] for s in out["steps"] if s["kind"] == "item"]
+    assert [p["item_number"] for p in stage1] == list(range(1, 13))
+    assert {p["items_in_stage"] for p in stage1} == {12}
+
+
+# --- Borderline at Stage 1 ---------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("scenario", "outcome", "score", "profile"),
+    [
+        ("borderline_then_pass", "pass", 0.786, "independent_reader"),  # 11 of 14
+        ("borderline_then_fail", "fail", 0.643, "emerging_decoder"),  # 9 of 14
+    ],
+)
+def test_borderline_stage1_serves_extra_items(api, child, scenario, outcome, score, profile):
+    out = sim.run_session(api, child, sim.SCENARIOS[scenario])
+    stage1_items = [
+        s for s in out["steps"] if s["kind"] in ("item",) and s["item"]["stage_no"] == 1
+    ]
+    assert len(stage1_items) == 14  # 12 planned + 2 extra 1D items
+    assert [s["item"]["task_code"] for s in stage1_items[-2:]] == ["1D", "1D"]
+    s1 = out["result"]["skill_profile"]["stage_outcomes"]["s1"]
+    assert (s1["outcome"], s1["score"], s1["extra_items_used"]) == (outcome, score, True)
+    assert out["result"]["decision"]["reading_profile"] == profile
+
+
+# --- Insufficient data -------------------------------------------------------------------------
+
+
+def test_insufficient_data_repeats_the_mic_check_and_keeps_the_previous_profile(seeded, api,
+                                                                                  child):
+    first = sim.run_session(api, child, sim.SCENARIOS["stage4_fail"])
+    before = _rows(seeded, "SELECT * FROM learner_profiles WHERE child_id = :c", c=child)
+
+    out = sim.run_session(api, child, sim.SCENARIOS["insufficient_data"])
+    kinds = [s["kind"] for s in out["steps"]]
+    assert kinds.count("repeat_mic_check") == 2  # stage1.max_stage_repeats_on_insufficient_data
+    assert kinds.count("practice") == 1
+    result = out["result"]
+    assert result["decision"]["assessment_outcome"] == "insufficient_data"
+    assert result["decision"]["reading_profile"] is None
+    assert result["learner_profile_updated"] is False
+    assert result["learner_profile"] == first["result"]["learner_profile"]
+    after = _rows(seeded, "SELECT * FROM learner_profiles WHERE child_id = :c", c=child)
+    assert after == before
+    assert after[0]["last_session_id"] == first["session_id"]
+    # The session's own snapshots are still stored.
+    assert result["skill_profile"]["stage_outcomes"]["s1"]["outcome"] == "insufficient_data"
+    assert result["error_profile"]["evidence_level"] == "low"
+
+
+def test_insufficient_data_on_a_first_assessment_stores_no_learner_profile(seeded, api, child):
+    out = sim.run_session(api, child, sim.SCENARIOS["insufficient_data"])
+    assert out["result"]["learner_profile"] is None
+    assert _rows(seeded, "SELECT * FROM learner_profiles WHERE child_id = :c", c=child) == []
+
+
+# --- Unscorable responses ----------------------------------------------------------------------
+
+
+def test_unscorable_answer_is_offered_once_more_then_left_out_of_the_score(api, child):
+    script = {**sim.SCENARIOS["stage2_fail"], "1A": ["u", "u", "c"]}
+    out = sim.run_session(api, child, script)
+    first, retry, nxt = (r for r in out["responses"] if r["step"]["item"]["task_code"] == "1A")
+    assert first["stored"]["status"] == "unscorable" and first["stored"]["retry_needed"] is True
+    assert retry["step"]["item"]["item_id"] == first["step"]["item"]["item_id"]
+    assert retry["step"]["item"]["attempt_no"] == 2
+    assert retry["stored"]["status"] == "unscorable" and retry["stored"]["retry_needed"] is False
+    assert nxt["step"]["item"]["item_id"] != first["step"]["item"]["item_id"]
+
+    blending = out["result"]["skill_profile"]["skills"]["blending"]
+    assert (blending["n_scorable"], blending["n_unscorable"], blending["score"]) == (1, 1, 1.0)
+    assert out["result"]["skill_profile"]["stage_outcomes"]["s1"]["score"] == 1.0  # 11 of 11
+
+
+def test_an_unscorable_mic_check_is_offered_again(api, child):
+    out = sim.run_session(api, child, {**sim.SCENARIOS["stage1_fail"], "MIC": ["u", "c"]})
+    kinds = [s["kind"] for s in out["steps"][:3]]
+    assert kinds == ["mic_check", "mic_check", "practice"]
+    assert out["steps"][1]["item"]["attempt_no"] == 2
+    # The mic check and practice item never enter a score.
+    assert out["result"]["skill_profile"]["n_unscorable_total"] == 0
+
+
+# --- Errors and idempotency --------------------------------------------------------------------
+
+
+def _start(api, child) -> dict:
+    started = api.post("/sessions", json={"child_id": child})
+    assert started.status_code == 201, started.text
+    return started.json()
+
+
+def _mic_answer(step: dict, word: str = "hello") -> dict:
+    return {
+        "item_id": step["item"]["item_id"],
+        "attempt_no": step["item"]["attempt_no"],
+        "speech_result": sim._speech(word),
+    }
+
+
+def test_start_returns_the_mic_check_first(api, child):
+    started = _start(api, child)
+    assert started["status"] == "in_progress"
+    assert started["step"]["kind"] == "mic_check"
+    assert started["step"]["item"]["task_code"] == "MIC"
+    assert started["config_version"]
+
+
+def test_next_item_is_repeatable(api, child):
+    sid = _start(api, child)["session_id"]
+    assert api.get(f"/sessions/{sid}/next-item").json() == api.get(
+        f"/sessions/{sid}/next-item"
+    ).json()
+
+
+def test_duplicate_submit_is_idempotent(seeded, api, child):
+    started = _start(api, child)
+    sid = started["session_id"]
+    body = _mic_answer(started["step"])
+    first = api.post(f"/sessions/{sid}/responses", json=body)
+    second = api.post(f"/sessions/{sid}/responses", json=body)
+    assert first.status_code == second.status_code == 200
+    assert first.json()["duplicate"] is False and second.json()["duplicate"] is True
+    assert first.json()["response_id"] == second.json()["response_id"]
+    assert len(_rows(seeded, "SELECT id FROM item_responses")) == 1
+
+
+def test_response_for_an_item_that_was_not_served_is_409(api, child):
+    sid = _start(api, child)["session_id"]
+    got = api.post(f"/sessions/{sid}/responses", json={"item_id": 999999, "chosen_option": "a"})
+    assert got.status_code == 409
+    assert got.json()["detail"]["code"] == "item_not_served"
+
+
+def test_unknown_session_is_404(api):
+    assert api.get("/sessions/999999/next-item").status_code == 404
+    assert api.post("/sessions/999999/finish").status_code == 404
+    assert api.get("/sessions/999999/result").status_code == 404
+
+
+def test_unknown_child_is_404(api):
+    assert api.post("/sessions", json={"child_id": 999999}).status_code == 404
+
+
+def test_invalid_bodies_are_422(api, child):
+    started = _start(api, child)
+    sid = started["session_id"]
+    both = {**_mic_answer(started["step"]), "chosen_option": "a"}
+    assert api.post(f"/sessions/{sid}/responses", json=both).status_code == 422
+    assert api.post("/sessions", json={"child": 1}).status_code == 422
+    # A tap answer to a spoken item.
+    tap = {"item_id": started["step"]["item"]["item_id"], "chosen_option": "hello"}
+    got = api.post(f"/sessions/{sid}/responses", json=tap)
+    assert got.status_code == 422 and got.json()["detail"]["code"] == "invalid_response"
+
+
+def test_a_finished_session_takes_no_more_responses(api, child):
+    out = sim.run_session(api, child, sim.SCENARIOS["stage1_fail"])
+    sid = out["session_id"]
+    got = api.post(f"/sessions/{sid}/responses", json={"item_id": 999999, "chosen_option": "a"})
+    assert got.status_code == 409 and got.json()["detail"]["code"] == "session_finished"
+    assert api.post(f"/sessions/{sid}/finish").status_code == 409
+    # A resend of a stored answer is still answered from the stored row.
+    last = out["responses"][-1]
+    again = api.post(f"/sessions/{sid}/responses", json=last["body"])
+    assert again.status_code == 200 and again.json()["duplicate"] is True
+    assert api.get(f"/sessions/{sid}/next-item").json()["kind"] == "finished"
+
+
+def test_result_of_a_session_in_progress_is_409(api, child):
+    sid = _start(api, child)["session_id"]
+    got = api.get(f"/sessions/{sid}/result")
+    assert got.status_code == 409 and got.json()["detail"]["code"] == "session_not_finished"
+
+
+def test_finishing_early_stores_no_profiles(seeded, api, child):
+    started = _start(api, child)
+    sid = started["session_id"]
+    api.post(f"/sessions/{sid}/responses", json=_mic_answer(started["step"]))
+    result = api.post(f"/sessions/{sid}/finish").json()
+    assert result["status"] == "stopped_early"
+    assert result["decision"] is None and result["skill_profile"] is None
+    assert result["learner_profile"] is None and result["learner_profile_updated"] is False
+    assert _rows(seeded, "SELECT id FROM skill_profile_snapshots") == []
+
+
+def test_content_gap_is_reported_not_guessed(api, child):
+    # Four skipped questions: the state machine asks for spare questions, which the content
+    # bank does not have (4 questions per passage).
+    script = {**sim.SCENARIOS["independent_good"], "S5": "ssss"}
+    with pytest.raises(RuntimeError, match="content_exhausted"):
+        sim.run_session(api, child, script)
+
+
+# --- Restart ------------------------------------------------------------------------------------
+
+
+def test_a_restart_mid_session_continues_to_the_same_result(seeded, child):
+    script = sim.SCENARIOS["independent_needs_support"]
+    with _client(seeded) as before_restart:
+        part = sim.run_session(before_restart, child, script, stop_after=20)
+    assert "result" not in part
+    with _client(seeded) as after_restart:  # a new app: nothing kept in memory
+        rest = sim.run_session(
+            after_restart, child, part["remaining"], session_id=part["session_id"]
+        )
+    other = _new_child(seeded)
+    with _client(seeded) as client:
+        straight = sim.run_session(client, other, script)
+    assert rest["result"]["decision"] == straight["result"]["decision"]
+    assert rest["result"]["skill_profile"]["skills"] == straight["result"]["skill_profile"][
+        "skills"
+    ]
+    assert len(part["responses"]) + len(rest["responses"]) == len(straight["responses"])
+
+
+# --- Stored rows -------------------------------------------------------------------------------
+
+
+def test_stored_rows_for_a_finished_session(seeded, api, child):
+    out = sim.run_session(api, child, sim.SCENARIOS["independent_good"])
+    sid = out["session_id"]
+
+    session = _rows(seeded, "SELECT * FROM assessment_sessions WHERE id = :s", s=sid)[0]
+    assert session["status"] == "finished" and session["ended_at"] is not None
+    assert session["final_reading_profile"] == "independent_reader"
+    assert (session["comprehension_status"], session["decoding_level"]) == ("good", 4)
+    assert session["decision_json"]["assessment_outcome"] == "completed"
+
+    runs = _rows(seeded, "SELECT * FROM stage_runs WHERE session_id = :s ORDER BY id", s=sid)
+    assert [(r["stage_no"], r["outcome"]) for r in runs] == [
+        (1, "pass"), (2, "pass"), (3, "pass"), (4, "pass"), (5, "pass")
+    ]
+    assert all(r["ended_at"] is not None for r in runs)
+    assert [r["duration_ms"] is None for r in runs] == [False, False, False, True, False]
+    assert runs[0]["score_json"]["score"] == 1.0
+    assert runs[3]["score_json"]["detail"]["wpm_ratio"] > 1
+
+    responses = _rows(seeded, (
+        "SELECT r.* FROM item_responses r JOIN stage_runs s ON s.id = r.stage_run_id "
+        "WHERE s.session_id = :s"
+    ), s=sid)
+    # mic check + practice + 12 Stage 1 + 12 ladder + 4 nonwords + 1 passage + 4 questions
+    assert len(responses) == 35
+    assert sum(r["passage_id"] is not None for r in responses) == 1
+    assert sum(r["question_id"] is not None for r in responses) == 4
+    passage = next(r for r in responses if r["passage_id"] is not None)
+    assert passage["asr_json"]["words_correct"] == 98
+
+    skill = _rows(seeded, "SELECT * FROM skill_profile_snapshots WHERE session_id = :s", s=sid)
+    assert len(skill) == 1
+    assert skill[0]["scores_json"] == skill[0]["snapshot_json"]["skills"]
+    assert skill[0]["confidence_json"]["sight_word"] == "high"
+    error = _rows(seeded, "SELECT * FROM error_profile_snapshots WHERE session_id = :s", s=sid)
+    assert len(error) == 1 and error[0]["evidence_level"] == error[0]["snapshot_json"][
+        "evidence_level"
+    ]
+    learner = _rows(seeded, "SELECT * FROM learner_profiles WHERE child_id = :c", c=child)
+    assert len(learner) == 1
+    assert learner[0]["reading_profile"] == "independent_reader"
+    assert learner[0]["last_session_id"] == sid
+    assert learner[0]["profile_json"]["skill_profile_snapshot_id"] == str(skill[0]["id"])
+    assert learner[0]["profile_json"]["error_profile_snapshot_id"] == str(error[0]["id"])
+
+
+def test_a_finished_assessment_lets_reading_sessions_start(api, child):
+    assert api.post("/reading-sessions", json={"child_id": child}).status_code == 409
+    sim.run_session(api, child, sim.SCENARIOS["stage4_fail"])
+    assert api.post("/reading-sessions", json={"child_id": child}).status_code == 201
+
+
+# --- No answers sent to the client ---------------------------------------------------------------
+
+
+def _keys(value) -> set[str]:
+    if isinstance(value, dict):
+        return set(value) | {k for v in value.values() for k in _keys(v)}
+    if isinstance(value, list):
+        return {k for v in value for k in _keys(v)}
+    return set()
+
+
+def test_no_item_payload_carries_an_answer(api, child):
+    key = sim.AnswerKey()
+    for scenario in ("independent_good", "insufficient_data"):
+        out = sim.run_session(api, child, sim.SCENARIOS[scenario])
+        for step in out["steps"]:
+            item = step.get("item")
+            if not item:
+                continue
+            assert not _keys(item) & ANSWER_FIELDS, item
+            if item["response_type"] in ("tap", "choice") and item["task_code"] != "S5":
+                # What is shown never holds the answer (spoken cues under "audio" are played).
+                answer = str(key.item(item)["expected_json"]["answer"])
+                shown = {str(v) for k, v in item["prompt"].items() if k != "audio"}
+                assert answer not in shown, item
+                assert set(item["prompt"].get("audio", {})) <= {"tts_text"}
+            if item["task_code"] == "S5":
+                assert "correct_option" not in json.dumps(item)
+
+
+def test_openapi_lists_every_endpoint_without_answer_fields(api):
+    schema = api.get("/openapi.json").json()
+    paths = schema["paths"]
+    assert {"/sessions", "/sessions/{session_id}/next-item", "/sessions/{session_id}/responses",
+            "/sessions/{session_id}/finish", "/sessions/{session_id}/result"} <= set(paths)
+    item_schema = schema["components"]["schemas"]["ItemOut"]
+    assert not set(item_schema["properties"]) & ANSWER_FIELDS
+    for name in ("StepOut", "ResponseBody", "SessionResultOut", "LearnerProfile",
+                 "SkillProfileSnapshot", "ErrorProfileSnapshot"):
+        assert name in schema["components"]["schemas"]
