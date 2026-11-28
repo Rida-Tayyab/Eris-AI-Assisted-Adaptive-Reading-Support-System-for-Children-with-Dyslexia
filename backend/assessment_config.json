@@ -3,6 +3,7 @@
   "review_status": "draft_pending_therapist_review",
   "language": "en",
   "provisional": [
+    "borderline.resolve_by",
     "stage1.pass_threshold",
     "stage1.borderline_margin",
     "stage1.min_scorable_items",
@@ -13,13 +14,18 @@
     "stage2.pass_requires_level",
     "stage2.nonword_pass_threshold",
     "stage2.nonwords_after_failed_ladder",
+    "stage2.min_scorable_nonwords",
     "stage3.accuracy_pass_threshold",
     "stage3.extra_passages_on_borderline",
+    "stage3.spare_passages",
+    "stage3.max_passages_per_session",
     "stage4.wpm_pass_fraction_of_benchmark",
     "stage4.long_pause_ms",
     "stage4.max_long_pauses",
+    "stage4.spare_passages",
     "stage4.wpm_benchmark_by_grade",
     "stage5.good_min_correct",
+    "stage5.spare_questions",
     "asr.min_audio_ms",
     "asr.min_confidence",
     "asr.max_transcript_words",
@@ -29,6 +35,10 @@
     "intervention.max_interventions_per_segment",
     "intervention.priority_weights"
   ],
+  "borderline": {
+    "resolve_by": "lower_level",
+    "note": "lower_level: a score still inside the check-again zone after the extra items takes the lower profile. threshold: a plain comparison with the pass mark."
+  },
   "stage1": {
     "preamble": ["mic_check", "practice"],
     "task_order": ["1A", "1B", "1C", "1D", "1E"],
@@ -52,6 +62,7 @@
     "borderline_margin": 0.05,
     "min_scorable_items": 3,
     "extra_items_on_borderline": 2,
+    "extra_item_task": "1D",
     "max_retries_per_item": 1,
     "max_stage_repeats_on_insufficient_data": 2,
     "reading_profile_on_fail": "emerging_decoder",
@@ -64,6 +75,8 @@
   },
   "stage2": {
     "levels": [1, 2, 3, 4],
+    "level_task": {"1": "2A", "2": "2B", "3": "2C", "4": "2D"},
+    "nonword_task": "2E",
     "words_per_level": 3,
     "spare_words_per_level": 1,
     "level_pass_min_correct": 2,
@@ -71,6 +84,7 @@
     "pass_requires_level": 3,
     "nonword_items": 4,
     "spare_nonword_items": 2,
+    "min_scorable_nonwords": 3,
     "nonword_pass_threshold": 0.50,
     "borderline_margin": 0.05,
     "extra_items_on_borderline": 2,
@@ -79,11 +93,14 @@
     "reading_profile_on_fail": "developing_decoder"
   },
   "stage3": {
+    "task_code": "S3",
     "passages_per_attempt": 1,
     "passage_level_source": "decoding_level",
     "accuracy_pass_threshold": 0.90,
     "borderline_margin": 0.05,
     "extra_passages_on_borderline": 1,
+    "spare_passages": 1,
+    "max_passages_per_session": 3,
     "reading_profile_on_fail": "developing_reader"
   },
   "stage4": {
@@ -91,6 +108,7 @@
     "wpm_pass_fraction_of_benchmark": 0.80,
     "borderline_margin": 0.05,
     "extra_passages_on_borderline": 1,
+    "spare_passages": 1,
     "long_pause_ms": 1000,
     "max_long_pauses": 3,
     "benchmark_basis": "words_correct_per_minute",
@@ -100,11 +118,14 @@
     "reading_profile_on_pass": "independent_reader"
   },
   "stage5": {
+    "task_code": "S5",
     "questions": 4,
     "question_types": ["literal", "sequencing", "inference", "vocabulary_or_main_idea"],
     "good_min_correct": 3,
-    "status_good": "good_comprehension",
-    "status_needs_support": "needs_support"
+    "spare_questions": 2,
+    "status_good": "good",
+    "status_needs_support": "needs_support",
+    "status_not_assessed": "not_assessed"
   },
   "asr": {
     "min_audio_ms": 300,
