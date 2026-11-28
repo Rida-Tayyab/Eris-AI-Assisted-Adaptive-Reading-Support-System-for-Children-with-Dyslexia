@@ -196,7 +196,13 @@ def drive(script: dict, extra_events: list[ErrorEvent] = (), cfg=None, grade=CHI
             if event:
                 low = event.endswith("~")
                 kind = ErrorType(event.rstrip("~"))
-                events.append(ErrorEvent(kind, stage, None, None, 0.3 if low else 0.9, item_id))
+                answer = results[-1]
+                events.append(
+                    ErrorEvent(
+                        kind, stage, None, None, 0.3 if low else 0.9, item_id,
+                        stage_run_id=answer.stage_run_id, attempt_no=answer.attempt_no,
+                    )
+                )
 
     for _ in range(300):
         state = AssessmentState(
@@ -550,6 +556,78 @@ def test_a_wrong_tap_outside_a_reversal_group_is_not_a_reversal():
 def test_an_error_event_must_be_linked_to_an_item_or_a_passage():
     with pytest.raises(ValueError, match="exactly one"):
         ErrorEvent(ErrorType.OMISSION, 3, "cat", None, 0.9)
+
+
+def test_an_item_error_event_must_name_its_run_and_attempt():
+    with pytest.raises(ValueError, match="stage_run_id and attempt_no"):
+        ErrorEvent(ErrorType.OMISSION, 1, "cat", None, 0.9, item_id=1)
+
+
+def _with_retried_first_1a(session: Session, *events: ErrorEvent) -> tuple[Session, ItemResult]:
+    """The first 1A answer becomes: attempt 1 unscorable, then attempt 2 correct."""
+    results = list(session.evidence.results)
+    i, first = next((i, r) for i, r in enumerate(results) if r.task_code == "1A")
+    unscorable = replace(
+        first, status=ResponseStatus.UNSCORABLE, correct=None,
+        unscorable_reason=UnscorableReason.NO_SPEECH, response_time_ms=None,
+    )
+    results[i:i + 1] = [unscorable, replace(first, attempt_no=2)]
+    evidence = replace(session.evidence, results=tuple(results), error_events=events)
+    return Session(session.decision, evidence), first
+
+
+def _event_on(answer: ItemResult, *, attempt_no: int, stage_run_id: int | None = None):
+    return ErrorEvent(
+        ErrorType.PHONOLOGICAL_SUBSTITUTION, 1, None, None, 0.9, answer.item_id,
+        stage_run_id=answer.stage_run_id if stage_run_id is None else stage_run_id,
+        attempt_no=attempt_no,
+    )
+
+
+def test_an_event_from_a_retried_unscorable_attempt_is_not_counted():
+    script, _ = SESSIONS["growing_fluency"]
+    session, first = _with_retried_first_1a(drive(script))
+    for attempt, expected in ((1, 0), (2, 1)):  # only the scored retry counts
+        retried, _ = _with_retried_first_1a(drive(script), _event_on(first, attempt_no=attempt))
+        p = build(retried)
+        assert p.error_profile.counts_json.phonological_substitution.count == expected
+    blending = build(session).skill_profile.skills.blending
+    assert (blending.n_scorable, blending.n_unscorable) == (2, 0)  # the retry replaced it
+
+
+def test_an_event_from_an_earlier_stage1_run_is_not_counted():
+    script, _ = SESSIONS["growing_fluency"]
+    session = drive(script)
+    first = next(r for r in session.evidence.results if r.task_code == "1A")
+    earlier_run = _event_on(first, attempt_no=1, stage_run_id=first.stage_run_id - 1)
+    evidence = replace(session.evidence, error_events=(earlier_run,))
+    p = build(Session(session.decision, evidence))
+    assert p.error_profile.counts_json.phonological_substitution.count == 0
+
+
+# --- Stage 2 undecided ---------------------------------------------------------------------------
+
+
+def test_an_undecided_stage2_does_not_break_the_profiles():
+    # Level 3: one correct, then unscorable words (the spare too): the level stays open, so
+    # Stage 2 is insufficient_data and has no stage score; the skill still has its own score.
+    script = {**S1_PASS, "2A": "ccc", "2B": "ccc", "2C": "cuuu"}
+    session = drive(script)
+    assert session.decision.assessment_outcome == "insufficient_data"
+    p = build(session)
+    s2 = p.skill_profile.stage_outcomes.s2
+    assert (s2.outcome, s2.score) == ("insufficient_data", None)
+    sw = p.skill_profile.skills.sight_word
+    assert sw.by_level.L3.model_dump() == {"correct": 1, "attempted": 1, "passed": None}
+    assert sw.by_level.L4.passed is None
+    assert sw.highest_level_passed == 2
+    assert sw.score == 1.0  # 7 of 7 scorable ladder words
+    assert p.learner_profile is None and p.learner_profile_updated is False
+
+
+def test_a_level_with_too_many_wrong_words_is_failed_not_undecided():
+    sw = profiles_for("developing_decoder").skill_profile.skills.sight_word
+    assert sw.by_level.L3.passed is False  # 1 of 3, two wrong
 
 
 # --- Error evidence ----------------------------------------------------------------------------

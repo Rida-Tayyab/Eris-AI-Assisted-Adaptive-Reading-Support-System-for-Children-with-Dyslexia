@@ -134,7 +134,11 @@ class PassageReading:
 
 @dataclass(frozen=True)
 class ErrorEvent:
-    """One classified reading error, linked to the item or passage it came from."""
+    """One classified reading error, linked to the answer it came from.
+
+    An item event names the exact answer (item_id, stage_run_id, attempt_no), so an event from a
+    retried attempt or an earlier Stage 1 run is never counted for the answer that replaced it.
+    """
 
     error_type: ErrorType
     stage: int
@@ -143,10 +147,14 @@ class ErrorEvent:
     confidence: float | None
     item_id: int | None = None
     passage_id: str | None = None
+    stage_run_id: int | None = None
+    attempt_no: int | None = None
 
     def __post_init__(self) -> None:
         if (self.item_id is None) == (self.passage_id is None):
             raise ValueError("an error event must name exactly one of item_id or passage_id")
+        if self.item_id is not None and (self.stage_run_id is None or self.attempt_no is None):
+            raise ValueError("an item error event must name its stage_run_id and attempt_no")
         object.__setattr__(self, "error_type", ErrorType(self.error_type))
 
 
@@ -253,15 +261,21 @@ def _stage3_passages(evidence: AssessmentEvidence) -> list[PassageReading]:
 def _counted_events(
     evidence: AssessmentEvidence, counted: Sequence[ItemResult], config: Mapping[str, Any]
 ) -> list[ErrorEvent]:
-    """Events that count: confident enough, and from a scored item or a usable passage."""
+    """Events that count: confident enough, and from the answer that counts for its item (a
+    scored one: same run and attempt, see counted_results) or from a usable passage."""
     min_conf = config["profile_builder"]["error_profile"]["min_event_confidence"]
-    scored = {(r.stage_no, r.item_id) for r in counted if r.status is ResponseStatus.SCORED}
+    scored = {
+        (r.stage_no, r.item_id, r.stage_run_id, r.attempt_no)
+        for r in counted
+        if r.status is ResponseStatus.SCORED
+    }
     usable_passages = {p.passage_id for p in _usable(evidence.passages)}
     kept = []
     for e in evidence.error_events:
         if e.confidence is None or e.confidence < min_conf:
             continue
-        if e.item_id is not None and (e.stage, e.item_id) not in scored:
+        answer = (e.stage, e.item_id, e.stage_run_id, e.attempt_no)
+        if e.item_id is not None and answer not in scored:
             continue
         if e.passage_id is not None and e.passage_id not in usable_passages:
             continue
@@ -327,6 +341,17 @@ def _stage1_skills(counted, evidence, config) -> dict[str, Any]:
     return skills
 
 
+def _level_passed(s: Summary, c2: Mapping[str, Any]) -> bool | None:
+    """D2-2's level rule: passed at level_pass_min_correct, failed once too many words are wrong
+    for that, otherwise undecided (None), as when unscorable words leave it open or the level
+    was not attempted."""
+    if s.n_correct >= c2["level_pass_min_correct"]:
+        return True
+    if s.n_scorable - s.n_correct > c2["words_per_level"] - c2["level_pass_min_correct"]:
+        return False
+    return None
+
+
 def _sight_word(counted, evidence, config) -> SightWordSkill | None:
     c2 = config["stage2"]
     level_task = {int(level): task for level, task in c2["level_task"].items()}
@@ -341,7 +366,7 @@ def _sight_word(counted, evidence, config) -> SightWordSkill | None:
     by_level, highest, climbing = {}, 0, True
     for level in c2["levels"]:
         s = summarize(r for r in ladder if r.task_code == level_task[level])
-        passed = None if s.n_scorable == 0 else s.n_correct >= c2["level_pass_min_correct"]
+        passed = _level_passed(s, c2)
         by_level[f"L{level}"] = LevelResult(
             correct=s.n_correct, attempted=s.n_scorable, passed=passed
         )
@@ -654,6 +679,10 @@ def _check_skills(s: SkillProfileSnapshot, outcomes: Mapping[int, str], config, 
             problems.append(f"skills.{name}.confidence does not follow the confidence rule")
     for stage, name in ((2, "sight_word"), (3, "connected_text"), (4, "fluency")):
         obj = getattr(skills, name)
+        # An undecided stage (insufficient_data) has no stage score, while its skill may still
+        # have one from the answers that could be scored.
+        if outcomes[stage] not in ("pass", "fail"):
+            continue
         stage_score = getattr(s.stage_outcomes, f"s{stage}").score
         if obj is not None and not _same(obj.score, stage_score):
             problems.append(f"skills.{name}.score must equal stage_outcomes.s{stage}.score")
