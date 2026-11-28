@@ -1,0 +1,235 @@
+{
+  "skill_profile": {
+    "id": "skill-1",
+    "session_id": "session-1",
+    "child_id": "child-1",
+    "created_at": "2026-11-24T10:13:05Z",
+    "config_version": "1.4.0",
+    "pipeline_version": "asr-model-x 1.0 / analysis 0.1",
+    "stages_completed": [
+      1,
+      2,
+      3,
+      4
+    ],
+    "n_unscorable_total": 0,
+    "stage_outcomes": {
+      "s1": {
+        "outcome": "pass",
+        "score": 1.0,
+        "extra_items_used": false,
+        "duration_ms": 61000
+      },
+      "s2": {
+        "outcome": "pass",
+        "score": 1.0,
+        "extra_items_used": false,
+        "duration_ms": 62000
+      },
+      "s3": {
+        "outcome": "pass",
+        "score": 0.968,
+        "extra_items_used": false,
+        "duration_ms": 63000
+      },
+      "s4": {
+        "outcome": "fail",
+        "score": 0.488,
+        "extra_items_used": false,
+        "duration_ms": null
+      },
+      "s5": {
+        "outcome": "not_reached",
+        "score": null,
+        "extra_items_used": false,
+        "duration_ms": null
+      }
+    },
+    "skills": {
+      "blending": {
+        "score": 1.0,
+        "n_scorable": 2,
+        "n_unscorable": 0,
+        "confidence": "low",
+        "mean_response_time_ms": 2000
+      },
+      "segmenting": {
+        "score": 1.0,
+        "n_scorable": 2,
+        "n_unscorable": 0,
+        "confidence": "low",
+        "mean_response_time_ms": 2000
+      },
+      "letter_sound": {
+        "score": 1.0,
+        "n_scorable": 3,
+        "n_unscorable": 0,
+        "confidence": "medium",
+        "mean_response_time_ms": 2000,
+        "wrong_choices": []
+      },
+      "simple_decoding": {
+        "score": 1.0,
+        "n_scorable": 3,
+        "n_unscorable": 0,
+        "confidence": "medium",
+        "mean_response_time_ms": 2000
+      },
+      "letter_id": {
+        "score": 1.0,
+        "n_scorable": 2,
+        "n_unscorable": 0,
+        "confidence": "low",
+        "mean_response_time_ms": 2000,
+        "wrong_taps": []
+      },
+      "sight_word": {
+        "score": 1.0,
+        "n_scorable": 12,
+        "n_unscorable": 0,
+        "confidence": "high",
+        "mean_response_time_ms": 2000,
+        "by_level": {
+          "L1": {
+            "correct": 3,
+            "attempted": 3,
+            "passed": true
+          },
+          "L2": {
+            "correct": 3,
+            "attempted": 3,
+            "passed": true
+          },
+          "L3": {
+            "correct": 3,
+            "attempted": 3,
+            "passed": true
+          },
+          "L4": {
+            "correct": 3,
+            "attempted": 3,
+            "passed": true
+          }
+        },
+        "highest_level_passed": 4,
+        "self_correction_count": 1
+      },
+      "nonword": {
+        "score": 1.0,
+        "n_scorable": 4,
+        "n_unscorable": 0,
+        "confidence": "medium",
+        "mean_response_time_ms": 2000
+      },
+      "connected_text": {
+        "score": 0.968,
+        "n_scorable": 62,
+        "n_unscorable": 0,
+        "confidence": "high",
+        "mean_response_time_ms": 1700,
+        "words_read": 62,
+        "words_correct": 60,
+        "passage_id": "passage-3a",
+        "passage_level_used": 3,
+        "self_correction_count": 2
+      },
+      "fluency": {
+        "score": 0.488,
+        "n_scorable": 62,
+        "n_unscorable": 0,
+        "confidence": "high",
+        "mean_response_time_ms": null,
+        "wpm": 41.0,
+        "benchmark_wpm": 84.0,
+        "benchmark_grade": 2,
+        "wpm_ratio": 0.488,
+        "long_pause_count": 7,
+        "long_pause_total_ms": 9400,
+        "mean_pause_ms": 1343,
+        "hesitation_rate_per_100_words": 11.3,
+        "fluency_pass": false
+      },
+      "comprehension": null
+    }
+  },
+  "error_profile": {
+    "id": "error-1",
+    "session_id": "session-1",
+    "child_id": "child-1",
+    "created_at": "2026-11-24T10:13:05Z",
+    "config_version": "1.4.0",
+    "counts_json": {
+      "phonological_substitution": {
+        "count": 0,
+        "rate": 0.0
+      },
+      "visual_reversal": {
+        "count": 0,
+        "rate": 0.0
+      },
+      "whole_word_guessing": {
+        "count": 0,
+        "rate": 0.0
+      },
+      "hesitation": {
+        "count": 7,
+        "rate": 0.082
+      },
+      "repetition": {
+        "count": 2,
+        "rate": 0.024
+      },
+      "omission": {
+        "count": 0,
+        "rate": 0.0
+      }
+    },
+    "n_opportunities": 85,
+    "evidence_level": "medium",
+    "top_error_types": [
+      "hesitation",
+      "repetition"
+    ]
+  },
+  "learner_profile": {
+    "child_id": "child-1",
+    "last_session_id": "session-1",
+    "last_assessed_at": "2026-11-24T10:13:05Z",
+    "assessments_completed": 1,
+    "config_version": "1.4.0",
+    "grade_at_assessment": 2,
+    "age_months_at_assessment": 91,
+    "reading_profile": "growing_fluency",
+    "comprehension_status": "not_assessed",
+    "decoding_level": 4,
+    "passage_level": 4,
+    "stage_reached": 4,
+    "failed_stage": 4,
+    "assessment_outcome": "stopped_at_gate",
+    "borderline_decision": false,
+    "instructional_focus": [
+      "build_speed",
+      "smoothness_automaticity"
+    ],
+    "reading_environment": {
+      "text_complexity": 4,
+      "reading_unit_size": "sentence",
+      "max_sentence_words": 12,
+      "illustration_density": "medium",
+      "font_size_pt": 22,
+      "letter_spacing": "wide",
+      "activity_type": "short_text_reading"
+    },
+    "skill_profile_snapshot_id": "skill-1",
+    "error_profile_snapshot_id": "error-1",
+    "error_evidence_level": "medium",
+    "top_error_types": [
+      "hesitation",
+      "repetition"
+    ],
+    "previous_reading_profile": null,
+    "reading_profile_since": "2026-11-24T10:13:05Z",
+    "updated_at": "2026-11-24T10:13:05Z"
+  },
+  "learner_profile_updated": true
+}

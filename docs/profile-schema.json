@@ -1,0 +1,1373 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "ComprehensionSkill": {
+      "additionalProperties": false,
+      "properties": {
+        "score": {
+          "anyOf": [
+            {
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Score"
+        },
+        "n_scorable": {
+          "minimum": 0,
+          "title": "N Scorable",
+          "type": "integer"
+        },
+        "n_unscorable": {
+          "minimum": 0,
+          "title": "N Unscorable",
+          "type": "integer"
+        },
+        "confidence": {
+          "anyOf": [
+            {
+              "enum": [
+                "low",
+                "medium",
+                "high"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Confidence"
+        },
+        "mean_response_time_ms": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Mean Response Time Ms"
+        },
+        "status": {
+          "enum": [
+            "good",
+            "needs_support",
+            "not_assessed"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "n_correct": {
+          "minimum": 0,
+          "title": "N Correct",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "score",
+        "n_scorable",
+        "n_unscorable",
+        "confidence",
+        "mean_response_time_ms",
+        "status",
+        "n_correct"
+      ],
+      "title": "ComprehensionSkill",
+      "type": "object"
+    },
+    "ConnectedTextSkill": {
+      "additionalProperties": false,
+      "properties": {
+        "score": {
+          "anyOf": [
+            {
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Score"
+        },
+        "n_scorable": {
+          "minimum": 0,
+          "title": "N Scorable",
+          "type": "integer"
+        },
+        "n_unscorable": {
+          "minimum": 0,
+          "title": "N Unscorable",
+          "type": "integer"
+        },
+        "confidence": {
+          "anyOf": [
+            {
+              "enum": [
+                "low",
+                "medium",
+                "high"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Confidence"
+        },
+        "mean_response_time_ms": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Mean Response Time Ms"
+        },
+        "words_read": {
+          "minimum": 0,
+          "title": "Words Read",
+          "type": "integer"
+        },
+        "words_correct": {
+          "minimum": 0,
+          "title": "Words Correct",
+          "type": "integer"
+        },
+        "passage_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Passage Id"
+        },
+        "passage_level_used": {
+          "anyOf": [
+            {
+              "maximum": 4,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Passage Level Used"
+        },
+        "self_correction_count": {
+          "minimum": 0,
+          "title": "Self Correction Count",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "score",
+        "n_scorable",
+        "n_unscorable",
+        "confidence",
+        "mean_response_time_ms",
+        "words_read",
+        "words_correct",
+        "passage_id",
+        "passage_level_used",
+        "self_correction_count"
+      ],
+      "title": "ConnectedTextSkill",
+      "type": "object"
+    },
+    "ErrorCounts": {
+      "additionalProperties": false,
+      "properties": {
+        "phonological_substitution": {
+          "$ref": "#/$defs/ErrorTypeCount"
+        },
+        "visual_reversal": {
+          "$ref": "#/$defs/ErrorTypeCount"
+        },
+        "whole_word_guessing": {
+          "$ref": "#/$defs/ErrorTypeCount"
+        },
+        "hesitation": {
+          "$ref": "#/$defs/ErrorTypeCount"
+        },
+        "repetition": {
+          "$ref": "#/$defs/ErrorTypeCount"
+        },
+        "omission": {
+          "$ref": "#/$defs/ErrorTypeCount"
+        }
+      },
+      "required": [
+        "phonological_substitution",
+        "visual_reversal",
+        "whole_word_guessing",
+        "hesitation",
+        "repetition",
+        "omission"
+      ],
+      "title": "ErrorCounts",
+      "type": "object"
+    },
+    "ErrorProfileSnapshot": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "session_id": {
+          "title": "Session Id",
+          "type": "string"
+        },
+        "child_id": {
+          "title": "Child Id",
+          "type": "string"
+        },
+        "created_at": {
+          "format": "date-time",
+          "title": "Created At",
+          "type": "string"
+        },
+        "config_version": {
+          "title": "Config Version",
+          "type": "string"
+        },
+        "counts_json": {
+          "$ref": "#/$defs/ErrorCounts"
+        },
+        "n_opportunities": {
+          "minimum": 0,
+          "title": "N Opportunities",
+          "type": "integer"
+        },
+        "evidence_level": {
+          "enum": [
+            "low",
+            "medium",
+            "high"
+          ],
+          "title": "Evidence Level",
+          "type": "string"
+        },
+        "top_error_types": {
+          "items": {
+            "enum": [
+              "phonological_substitution",
+              "visual_reversal",
+              "whole_word_guessing",
+              "hesitation",
+              "repetition",
+              "omission"
+            ],
+            "type": "string"
+          },
+          "maxItems": 3,
+          "title": "Top Error Types",
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "session_id",
+        "child_id",
+        "created_at",
+        "config_version",
+        "counts_json",
+        "n_opportunities",
+        "evidence_level",
+        "top_error_types"
+      ],
+      "title": "ErrorProfileSnapshot",
+      "type": "object"
+    },
+    "ErrorTypeCount": {
+      "additionalProperties": false,
+      "properties": {
+        "count": {
+          "minimum": 0,
+          "title": "Count",
+          "type": "integer"
+        },
+        "rate": {
+          "anyOf": [
+            {
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Rate"
+        }
+      },
+      "required": [
+        "count",
+        "rate"
+      ],
+      "title": "ErrorTypeCount",
+      "type": "object"
+    },
+    "FluencySkill": {
+      "additionalProperties": false,
+      "properties": {
+        "score": {
+          "anyOf": [
+            {
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Score"
+        },
+        "n_scorable": {
+          "minimum": 0,
+          "title": "N Scorable",
+          "type": "integer"
+        },
+        "n_unscorable": {
+          "minimum": 0,
+          "title": "N Unscorable",
+          "type": "integer"
+        },
+        "confidence": {
+          "anyOf": [
+            {
+              "enum": [
+                "low",
+                "medium",
+                "high"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Confidence"
+        },
+        "mean_response_time_ms": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Mean Response Time Ms"
+        },
+        "wpm": {
+          "minimum": 0.0,
+          "title": "Wpm",
+          "type": "number"
+        },
+        "benchmark_wpm": {
+          "minimum": 0.0,
+          "title": "Benchmark Wpm",
+          "type": "number"
+        },
+        "benchmark_grade": {
+          "title": "Benchmark Grade",
+          "type": "integer"
+        },
+        "wpm_ratio": {
+          "minimum": 0.0,
+          "title": "Wpm Ratio",
+          "type": "number"
+        },
+        "long_pause_count": {
+          "minimum": 0,
+          "title": "Long Pause Count",
+          "type": "integer"
+        },
+        "long_pause_total_ms": {
+          "minimum": 0,
+          "title": "Long Pause Total Ms",
+          "type": "integer"
+        },
+        "mean_pause_ms": {
+          "minimum": 0,
+          "title": "Mean Pause Ms",
+          "type": "integer"
+        },
+        "hesitation_rate_per_100_words": {
+          "minimum": 0.0,
+          "title": "Hesitation Rate Per 100 Words",
+          "type": "number"
+        },
+        "fluency_pass": {
+          "title": "Fluency Pass",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "score",
+        "n_scorable",
+        "n_unscorable",
+        "confidence",
+        "mean_response_time_ms",
+        "wpm",
+        "benchmark_wpm",
+        "benchmark_grade",
+        "wpm_ratio",
+        "long_pause_count",
+        "long_pause_total_ms",
+        "mean_pause_ms",
+        "hesitation_rate_per_100_words",
+        "fluency_pass"
+      ],
+      "title": "FluencySkill",
+      "type": "object"
+    },
+    "LearnerProfile": {
+      "additionalProperties": false,
+      "properties": {
+        "child_id": {
+          "title": "Child Id",
+          "type": "string"
+        },
+        "last_session_id": {
+          "title": "Last Session Id",
+          "type": "string"
+        },
+        "last_assessed_at": {
+          "format": "date-time",
+          "title": "Last Assessed At",
+          "type": "string"
+        },
+        "assessments_completed": {
+          "minimum": 1,
+          "title": "Assessments Completed",
+          "type": "integer"
+        },
+        "config_version": {
+          "title": "Config Version",
+          "type": "string"
+        },
+        "grade_at_assessment": {
+          "title": "Grade At Assessment",
+          "type": "integer"
+        },
+        "age_months_at_assessment": {
+          "minimum": 0,
+          "title": "Age Months At Assessment",
+          "type": "integer"
+        },
+        "reading_profile": {
+          "anyOf": [
+            {
+              "enum": [
+                "emerging_decoder",
+                "developing_decoder",
+                "developing_reader",
+                "growing_fluency",
+                "independent_reader"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Reading Profile"
+        },
+        "comprehension_status": {
+          "enum": [
+            "good",
+            "needs_support",
+            "not_assessed"
+          ],
+          "title": "Comprehension Status",
+          "type": "string"
+        },
+        "decoding_level": {
+          "maximum": 4,
+          "minimum": 0,
+          "title": "Decoding Level",
+          "type": "integer"
+        },
+        "passage_level": {
+          "maximum": 4,
+          "minimum": 1,
+          "title": "Passage Level",
+          "type": "integer"
+        },
+        "stage_reached": {
+          "maximum": 5,
+          "minimum": 1,
+          "title": "Stage Reached",
+          "type": "integer"
+        },
+        "failed_stage": {
+          "anyOf": [
+            {
+              "maximum": 4,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Failed Stage"
+        },
+        "assessment_outcome": {
+          "enum": [
+            "completed",
+            "stopped_at_gate",
+            "insufficient_data"
+          ],
+          "title": "Assessment Outcome",
+          "type": "string"
+        },
+        "borderline_decision": {
+          "title": "Borderline Decision",
+          "type": "boolean"
+        },
+        "instructional_focus": {
+          "items": {
+            "enum": [
+              "phonological_awareness",
+              "letter_sound_knowledge",
+              "simple_decoding",
+              "digraphs_blends_multisyllabic",
+              "nonword_decoding",
+              "accuracy_fewer_substitutions_omissions",
+              "build_speed",
+              "smoothness_automaticity",
+              "comprehension_strategies",
+              "enrichment_higher_level_thinking"
+            ],
+            "type": "string"
+          },
+          "title": "Instructional Focus",
+          "type": "array"
+        },
+        "reading_environment": {
+          "$ref": "#/$defs/ReadingEnvironment"
+        },
+        "skill_profile_snapshot_id": {
+          "title": "Skill Profile Snapshot Id",
+          "type": "string"
+        },
+        "error_profile_snapshot_id": {
+          "title": "Error Profile Snapshot Id",
+          "type": "string"
+        },
+        "error_evidence_level": {
+          "enum": [
+            "low",
+            "medium",
+            "high"
+          ],
+          "title": "Error Evidence Level",
+          "type": "string"
+        },
+        "top_error_types": {
+          "items": {
+            "enum": [
+              "phonological_substitution",
+              "visual_reversal",
+              "whole_word_guessing",
+              "hesitation",
+              "repetition",
+              "omission"
+            ],
+            "type": "string"
+          },
+          "maxItems": 3,
+          "title": "Top Error Types",
+          "type": "array"
+        },
+        "previous_reading_profile": {
+          "anyOf": [
+            {
+              "enum": [
+                "emerging_decoder",
+                "developing_decoder",
+                "developing_reader",
+                "growing_fluency",
+                "independent_reader"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Previous Reading Profile"
+        },
+        "reading_profile_since": {
+          "format": "date-time",
+          "title": "Reading Profile Since",
+          "type": "string"
+        },
+        "updated_at": {
+          "format": "date-time",
+          "title": "Updated At",
+          "type": "string"
+        }
+      },
+      "required": [
+        "child_id",
+        "last_session_id",
+        "last_assessed_at",
+        "assessments_completed",
+        "config_version",
+        "grade_at_assessment",
+        "age_months_at_assessment",
+        "reading_profile",
+        "comprehension_status",
+        "decoding_level",
+        "passage_level",
+        "stage_reached",
+        "failed_stage",
+        "assessment_outcome",
+        "borderline_decision",
+        "instructional_focus",
+        "reading_environment",
+        "skill_profile_snapshot_id",
+        "error_profile_snapshot_id",
+        "error_evidence_level",
+        "top_error_types",
+        "previous_reading_profile",
+        "reading_profile_since",
+        "updated_at"
+      ],
+      "title": "LearnerProfile",
+      "type": "object"
+    },
+    "LetterIdSkill": {
+      "additionalProperties": false,
+      "properties": {
+        "score": {
+          "anyOf": [
+            {
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Score"
+        },
+        "n_scorable": {
+          "minimum": 0,
+          "title": "N Scorable",
+          "type": "integer"
+        },
+        "n_unscorable": {
+          "minimum": 0,
+          "title": "N Unscorable",
+          "type": "integer"
+        },
+        "confidence": {
+          "anyOf": [
+            {
+              "enum": [
+                "low",
+                "medium",
+                "high"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Confidence"
+        },
+        "mean_response_time_ms": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Mean Response Time Ms"
+        },
+        "wrong_taps": {
+          "items": {
+            "$ref": "#/$defs/TargetChoice"
+          },
+          "title": "Wrong Taps",
+          "type": "array"
+        }
+      },
+      "required": [
+        "score",
+        "n_scorable",
+        "n_unscorable",
+        "confidence",
+        "mean_response_time_ms",
+        "wrong_taps"
+      ],
+      "title": "LetterIdSkill",
+      "type": "object"
+    },
+    "LetterSoundSkill": {
+      "additionalProperties": false,
+      "properties": {
+        "score": {
+          "anyOf": [
+            {
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Score"
+        },
+        "n_scorable": {
+          "minimum": 0,
+          "title": "N Scorable",
+          "type": "integer"
+        },
+        "n_unscorable": {
+          "minimum": 0,
+          "title": "N Unscorable",
+          "type": "integer"
+        },
+        "confidence": {
+          "anyOf": [
+            {
+              "enum": [
+                "low",
+                "medium",
+                "high"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Confidence"
+        },
+        "mean_response_time_ms": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Mean Response Time Ms"
+        },
+        "wrong_choices": {
+          "items": {
+            "$ref": "#/$defs/TargetChoice"
+          },
+          "title": "Wrong Choices",
+          "type": "array"
+        }
+      },
+      "required": [
+        "score",
+        "n_scorable",
+        "n_unscorable",
+        "confidence",
+        "mean_response_time_ms",
+        "wrong_choices"
+      ],
+      "title": "LetterSoundSkill",
+      "type": "object"
+    },
+    "LevelResult": {
+      "additionalProperties": false,
+      "properties": {
+        "correct": {
+          "minimum": 0,
+          "title": "Correct",
+          "type": "integer"
+        },
+        "attempted": {
+          "minimum": 0,
+          "title": "Attempted",
+          "type": "integer"
+        },
+        "passed": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Passed"
+        }
+      },
+      "required": [
+        "correct",
+        "attempted",
+        "passed"
+      ],
+      "title": "LevelResult",
+      "type": "object"
+    },
+    "ReadingEnvironment": {
+      "additionalProperties": false,
+      "properties": {
+        "text_complexity": {
+          "maximum": 4,
+          "minimum": 1,
+          "title": "Text Complexity",
+          "type": "integer"
+        },
+        "reading_unit_size": {
+          "enum": [
+            "word",
+            "phrase",
+            "sentence",
+            "passage_chunk"
+          ],
+          "title": "Reading Unit Size",
+          "type": "string"
+        },
+        "max_sentence_words": {
+          "minimum": 1,
+          "title": "Max Sentence Words",
+          "type": "integer"
+        },
+        "illustration_density": {
+          "enum": [
+            "high",
+            "medium",
+            "low",
+            "none"
+          ],
+          "title": "Illustration Density",
+          "type": "string"
+        },
+        "font_size_pt": {
+          "minimum": 1,
+          "title": "Font Size Pt",
+          "type": "integer"
+        },
+        "letter_spacing": {
+          "enum": [
+            "normal",
+            "wide",
+            "extra_wide"
+          ],
+          "title": "Letter Spacing",
+          "type": "string"
+        },
+        "activity_type": {
+          "enum": [
+            "sound_and_word_practice",
+            "word_and_sentence_reading",
+            "short_text_reading",
+            "passage_reading",
+            "extended_reading"
+          ],
+          "title": "Activity Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "text_complexity",
+        "reading_unit_size",
+        "max_sentence_words",
+        "illustration_density",
+        "font_size_pt",
+        "letter_spacing",
+        "activity_type"
+      ],
+      "title": "ReadingEnvironment",
+      "type": "object"
+    },
+    "SightWordByLevel": {
+      "additionalProperties": false,
+      "properties": {
+        "L1": {
+          "$ref": "#/$defs/LevelResult"
+        },
+        "L2": {
+          "$ref": "#/$defs/LevelResult"
+        },
+        "L3": {
+          "$ref": "#/$defs/LevelResult"
+        },
+        "L4": {
+          "$ref": "#/$defs/LevelResult"
+        }
+      },
+      "required": [
+        "L1",
+        "L2",
+        "L3",
+        "L4"
+      ],
+      "title": "SightWordByLevel",
+      "type": "object"
+    },
+    "SightWordSkill": {
+      "additionalProperties": false,
+      "properties": {
+        "score": {
+          "anyOf": [
+            {
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Score"
+        },
+        "n_scorable": {
+          "minimum": 0,
+          "title": "N Scorable",
+          "type": "integer"
+        },
+        "n_unscorable": {
+          "minimum": 0,
+          "title": "N Unscorable",
+          "type": "integer"
+        },
+        "confidence": {
+          "anyOf": [
+            {
+              "enum": [
+                "low",
+                "medium",
+                "high"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Confidence"
+        },
+        "mean_response_time_ms": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Mean Response Time Ms"
+        },
+        "by_level": {
+          "$ref": "#/$defs/SightWordByLevel"
+        },
+        "highest_level_passed": {
+          "maximum": 4,
+          "minimum": 0,
+          "title": "Highest Level Passed",
+          "type": "integer"
+        },
+        "self_correction_count": {
+          "minimum": 0,
+          "title": "Self Correction Count",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "score",
+        "n_scorable",
+        "n_unscorable",
+        "confidence",
+        "mean_response_time_ms",
+        "by_level",
+        "highest_level_passed",
+        "self_correction_count"
+      ],
+      "title": "SightWordSkill",
+      "type": "object"
+    },
+    "SkillProfileSnapshot": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "session_id": {
+          "title": "Session Id",
+          "type": "string"
+        },
+        "child_id": {
+          "title": "Child Id",
+          "type": "string"
+        },
+        "created_at": {
+          "format": "date-time",
+          "title": "Created At",
+          "type": "string"
+        },
+        "config_version": {
+          "title": "Config Version",
+          "type": "string"
+        },
+        "pipeline_version": {
+          "title": "Pipeline Version",
+          "type": "string"
+        },
+        "stages_completed": {
+          "items": {
+            "maximum": 5,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "title": "Stages Completed",
+          "type": "array"
+        },
+        "n_unscorable_total": {
+          "minimum": 0,
+          "title": "N Unscorable Total",
+          "type": "integer"
+        },
+        "stage_outcomes": {
+          "$ref": "#/$defs/StageOutcomes"
+        },
+        "skills": {
+          "$ref": "#/$defs/Skills"
+        }
+      },
+      "required": [
+        "id",
+        "session_id",
+        "child_id",
+        "created_at",
+        "config_version",
+        "pipeline_version",
+        "stages_completed",
+        "n_unscorable_total",
+        "stage_outcomes",
+        "skills"
+      ],
+      "title": "SkillProfileSnapshot",
+      "type": "object"
+    },
+    "SkillScore": {
+      "additionalProperties": false,
+      "description": "Common keys of every skill object (blueprint 4.2).",
+      "properties": {
+        "score": {
+          "anyOf": [
+            {
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Score"
+        },
+        "n_scorable": {
+          "minimum": 0,
+          "title": "N Scorable",
+          "type": "integer"
+        },
+        "n_unscorable": {
+          "minimum": 0,
+          "title": "N Unscorable",
+          "type": "integer"
+        },
+        "confidence": {
+          "anyOf": [
+            {
+              "enum": [
+                "low",
+                "medium",
+                "high"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Confidence"
+        },
+        "mean_response_time_ms": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Mean Response Time Ms"
+        }
+      },
+      "required": [
+        "score",
+        "n_scorable",
+        "n_unscorable",
+        "confidence",
+        "mean_response_time_ms"
+      ],
+      "title": "SkillScore",
+      "type": "object"
+    },
+    "Skills": {
+      "additionalProperties": false,
+      "description": "One object per skill; a skill the child never reached is null, never zero.",
+      "properties": {
+        "blending": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SkillScore"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "segmenting": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SkillScore"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "letter_sound": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/LetterSoundSkill"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "simple_decoding": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SkillScore"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "letter_id": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/LetterIdSkill"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "sight_word": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SightWordSkill"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "nonword": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SkillScore"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "connected_text": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ConnectedTextSkill"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "fluency": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/FluencySkill"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "comprehension": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ComprehensionSkill"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "blending",
+        "segmenting",
+        "letter_sound",
+        "simple_decoding",
+        "letter_id",
+        "sight_word",
+        "nonword",
+        "connected_text",
+        "fluency",
+        "comprehension"
+      ],
+      "title": "Skills",
+      "type": "object"
+    },
+    "StageOutcomeEntry": {
+      "additionalProperties": false,
+      "properties": {
+        "outcome": {
+          "enum": [
+            "pass",
+            "fail",
+            "insufficient_data",
+            "not_reached"
+          ],
+          "title": "Outcome",
+          "type": "string"
+        },
+        "score": {
+          "anyOf": [
+            {
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Score"
+        },
+        "extra_items_used": {
+          "title": "Extra Items Used",
+          "type": "boolean"
+        },
+        "duration_ms": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Duration Ms"
+        }
+      },
+      "required": [
+        "outcome",
+        "score",
+        "extra_items_used",
+        "duration_ms"
+      ],
+      "title": "StageOutcomeEntry",
+      "type": "object"
+    },
+    "StageOutcomes": {
+      "additionalProperties": false,
+      "properties": {
+        "s1": {
+          "$ref": "#/$defs/StageOutcomeEntry"
+        },
+        "s2": {
+          "$ref": "#/$defs/StageOutcomeEntry"
+        },
+        "s3": {
+          "$ref": "#/$defs/StageOutcomeEntry"
+        },
+        "s4": {
+          "$ref": "#/$defs/StageOutcomeEntry"
+        },
+        "s5": {
+          "$ref": "#/$defs/StageOutcomeEntry"
+        }
+      },
+      "required": [
+        "s1",
+        "s2",
+        "s3",
+        "s4",
+        "s5"
+      ],
+      "title": "StageOutcomes",
+      "type": "object"
+    },
+    "TargetChoice": {
+      "additionalProperties": false,
+      "properties": {
+        "target": {
+          "title": "Target",
+          "type": "string"
+        },
+        "chosen": {
+          "title": "Chosen",
+          "type": "string"
+        }
+      },
+      "required": [
+        "target",
+        "chosen"
+      ],
+      "title": "TargetChoice",
+      "type": "object"
+    }
+  },
+  "title": "ERIS assessment profiles",
+  "description": "Skill profile snapshot, error profile snapshot and learner profile, per the Assessment Output Blueprint. Generated from app/assessment/profile_models.py."
+}

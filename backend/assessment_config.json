@@ -1,5 +1,5 @@
 {
-  "config_version": "1.3.0",
+  "config_version": "1.4.0",
   "review_status": "draft_pending_therapist_review",
   "language": "en",
   "provisional": [
@@ -33,7 +33,11 @@
     "asr.hesitation_onset_ms",
     "error_signals.enable_flap_tolerance",
     "intervention.max_interventions_per_segment",
-    "intervention.priority_weights"
+    "intervention.priority_weights",
+    "profile_builder.confidence_rule",
+    "profile_builder.error_profile",
+    "profile_builder.instructional_focus",
+    "profile_builder.reading_environment"
   ],
   "borderline": {
     "resolve_by": "lower_level",
@@ -159,5 +163,76 @@
     "developing_reader": "Developing Reader",
     "growing_fluency": "Growing Fluency",
     "independent_reader": "Independent Reader"
+  },
+  "profile_builder": {
+    "confidence_rule": {
+      "note": "Evidence behind a skill score. The basis is n_scorable (items); for passage skills (connected_text, fluency) it is words read. Below medium_min = low, below high_min = medium, otherwise high.",
+      "medium_min": 3,
+      "high_min": 6
+    },
+    "error_profile": {
+      "note": "Only events at or above min_event_confidence, linked to a scored item or a usable passage, are counted. Opportunities = scored responses on opportunity_tasks + words read in usable passages; rate = count / opportunities. Evidence is low when the assessment had too little data or stopped at a stage no later than low_if_failed_stage_at_most.",
+      "min_event_confidence": 0.5,
+      "opportunity_tasks": ["1A", "1D", "1E", "2A", "2B", "2C", "2D", "2E"],
+      "max_top_error_types": 3,
+      "low_if_failed_stage_at_most": 1,
+      "medium_min_opportunities": 20,
+      "medium_min_events": 3,
+      "high_min_opportunities": 100,
+      "high_min_events": 10
+    },
+    "instructional_focus": {
+      "note": "Looked up by '<reading_profile>.<comprehension_status>' first, then by '<reading_profile>'.",
+      "emerging_decoder": ["phonological_awareness", "letter_sound_knowledge", "simple_decoding"],
+      "developing_decoder": ["digraphs_blends_multisyllabic", "nonword_decoding"],
+      "developing_reader": ["accuracy_fewer_substitutions_omissions"],
+      "growing_fluency": ["build_speed", "smoothness_automaticity"],
+      "independent_reader.good": ["enrichment_higher_level_thinking"],
+      "independent_reader.needs_support": ["comprehension_strategies"],
+      "independent_reader.not_assessed": ["comprehension_strategies"]
+    },
+    "reading_environment": {
+      "note": "Starting presentation per reading level. text_complexity is not listed: it always equals passage_level.",
+      "emerging_decoder": {
+        "reading_unit_size": "word",
+        "max_sentence_words": 4,
+        "illustration_density": "high",
+        "font_size_pt": 32,
+        "letter_spacing": "extra_wide",
+        "activity_type": "sound_and_word_practice"
+      },
+      "developing_decoder": {
+        "reading_unit_size": "phrase",
+        "max_sentence_words": 6,
+        "illustration_density": "high",
+        "font_size_pt": 28,
+        "letter_spacing": "wide",
+        "activity_type": "word_and_sentence_reading"
+      },
+      "developing_reader": {
+        "reading_unit_size": "sentence",
+        "max_sentence_words": 8,
+        "illustration_density": "medium",
+        "font_size_pt": 24,
+        "letter_spacing": "wide",
+        "activity_type": "short_text_reading"
+      },
+      "growing_fluency": {
+        "reading_unit_size": "sentence",
+        "max_sentence_words": 12,
+        "illustration_density": "medium",
+        "font_size_pt": 22,
+        "letter_spacing": "wide",
+        "activity_type": "short_text_reading"
+      },
+      "independent_reader": {
+        "reading_unit_size": "passage_chunk",
+        "max_sentence_words": 15,
+        "illustration_density": "low",
+        "font_size_pt": 18,
+        "letter_spacing": "normal",
+        "activity_type": "passage_reading"
+      }
+    }
   }
 }
