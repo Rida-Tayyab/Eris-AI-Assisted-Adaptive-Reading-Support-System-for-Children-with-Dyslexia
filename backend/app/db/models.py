@@ -128,6 +128,8 @@ class AssessmentSession(Base):
     comprehension_status: Mapped[str | None] = mapped_column(String(32))
     decoding_level: Mapped[int | None] = mapped_column(SmallInteger)
     passage_level: Mapped[int | None] = mapped_column(SmallInteger)
+    # The state machine's final decision (D2-2 Decision), set when the session finishes.
+    decision_json: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
 
 
 class StageRun(Base):
@@ -194,6 +196,8 @@ class ComprehensionQuestion(Base):
 
 
 class ItemResponse(Base):
+    """One answer: to a content-bank item, a Stage 3 passage or a Stage 5 question (exactly one)."""
+
     __tablename__ = "item_responses"
     __table_args__ = (
         Index("ix_item_responses_stage_run_id", "stage_run_id"),
@@ -203,11 +207,18 @@ class ItemResponse(Base):
             "asr_json ->> 'asr_model' IS NOT NULL AND asr_json ->> 'pipeline_version' IS NOT NULL)",
             name="asr_json_provenance",
         ),
+        CheckConstraint(
+            "(item_id IS NOT NULL)::int + (passage_id IS NOT NULL)::int "
+            "+ (question_id IS NOT NULL)::int = 1",
+            name="one_response_target",
+        ),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     stage_run_id: Mapped[int] = fk("stage_runs.id")
-    item_id: Mapped[int] = mapped_column(ForeignKey("items.id"))
+    item_id: Mapped[int | None] = mapped_column(ForeignKey("items.id"))
+    passage_id: Mapped[int | None] = mapped_column(ForeignKey("passages.id"))
+    question_id: Mapped[int | None] = mapped_column(ForeignKey("comprehension_questions.id"))
     status: Mapped[ResponseStatus] = mapped_column(enum_column(ResponseStatus, "response_status"))
     # Null when the answer was unscorable or skipped.
     correct: Mapped[bool | None] = mapped_column(Boolean)
@@ -249,8 +260,12 @@ class SkillProfileSnapshot(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     session_id: Mapped[int] = fk("assessment_sessions.id")
     child_id: Mapped[int] = fk("children.id")
+    # The blueprint's "skills" object (read by the reading sessions to seed learner state).
     scores_json: Mapped[dict[str, Any]] = mapped_column(JSONB)
+    # {skill: confidence or null}.
     confidence_json: Mapped[dict[str, Any]] = mapped_column(JSONB)
+    # The full skill profile snapshot (blueprint section 4).
+    snapshot_json: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
     created_at: Mapped[datetime] = created_at_column()
 
 
@@ -264,6 +279,8 @@ class ErrorProfileSnapshot(Base):
     evidence_level: Mapped[EvidenceLevel] = mapped_column(
         enum_column(EvidenceLevel, "evidence_level")
     )
+    # The full error profile snapshot (counts, rates, top_error_types; see profile_models.py).
+    snapshot_json: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
     created_at: Mapped[datetime] = created_at_column()
 
 
@@ -278,6 +295,12 @@ class LearnerProfile(Base):
     reading_profile: Mapped[str | None] = mapped_column(String(32))
     decoding_level: Mapped[int | None] = mapped_column(SmallInteger)
     passage_level: Mapped[int | None] = mapped_column(SmallInteger)
+    # The session behind the current values; not moved by an insufficient_data session.
+    last_session_id: Mapped[int | None] = mapped_column(
+        ForeignKey("assessment_sessions.id", ondelete="SET NULL")
+    )
+    # The full learner profile (blueprint section 3).
+    profile_json: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False
     )

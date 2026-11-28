@@ -1,0 +1,348 @@
+"""Assessment sessions API (D2-4): start, next item, submit a response, finish, result.
+
+The routes only translate HTTP to the service (app.assessment.service) and back; every decision
+comes from the stage state machine (D2-2) and the profile builder (D2-3). Item payloads never
+carry the expected answer or accepted variants.
+"""
+from datetime import datetime
+from typing import Annotated, Any, Literal
+
+from fastapi import APIRouter, Depends, HTTPException, status
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+from sqlalchemy.orm import Session
+
+from app.assessment import service
+from app.assessment.profile_models import (
+    ErrorProfileSnapshot,
+    LearnerProfile,
+    SkillProfileSnapshot,
+)
+from app.assessment.scoring import SpeechWord
+from app.db.session import get_db
+
+router = APIRouter(prefix="/sessions", tags=["assessment-sessions"])
+
+StepKind = Literal[
+    "mic_check", "practice", "item", "stage_transition", "repeat_mic_check", "finished"
+]
+ErrorTypeName = Literal[
+    "phonological_substitution",
+    "visual_reversal",
+    "whole_word_guessing",
+    "hesitation",
+    "repetition",
+    "omission",
+]
+
+
+class _Strict(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+# --- Requests ----------------------------------------------------------------------------------
+
+
+class StartSession(_Strict):
+    child_id: int
+
+
+class SpeechWordIn(_Strict):
+    word: str
+    start: float
+    end: float
+    confidence: float = Field(ge=0.0, le=1.0)
+
+
+class ErrorEventIn(_Strict):
+    """A classified reading error (stand-in for the Day 3 error classifier)."""
+
+    error_type: ErrorTypeName
+    expected: str | None = None
+    recognized: str | None = None
+    confidence: float = Field(ge=0.0, le=1.0)
+
+
+class SpeechResultIn(_Strict):
+    """Stand-in for the speech pipeline's result for one spoken item (audio upload: Day 3)."""
+
+    words: list[SpeechWordIn]
+    speech_duration_ms: float = Field(ge=0)
+    noise_flag: bool = False
+    asr_model: str = Field(min_length=1)
+    pipeline_version: str = Field(min_length=1)
+    self_corrected: bool = False
+    error_events: list[ErrorEventIn] = []
+
+
+class PassageResultIn(_Strict):
+    """Stand-in for the speech pipeline's metrics for one read passage (Stage 3)."""
+
+    words_total: int = Field(ge=0)
+    words_correct: int = Field(ge=0)
+    wpm: float = Field(ge=0, description="Words read correctly per minute.")
+    long_pauses: int = Field(ge=0)
+    long_pause_total_ms: int = Field(0, ge=0)
+    self_correction_count: int = Field(0, ge=0)
+    time_to_first_speech_ms: int | None = Field(None, ge=0)
+    unscorable_reason: (
+        Literal["no_speech", "too_short", "low_confidence", "noisy_audio", "too_many_words"]
+        | None
+    ) = None
+    asr_model: str = Field(min_length=1)
+    pipeline_version: str = Field(min_length=1)
+    error_events: list[ErrorEventIn] = []
+
+
+class ResponseBody(_Strict):
+    """One answer. Send chosen_option for tap and choice items, speech_result for spoken items,
+    passage_result for a passage; send none of them to skip."""
+
+    item_id: int
+    attempt_no: int = Field(1, ge=1)
+    response_time_ms: int | None = Field(None, ge=0)
+    chosen_option: str | None = None
+    speech_result: SpeechResultIn | None = None
+    passage_result: PassageResultIn | None = None
+
+    @model_validator(mode="after")
+    def _one_answer(self) -> "ResponseBody":
+        given = [self.chosen_option, self.speech_result, self.passage_result]
+        if sum(x is not None for x in given) > 1:
+            raise ValueError("send at most one of chosen_option, speech_result, passage_result")
+        return self
+
+
+# --- Responses ---------------------------------------------------------------------------------
+
+
+class ItemOut(BaseModel):
+    """What the client shows. Never holds the expected answer or accepted variants."""
+
+    item_id: int
+    task_code: str
+    stage_no: int
+    response_type: Literal["speech", "tap", "choice", "passage"]
+    attempt_no: int
+    prompt: dict[str, Any]
+    options: list[Any] | None = None
+
+
+class ProgressOut(BaseModel):
+    stage: int
+    item_number: int
+    items_in_stage: int
+
+
+class StepOut(BaseModel):
+    session_id: int
+    kind: StepKind
+    item: ItemOut | None = None
+    progress: ProgressOut | None = None
+
+
+class SessionStarted(BaseModel):
+    session_id: int
+    child_id: int
+    status: str
+    config_version: str
+    started_at: datetime
+    step: StepOut
+
+
+class ResponseStored(BaseModel):
+    response_id: int
+    status: Literal["scored", "unscorable", "skipped"]
+    retry_needed: bool = Field(description="Offer the same item again with attempt_no + 1.")
+    duplicate: bool = Field(description="This answer was already stored; nothing was added.")
+
+
+class DecisionOut(BaseModel):
+    reading_profile: str | None
+    comprehension_status: str
+    decoding_level: int
+    passage_level: int
+    stage_reached: int
+    failed_stage: int | None
+    assessment_outcome: Literal["completed", "stopped_at_gate", "insufficient_data"]
+    borderline_decision: bool
+
+
+class SessionResultOut(BaseModel):
+    session_id: int
+    child_id: int
+    status: Literal["finished", "stopped_early"]
+    ended_at: datetime | None
+    decision: DecisionOut | None
+    skill_profile: SkillProfileSnapshot | None
+    error_profile: ErrorProfileSnapshot | None
+    learner_profile: LearnerProfile | None = Field(
+        description="The child's current learner profile (unchanged by an insufficient_data or "
+        "stopped session)."
+    )
+    learner_profile_updated: bool
+
+
+# --- Mapping -----------------------------------------------------------------------------------
+
+_ERRORS = {
+    service.ChildNotFound: status.HTTP_404_NOT_FOUND,
+    service.SessionNotFound: status.HTTP_404_NOT_FOUND,
+    service.SessionFinished: status.HTTP_409_CONFLICT,
+    service.SessionNotFinished: status.HTTP_409_CONFLICT,
+    service.ItemNotServed: status.HTTP_409_CONFLICT,
+    service.ContentExhausted: status.HTTP_409_CONFLICT,
+    service.ConfigChanged: status.HTTP_409_CONFLICT,
+    service.InvalidResponse: 422,
+}
+
+_ERROR_DOCS = {
+    404: {"description": "Unknown session (or child, when starting)."},
+    409: {
+        "description": "detail.code: `session_finished`, `item_not_served`, "
+        "`session_not_finished`, `content_exhausted` (the content bank has no more items of the "
+        "requested kind) or `config_changed`."
+    },
+    422: {"description": "Invalid body, or an answer of the wrong kind for the served item."},
+}
+
+
+def _http_error(db: Session, exc: service.AssessmentError) -> HTTPException:
+    db.rollback()
+    code = next(c for cls, c in _ERRORS.items() if isinstance(exc, cls))
+    return HTTPException(code, {"code": exc.code, "message": exc.message, **exc.detail})
+
+
+def _step_out(session_id: int, step: service.Step) -> StepOut:
+    item = progress = None
+    if step.item is not None:
+        s = step.item
+        item = ItemOut(
+            item_id=s.item_id,
+            task_code=s.task_code,
+            stage_no=s.stage_no,
+            response_type=s.response_type,
+            attempt_no=s.attempt_no,
+            prompt=s.prompt,
+            options=s.options,
+        )
+    if step.progress is not None:
+        progress = ProgressOut(**vars(step.progress))
+    return StepOut(session_id=session_id, kind=step.kind, item=item, progress=progress)
+
+
+def _result_out(result: service.SessionResult) -> SessionResultOut:
+    s = result.session
+    return SessionResultOut(
+        session_id=s.id,
+        child_id=s.child_id,
+        status=s.status,
+        ended_at=s.ended_at,
+        decision=result.decision,
+        skill_profile=result.skill_profile,
+        error_profile=result.error_profile,
+        learner_profile=result.learner_profile,
+        learner_profile_updated=result.learner_profile_updated,
+    )
+
+
+def _to_service(body: ResponseBody) -> service.ResponseIn:
+    speech = passage = None
+    if body.speech_result is not None:
+        sr = body.speech_result
+        speech = service.SpeechResultIn(
+            words=[SpeechWord(w.word, w.start, w.end, w.confidence) for w in sr.words],
+            speech_duration_ms=sr.speech_duration_ms,
+            asr_model=sr.asr_model,
+            pipeline_version=sr.pipeline_version,
+            noise_flag=sr.noise_flag,
+            self_corrected=sr.self_corrected,
+            error_events=[e.model_dump() for e in sr.error_events],
+        )
+    if body.passage_result is not None:
+        passage = service.PassageResultIn(**body.passage_result.model_dump())
+    return service.ResponseIn(
+        item_id=body.item_id,
+        attempt_no=body.attempt_no,
+        response_time_ms=body.response_time_ms,
+        chosen_option=body.chosen_option,
+        speech_result=speech,
+        passage_result=passage,
+    )
+
+
+DB = Annotated[Session, Depends(get_db)]
+
+
+# --- Routes ------------------------------------------------------------------------------------
+
+
+@router.post(
+    "",
+    status_code=status.HTTP_201_CREATED,
+    response_model=SessionStarted,
+    responses={404: _ERROR_DOCS[404]},
+)
+def start(body: StartSession, db: DB) -> SessionStarted:
+    """Start an assessment. The first step is the mic check, then the practice item."""
+    try:
+        session, step = service.start_session(db, body.child_id)
+    except service.AssessmentError as exc:
+        raise _http_error(db, exc) from None
+    db.commit()
+    return SessionStarted(
+        session_id=session.id,
+        child_id=session.child_id,
+        status=session.status,
+        config_version=session.config_version,
+        started_at=session.started_at,
+        step=_step_out(session.id, step),
+    )
+
+
+@router.get("/{session_id}/next-item", response_model=StepOut, responses=_ERROR_DOCS)
+def next_item(session_id: int, db: DB) -> StepOut:
+    """The next step. Asking again without answering returns the same step."""
+    try:
+        step = service.next_step(db, session_id)
+    except service.AssessmentError as exc:
+        raise _http_error(db, exc) from None
+    db.commit()
+    return _step_out(session_id, step)
+
+
+@router.post("/{session_id}/responses", response_model=ResponseStored, responses=_ERROR_DOCS)
+def submit(session_id: int, body: ResponseBody, db: DB) -> ResponseStored:
+    """Score and store one answer. Sending the same item_id and attempt_no again returns the
+    stored result without adding a row."""
+    try:
+        stored = service.submit_response(db, session_id, _to_service(body))
+    except service.AssessmentError as exc:
+        raise _http_error(db, exc) from None
+    db.commit()
+    return ResponseStored(
+        response_id=stored.response_id,
+        status=stored.status.value,
+        retry_needed=stored.retry_needed,
+        duplicate=stored.duplicate,
+    )
+
+
+@router.post("/{session_id}/finish", response_model=SessionResultOut, responses=_ERROR_DOCS)
+def finish(session_id: int, db: DB) -> SessionResultOut:
+    """Confirm a completed assessment and store its profiles in one transaction, or end it early
+    (then no profiles are stored and the learner profile is left as it was)."""
+    try:
+        result = service.finish_session(db, session_id)
+    except service.AssessmentError as exc:
+        raise _http_error(db, exc) from None
+    db.commit()
+    return _result_out(result)
+
+
+@router.get("/{session_id}/result", response_model=SessionResultOut, responses=_ERROR_DOCS)
+def result(session_id: int, db: DB) -> SessionResultOut:
+    """The decision and profiles of a finished session."""
+    try:
+        return _result_out(service.get_result(db, session_id))
+    except service.AssessmentError as exc:
+        raise _http_error(db, exc) from None
