@@ -27,11 +27,13 @@ from sqlalchemy.orm import Session
 from app.db.session import get_db
 from app.main import create_app
 from demo.reading_session import (
+    PASSAGE_LIBRARY_DIR,
     Api,
     build_segments,
     load_passage,
     main,
     not_acted_on_reason,
+    pages_for_sentences,
     run_demo,
     seed_demo_child,
     sentence_words,
@@ -84,6 +86,15 @@ def test_segments_json_is_the_terminal_demos_script_for_the_seeded_child(db_engi
     reasons = {s["number"]: s["not_acted_on"] for s in body["segments"] if any(s["not_acted_on"])}
     assert set(reasons) == {9, 14}  # paused hesitation; low-reliability reversal
 
+    # SCRUM-145: each segment carries the page its sentence starts on, so the reading view can
+    # show that page's own illustration alongside its own text.
+    expected_pages = pages_for_sentences(passage)
+    assert [(s["page_number"], s["image_file"]) for s in body["segments"]] == expected_pages
+    assert all(page is not None for page in expected_pages)  # PASS_001 has pages[]
+    for page_number, image_file in expected_pages:
+        assert (PASSAGE_LIBRARY_DIR / image_file).is_file(), image_file
+        assert image_file == f"images/PASS_001/page_{page_number:02d}.png"
+
 
 def test_without_a_demo_child_segments_json_says_how_to_start(db_engine, demo_client):
     response = demo_client.get("/demo/segments.json")
@@ -127,6 +138,19 @@ def test_the_page_its_scripts_and_the_illustration_are_served():
         assert response.status_code == 200, script
         assert "javascript" in response.headers["content-type"], script
     assert demo.get("/demo/static/style.css").status_code == 200
+
+
+def test_each_pages_own_illustration_is_served(db_engine, demo_client):
+    """SCRUM-145: passage_library/images/, not just the one static cover asset, is reachable
+    by the page - mounted under its own path so it can't be shadowed by /demo/static."""
+    seed_demo_child(db_engine)
+    segments = demo_client.get("/demo/segments.json").json()["segments"]
+    image_file = segments[0]["image_file"]
+    assert image_file == "images/PASS_001/page_01.png"
+    response = demo_client.get(f"/demo/passage-library/{image_file}")
+    assert response.status_code == 200
+    assert response.headers["content-type"] == "image/png"
+    assert response.content == (PASSAGE_LIBRARY_DIR / image_file).read_bytes()
 
 
 def test_the_production_app_is_untouched():

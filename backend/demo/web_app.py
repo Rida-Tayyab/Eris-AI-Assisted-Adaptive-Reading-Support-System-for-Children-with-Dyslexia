@@ -33,10 +33,12 @@ from app.api.reading_sessions import SubmitSegment, submit
 from app.db.session import get_db
 from app.main import create_app
 from demo.reading_session import (
+    PASSAGE_LIBRARY_DIR,
     build_segments,
     find_demo_child,
     load_passage,
     not_acted_on_reason,
+    pages_for_sentences,
     sentence_tokens,
 )
 
@@ -103,6 +105,10 @@ def page_payload(db: Session, mic_available: bool = False) -> dict[str, Any]:
                        "`python -m demo.reading_session --web`.",
         })
     passage = load_passage()
+    segments = build_segments(passage)
+    # SCRUM-145: which page[] each sentence starts on, so the reading view can show that
+    # page's own illustration next to its own text instead of one static cover image.
+    pages = pages_for_sentences(passage)
     return {
         "child_id": child_id,
         "mic_available": mic_available,
@@ -117,8 +123,10 @@ def page_payload(db: Session, mic_available: bool = False) -> dict[str, Any]:
                 "candidate_errors": seg.candidate_errors,
                 # Same reasons the terminal report prints, from the controller's own rules.
                 "not_acted_on": [not_acted_on_reason(e) for e in seg.candidate_errors],
+                "page_number": page[0] if page else None,
+                "image_file": page[1] if page else None,
             }
-            for seg in build_segments(passage)
+            for seg, page in zip(segments, pages, strict=True)
         ],
     }
 
@@ -196,6 +204,14 @@ def create_demo_app() -> FastAPI:
     def demo_page() -> FileResponse:
         return FileResponse(WEB_DIR / "index.html")
 
+    # SCRUM-145: the real per-page illustrations built by SCRUM-142/143, so segments.json's
+    # "image_file" (e.g. "images/PASS_001/page_01.png", relative to passage_library/) can be
+    # fetched by the page as "passage-library/images/PASS_001/page_01.png". Mounted under its
+    # own path, not nested under /demo/static, so it can never be shadowed by that mount
+    # (Starlette dispatches to the first route whose prefix matches, with no fallthrough on
+    # a 404 from inside it - a nested path here would never be reached).
+    app.mount("/demo/passage-library", StaticFiles(directory=PASSAGE_LIBRARY_DIR),
+              name="demo-passage-library")
     app.mount("/demo/static", StaticFiles(directory=WEB_DIR), name="demo-static")
     return app
 

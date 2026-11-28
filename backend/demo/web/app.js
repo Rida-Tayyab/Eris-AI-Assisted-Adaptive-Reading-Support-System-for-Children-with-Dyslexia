@@ -43,6 +43,24 @@ function speak(text, rate) {
   window.speechSynthesis.speak(utterance);
 }
 
+// --- the page's own illustration (SCRUM-145) -----------------------------------------------
+
+function updateIllustration(segment) {
+  const figure = $("page-illustration");
+  if (!segment.image_file) {
+    figure.hidden = true;
+    return;
+  }
+  const img = $("page-illustration-img");
+  // image_file is "images/PASS_.../page_NN.png", relative to passage_library/, which is
+  // mounted at /demo/passage-library (sibling of /demo/static, not nested under it). The
+  // page itself is served at /demo/ (trailing slash), so this resolves to that mount.
+  img.src = `passage-library/${segment.image_file}`;
+  img.alt = `Illustration for page ${segment.page_number} of "${data.passage.title}"`;
+  $("page-illustration-caption").textContent = `Page ${segment.page_number}`;
+  figure.hidden = false;
+}
+
 // --- the sentence ------------------------------------------------------------------------------
 
 function renderWord(token, flagged, intervention) {
@@ -217,6 +235,7 @@ async function nextSentence() {
   state.take = 0;
   const segment = data.segments[state.index];
   renderProgress();
+  updateIllustration(segment);
   renderSentence(segment);
   $("feedback").replaceChildren();
   $("heard").hidden = true;

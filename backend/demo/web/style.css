@@ -79,6 +79,30 @@ h1 { margin: 0 0 14px; font-size: 26px; color: var(--slate); }
 }
 .notice code { background: rgba(0, 0, 0, 0.06); padding: 1px 5px; border-radius: 4px; }
 
+/* SCRUM-145: this page's own illustration, paired with its own text. Sizes vary per page
+   (each is a caption-free crop of that page's artwork, not a fixed frame), so this contains
+   rather than crops. */
+.page-illustration {
+  margin: 0 0 22px;
+  padding: 14px;
+  background: #fff;
+  border: 1px solid #e6dfcf;
+  border-radius: 14px;
+  text-align: center;
+}
+.page-illustration img {
+  display: block;
+  max-width: 100%;
+  max-height: 320px;
+  margin: 0 auto;
+  object-fit: contain;
+}
+.page-illustration figcaption {
+  margin-top: 8px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
 .progress { display: flex; gap: 6px; margin-bottom: 26px; }
 .progress span {
   width: 22px; height: 6px; border-radius: 3px; background: #ddd5c3;
