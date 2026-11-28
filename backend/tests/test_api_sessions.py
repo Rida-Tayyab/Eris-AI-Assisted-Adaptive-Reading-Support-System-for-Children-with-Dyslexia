@@ -192,6 +192,36 @@ def test_unscorable_answer_is_offered_once_more_then_left_out_of_the_score(api, 
     assert out["result"]["skill_profile"]["stage_outcomes"]["s1"]["score"] == 1.0  # 11 of 11
 
 
+@pytest.mark.parametrize(
+    ("answers", "counted"),
+    [
+        (["u@phonological_substitution", "c", "c"], 0),  # event on the unscorable 1st attempt
+        (["u", "w@phonological_substitution", "c"], 1),  # event on the scored retry
+    ],
+)
+def test_error_events_count_only_for_the_answer_that_counts(api, child, answers, counted):
+    script = {**sim.SCENARIOS["stage2_fail"], "1A": answers}
+    out = sim.run_session(api, child, script)
+    counts = out["result"]["error_profile"]["counts_json"]
+    assert counts["phonological_substitution"]["count"] == counted
+
+
+def test_an_undecided_stage2_finishes_with_insufficient_data(seeded, api, child):
+    # Level 3: one correct word, then unscorable ones (each offered twice, the spare too):
+    # the level stays open and Stage 2 ends without a decision.
+    first = sim.run_session(api, child, sim.SCENARIOS["stage4_fail"])
+    script = {**sim.SCENARIOS["stage2_fail"], "2B": "ccc", "2C": "c" + "u" * 6}
+    out = sim.run_session(api, child, script)
+    result = out["result"]
+    assert result["decision"]["assessment_outcome"] == "insufficient_data"
+    s2 = result["skill_profile"]["stage_outcomes"]["s2"]
+    assert (s2["outcome"], s2["score"]) == ("insufficient_data", None)
+    level3 = result["skill_profile"]["skills"]["sight_word"]["by_level"]["L3"]
+    assert level3 == {"correct": 1, "attempted": 1, "passed": None}
+    assert result["learner_profile"] == first["result"]["learner_profile"]
+    assert result["learner_profile_updated"] is False
+
+
 def test_an_unscorable_mic_check_is_offered_again(api, child):
     out = sim.run_session(api, child, {**sim.SCENARIOS["stage1_fail"], "MIC": ["u", "c"]})
     kinds = [s["kind"] for s in out["steps"][:3]]
