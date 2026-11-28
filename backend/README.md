@@ -29,7 +29,7 @@ pytest -q
 ruff check .
 ```
 
-## Demo: a scripted reading session (SCRUM-133)
+## Scripted reading session (test harness, no microphone)
 
 From `backend/`, with Postgres up:
 
@@ -40,22 +40,50 @@ python -m demo.reading_session --web           # wipes + seeds, then the storybo
                                                # at http://127.0.0.1:8765/demo/ (SCRUM-147)
 ```
 
+It reads PASS_001 from `../passage_library/` sentence by sentence with scripted candidate
+errors, through the real HTTP API, and prints each intervention and what Postgres stored.
+Only a database whose name contains `demo` is ever wiped. Every fresh run prints the same
+sequence fingerprint.
+
 With `--web` the browser drives the session through the real API, one sentence per click,
 and shows the same interventions as the terminal run. Reloading mid-story starts a new
 session on the saved learner state (the page says so); re-run `--web` for the clean run.
 The page's JavaScript tests run under `node --test` from pytest.
 
+## Reading aloud on the page: `--web --mic` (SCRUM-149)
+
 `--web --mic` adds "Read it yourself" (SCRUM-149): the viewer reads each sentence into the
 microphone and the real speech models find the errors. The models run in their own process
-(`demo/asr_worker.py`) on the repo-root `.venv`, which has torch/NeMo; they load once at
+(`app/speech/worker.py`) on the repo-root `.venv`, which has torch/NeMo; they load once at
 start. If the system drive is short of space, pass `--model-temp-dir D:\somewhere` (NeMo
-unpacks its checkpoint there). Audio is kept in memory only, never stored. The real-model
-test is opt-in: `ERIS_MODEL_TESTS=1 pytest -q backend/tests/test_demo_live_mic.py`.
+unpacks its checkpoint there). Audio is never stored. The real-model test is opt-in:
+`ERIS_MODEL_TESTS=1 pytest -q backend/tests/test_demo_live_mic.py`.
 
-It reads PASS_001 from `../passage_library/` sentence by sentence with scripted candidate
-errors, through the real HTTP API, and prints each intervention and what Postgres stored.
-Only a database whose name contains `demo` is ever wiped. Every fresh run prints the same
-sequence fingerprint.
+## Recorded segments: the speech-model worker (SCRUM-150)
+
+`POST /reading-sessions/{id}/segments/listen` takes a recorded segment - JSON
+`{segment_id, reference_text, wav_base64}`, the WAV 16 kHz mono 16-bit PCM - runs it through
+the speech models, and submits the errors found exactly as `/segments` does. Its response is
+`/segments`' response plus `analysis` (status `final`/`degraded`, transcript, errors; `null`
+when the segment id was already stored and its result is returned instead). A retake of a
+sentence needs a new `segment_id`.
+
+The models run in their own process on the repo-root `.venv` (the backend env has no
+torch/NeMo). Start it from the repo root, then point the API at it:
+
+```bash
+.venv/Scripts/python backend/app/speech/worker.py --port 8766   # loads the models once
+ERIS_ASR_URL=http://127.0.0.1:8766 uvicorn app.main:app          # from backend/
+```
+
+Without `ERIS_ASR_URL` the route answers 503. Limits are `reading_speech` in
+`assessment_config.json` (recording length, worker timeout). Audio, transcript and reference
+text are not stored; the pipeline's temporary WAV for NeMo is removed after each call.
+Expect about 0.1 s plus 0.8 s per second of audio on CPU (measured in SCRUM-149).
+
+Known limitation: one worker analyses one recording at a time, so readers reading at the same
+moment queue behind each other, and a request still queued at the worker timeout gets 503.
+Fine for a single child; real multi-user use needs more than one worker.
 
 ## Layout
 
@@ -66,7 +94,7 @@ backend/
     config.py      env settings + assessment_config.json loader (stub)
     db/            models.py (Base), session.py (engine + session from DATABASE_URL)
     assessment/    engine (Day 2)
-    speech/        ASR and error analysis (Day 3)
+    speech/        worker.py (speech-model worker, model env), client.py (API side)
     api/           routers
     seed/          content bank (D1-4)
   alembic/         migrations

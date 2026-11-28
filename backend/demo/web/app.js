@@ -220,7 +220,7 @@ async function start() {
       ? `An unfinished session (#${started.staleClosed.join(", #")}) was closed first. ` : "";
     notice.replaceChildren(
       `${closed}This run continues from the learner's saved progress, so the supports chosen `
-      + "can differ from the clean demo run. For the clean sequence, restart with ",
+      + "can differ from a fresh reading session. For the fresh sequence, restart with ",
       el("code", {}, "python -m demo.reading_session --web"), ".");
   }
   const how = state.mode === "mic" ? "read aloud through the speech models" : "scripted errors";
@@ -378,7 +378,7 @@ async function init() {
   $("level").textContent = data.passage.level.replace(/_/g, " ");
   document.title = `ERIS - ${data.passage.title}`;
   $("mic-note").textContent = data.mic_available ? ""
-    : "(start the demo with --web --mic to use the microphone)";
+    : "(start the reading session with --web --mic to use the microphone)";
   renderProgress();
   $("next").addEventListener("click", onNext);
   $("record").addEventListener("click", onRecord);

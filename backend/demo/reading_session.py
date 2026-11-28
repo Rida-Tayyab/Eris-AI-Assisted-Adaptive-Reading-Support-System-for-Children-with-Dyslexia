@@ -78,6 +78,7 @@ REPO_ROOT = BACKEND_DIR.parent
 DEFAULT_MODEL_PYTHON = REPO_ROOT / ".venv" / (
     "Scripts/python.exe" if sys.platform == "win32" else "bin/python")
 DEFAULT_ASR_PORT = 8766
+WORKER_SCRIPT = BACKEND_DIR / "app" / "speech" / "worker.py"  # the speech-model worker
 MODEL_LOAD_TIMEOUT_S = 900.0
 PASSAGE_LIBRARY = BACKEND_DIR.parent / "passage_library" / "passage_library.json"
 # SCRUM-145: the page[].image_file paths in passage_library.json ("images/PASS_001/page_01.png")
@@ -542,7 +543,7 @@ def asr_worker(model_python: str | Path = DEFAULT_MODEL_PYTHON, port: int = DEFA
                load_timeout: float = MODEL_LOAD_TIMEOUT_S,
                out: Callable[[str], None] = print,
                temp_dir: str | Path | None = None) -> Iterator[str]:
-    """demo/asr_worker.py on the model environment; yields its URL once the models are
+    """app/speech/worker.py on the model environment; yields its URL once the models are
     loaded (they load once, at worker start), and stops it afterwards. temp_dir: where the
     worker's temporary files go (NeMo unpacks its checkpoint there) - for a full system drive."""
     model_python = Path(model_python)
@@ -556,7 +557,7 @@ def asr_worker(model_python: str | Path = DEFAULT_MODEL_PYTHON, port: int = DEFA
         env.update(TEMP=str(temp_dir), TMP=str(temp_dir), TMPDIR=str(temp_dir))
     _require_free_port(port)
     process = subprocess.Popen(
-        [str(model_python), str(BACKEND_DIR / "demo" / "asr_worker.py"), "--port", str(port)],
+        [str(model_python), str(WORKER_SCRIPT), "--port", str(port)],
         cwd=REPO_ROOT, env=env,
     )
     base_url = f"http://127.0.0.1:{port}"

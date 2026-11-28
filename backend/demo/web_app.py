@@ -10,15 +10,14 @@ create_app() from app.main, unchanged, with demo-only routes added here:
                               the speech-model worker -> candidate_errors -> the real
                               segments route, in-process
 
-The page and the API share one origin, so app.main needs no CORS and holds no demo files,
-and the production segments contract stays audio-free: audio only ever reaches this demo
-route. Run it through `python -m demo.reading_session --web [--mic]`.
+The page and the API share one origin, so app.main needs no CORS and holds none of the page's
+files.
+/demo/listen takes the sentence from the passage by segment id, never from the browser; the
+production route for recorded segments (SCRUM-150) is /reading-sessions/{id}/segments/listen,
+which takes it from the client. Both reach the worker through app/speech/client.py. Run it
+through `python -m demo.reading_session --web [--mic]`.
 """
-import base64
-import json
 import os
-import urllib.error
-import urllib.request
 from pathlib import Path
 from typing import Annotated, Any
 
@@ -32,6 +31,7 @@ from sqlalchemy.orm import Session
 from app.api.reading_sessions import SubmitSegment, submit
 from app.db.session import get_db
 from app.main import create_app
+from app.speech.client import AsrClient, AsrRejectedAudio, AsrUnavailable
 from demo.reading_session import (
     PASSAGE_LIBRARY_DIR,
     build_segments,
@@ -49,39 +49,7 @@ ASR_URL_ENV = "DEMO_ASR_URL"  # set by `--web --mic` to the worker's address
 MAX_WAV_BYTES = 60 * 16000 * 2 + 44
 
 
-# --- the speech-model worker (demo/asr_worker.py) -------------------------------------------
-
-
-class AsrUnavailable(Exception):
-    pass
-
-
-class AsrRejectedAudio(Exception):
-    pass
-
-
-class AsrClient:
-    def __init__(self, base_url: str, timeout: float = 120.0) -> None:
-        self.base_url = base_url.rstrip("/")
-        self.timeout = timeout
-
-    def assess(self, wav: bytes, reference_text: str, recording_id: str) -> dict[str, Any]:
-        request = urllib.request.Request(
-            f"{self.base_url}/assess", method="POST",
-            data=json.dumps({"reference_text": reference_text, "recording_id": recording_id,
-                             "wav_base64": base64.b64encode(wav).decode()}).encode(),
-            headers={"Content-Type": "application/json"},
-        )
-        try:
-            with urllib.request.urlopen(request, timeout=self.timeout) as response:
-                return json.load(response)
-        except urllib.error.HTTPError as error:
-            detail = error.read().decode(errors="replace")
-            if error.code == 400:
-                raise AsrRejectedAudio(detail) from None
-            raise AsrUnavailable(f"worker answered {error.code}: {detail}") from None
-        except (urllib.error.URLError, ConnectionError, TimeoutError) as error:
-            raise AsrUnavailable(str(error)) from None
+# --- the speech-model worker (app/speech/worker.py, via app/speech/client.py) ---------------
 
 
 def get_asr() -> AsrClient | None:
