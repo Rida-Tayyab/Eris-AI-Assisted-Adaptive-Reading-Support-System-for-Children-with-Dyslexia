@@ -244,6 +244,7 @@ def _start(api, child) -> dict:
 def _mic_answer(step: dict, word: str = "hello") -> dict:
     return {
         "item_id": step["item"]["item_id"],
+        "target": step["item"]["target"],
         "attempt_no": step["item"]["attempt_no"],
         "speech_result": sim._speech(word),
     }
@@ -278,7 +279,8 @@ def test_duplicate_submit_is_idempotent(seeded, api, child):
 
 def test_response_for_an_item_that_was_not_served_is_409(api, child):
     sid = _start(api, child)["session_id"]
-    got = api.post(f"/sessions/{sid}/responses", json={"item_id": 999999, "chosen_option": "a"})
+    got = api.post(f"/sessions/{sid}/responses", json={"item_id": 999999, "target": "item",
+                                                      "chosen_option": "a"})
     assert got.status_code == 409
     assert got.json()["detail"]["code"] == "item_not_served"
 
@@ -300,7 +302,8 @@ def test_invalid_bodies_are_422(api, child):
     assert api.post(f"/sessions/{sid}/responses", json=both).status_code == 422
     assert api.post("/sessions", json={"child": 1}).status_code == 422
     # A tap answer to a spoken item.
-    tap = {"item_id": started["step"]["item"]["item_id"], "chosen_option": "hello"}
+    tap = {"item_id": started["step"]["item"]["item_id"], "target": "item",
+           "chosen_option": "hello"}
     got = api.post(f"/sessions/{sid}/responses", json=tap)
     assert got.status_code == 422 and got.json()["detail"]["code"] == "invalid_response"
 
@@ -308,7 +311,8 @@ def test_invalid_bodies_are_422(api, child):
 def test_a_finished_session_takes_no_more_responses(api, child):
     out = sim.run_session(api, child, sim.SCENARIOS["stage1_fail"])
     sid = out["session_id"]
-    got = api.post(f"/sessions/{sid}/responses", json={"item_id": 999999, "chosen_option": "a"})
+    got = api.post(f"/sessions/{sid}/responses", json={"item_id": 999999, "target": "item",
+                                                      "chosen_option": "a"})
     assert got.status_code == 409 and got.json()["detail"]["code"] == "session_finished"
     assert api.post(f"/sessions/{sid}/finish").status_code == 409
     # A resend of a stored answer is still answered from the stored row.
@@ -547,3 +551,26 @@ def test_openapi_lists_every_endpoint_without_answer_fields(api):
     for name in ("StepOut", "ResponseBody", "SessionResultOut", "LearnerProfile",
                  "SkillProfileSnapshot", "ErrorProfileSnapshot"):
         assert name in schema["components"]["schemas"]
+
+
+def test_a_duplicate_must_match_the_kind_as_well_as_the_id(api, child):
+    """Items, passages and questions have separate ids: an answer for question N is not a
+    resend of the answer stored for item N."""
+    started = _start(api, child)
+    sid, mic = started["session_id"], started["step"]
+    stored = api.post(f"/sessions/{sid}/responses", json=_mic_answer(mic)).json()
+    same_id_other_kind = {"item_id": mic["item"]["item_id"], "target": "question",
+                          "attempt_no": 1, "chosen_option": "a"}
+    got = api.post(f"/sessions/{sid}/responses", json=same_id_other_kind)
+    assert got.status_code == 409, got.text
+    assert got.json()["detail"]["code"] == "item_not_served"
+    # The real resend is still recognised.
+    again = api.post(f"/sessions/{sid}/responses", json=_mic_answer(mic)).json()
+    assert again["duplicate"] is True and again["response_id"] == stored["response_id"]
+
+
+def test_target_is_required(api, child):
+    started = _start(api, child)
+    body = _mic_answer(started["step"])
+    del body["target"]
+    assert api.post(f"/sessions/{started['session_id']}/responses", json=body).status_code == 422

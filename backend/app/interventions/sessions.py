@@ -1,8 +1,9 @@
 """Starting an adaptive reading session (SCRUM-130).
 
 Rules:
-- A child must have finished an assessment first: the skill_profile_snapshots row of the
-  session their learner profile points to (learner_profiles.last_session_id). That is the
+- A child without saved engine state must have finished an assessment first: the
+  skill_profile_snapshots row of the session their learner profile points to
+  (learner_profiles.last_session_id). That is the
   latest assessment that placed the child; one that gave insufficient_data never moves it, so
   it can never seed a reading session. Without one the session is refused (AssessmentRequired).
 - A child with saved engine state continues from it. Their state is never re-seeded, even if
@@ -80,15 +81,15 @@ def start_reading_session(db: Session, child_id: int) -> StartedSession:
     if open_session is not None:
         raise SessionInProgress(open_session)
 
-    snapshot = assessed_skill_snapshot(db, child_id)
-    if snapshot is None:
-        raise AssessmentRequired(child_id)
-
+    # Saved state first: a child who is already reading continues without needing the snapshot.
     saved = load_learner(db, child_id)
     if saved is not None:
         learner_state, learner_matrix = saved
         source = "saved"
     else:
+        snapshot = assessed_skill_snapshot(db, child_id)
+        if snapshot is None:
+            raise AssessmentRequired(child_id)
         # scores_json is read as the Assessment Output Blueprint's "skills" object:
         # {skill: {"score": float | None, ...} | None}. To confirm when the assessment
         # engine starts writing snapshots.
