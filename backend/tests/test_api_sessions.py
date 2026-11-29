@@ -4,6 +4,7 @@ The content bank is loaded with the real seed loader. A scripted child
 (scripts/simulate_session.py, reused on Day 5) drives the API end to end; see that file for the
 script format.
 """
+import copy
 import importlib.util
 import itertools
 import json
@@ -334,12 +335,78 @@ def test_finishing_early_stores_no_profiles(seeded, api, child):
     assert _rows(seeded, "SELECT id FROM skill_profile_snapshots") == []
 
 
-def test_content_gap_is_reported_not_guessed(api, child):
-    # Four skipped questions: the state machine asks for spare questions, which the content
-    # bank does not have (4 questions per passage).
-    script = {**sim.SCENARIOS["independent_good"], "S5": "ssss"}
+def test_a_skipped_question_no_longer_leaves_the_session_stuck(api, child):
+    # 2 right, 1 wrong, 1 skipped: with no spare questions (stage5.spare_questions 0) the status
+    # cannot be settled, so comprehension is not_assessed and the session finishes normally.
+    out = sim.run_session(api, child, {**sim.SCENARIOS["independent_good"], "S5": "ccws"})
+    result = out["result"]
+    assert result["status"] == "finished"
+    d = result["decision"]
+    assert (d["reading_profile"], d["comprehension_status"]) == (
+        "independent_reader", "not_assessed"
+    )
+    assert result["skill_profile"]["stage_outcomes"]["s5"]["outcome"] == "insufficient_data"
+    assert result["learner_profile"]["instructional_focus"] == ["comprehension_strategies"]
+
+
+def _patched_config(monkeypatch, **changes) -> dict:
+    """Serve a changed copy of the config to the service (it reads it on every call)."""
+    from app.assessment import service
+    from app.config import get_config
+
+    cfg = copy.deepcopy(get_config())
+    for path, value in changes.items():
+        *parents, last = path.split("__")
+        node = cfg
+        for key in parents:
+            node = node[key]
+        node[last] = value
+    monkeypatch.setattr(service, "get_config", lambda: cfg)
+    return cfg
+
+
+def test_finish_closes_a_session_the_content_bank_cannot_continue(monkeypatch, seeded, api,
+                                                                   child):
+    # With spare questions configured, skipping one asks for a spare the bank does not hold.
+    _patched_config(monkeypatch, stage5__spare_questions=2)
     with pytest.raises(RuntimeError, match="content_exhausted"):
-        sim.run_session(api, child, script)
+        sim.run_session(api, child, {**sim.SCENARIOS["independent_good"], "S5": "ccws"})
+    sid = _rows(seeded, "SELECT id FROM assessment_sessions WHERE child_id = :c", c=child)[0]["id"]
+    finished = api.post(f"/sessions/{sid}/finish")
+    assert finished.status_code == 200, finished.text
+    assert finished.json()["status"] == "stopped_early"
+    assert finished.json()["learner_profile"] is None
+    # The child is free to start again.
+    assert api.post("/sessions", json={"child_id": child}).status_code == 201
+
+
+def test_finish_closes_a_session_whose_rules_changed(monkeypatch, seeded, api, child):
+    first = sim.run_session(api, child, sim.SCENARIOS["stage4_fail"])
+    started = _start(api, child)
+    sid = started["session_id"]
+    api.post(f"/sessions/{sid}/responses", json=_mic_answer(started["step"]))
+    _patched_config(monkeypatch, config_version="9.9.9")
+    got = api.get(f"/sessions/{sid}/next-item")
+    assert got.status_code == 409 and got.json()["detail"]["code"] == "config_changed"
+    finished = api.post(f"/sessions/{sid}/finish")
+    assert finished.status_code == 200, finished.text
+    assert finished.json()["status"] == "stopped_early"
+    assert finished.json()["learner_profile"] == first["result"]["learner_profile"]
+    assert finished.json()["learner_profile_updated"] is False
+
+
+# --- One assessment in progress per child ------------------------------------------------------
+
+
+def test_a_child_has_one_assessment_in_progress_at_a_time(api, child):
+    first = _start(api, child)
+    again = api.post("/sessions", json={"child_id": child})
+    assert again.status_code == 409
+    assert again.json()["detail"]["code"] == "session_in_progress"
+    assert again.json()["detail"]["session_id"] == first["session_id"]
+    # Finishing the open one (here: early) lets a new one start.
+    assert api.post(f"/sessions/{first['session_id']}/finish").json()["status"] == "stopped_early"
+    assert api.post("/sessions", json={"child_id": child}).status_code == 201
 
 
 # --- Restart ------------------------------------------------------------------------------------
@@ -417,6 +484,27 @@ def test_a_finished_assessment_lets_reading_sessions_start(api, child):
     assert api.post("/reading-sessions", json={"child_id": child}).status_code == 409
     sim.run_session(api, child, sim.SCENARIOS["stage4_fail"])
     assert api.post("/reading-sessions", json={"child_id": child}).status_code == 201
+
+
+def test_an_insufficient_data_assessment_alone_does_not_start_reading_sessions(api, child):
+    sim.run_session(api, child, sim.SCENARIOS["insufficient_data"])
+    got = api.post("/reading-sessions", json={"child_id": child})
+    assert got.status_code == 409 and got.json()["detail"]["code"] == "assessment_required"
+
+
+def test_reading_sessions_are_seeded_from_the_assessment_that_placed_the_child(seeded, api,
+                                                                                child):
+    from app.interventions.persistence import load_learner
+
+    good = sim.run_session(api, child, sim.SCENARIOS["stage4_fail"])
+    sim.run_session(api, child, sim.SCENARIOS["insufficient_data"])  # newer, but placed no one
+    assert api.post("/reading-sessions", json={"child_id": child}).status_code == 201
+    with Session(seeded) as db:
+        state, _ = load_learner(db, child)
+    skills = good["result"]["skill_profile"]["skills"]
+    # The insufficient_data session would have given the neutral 0.5 for unscored skills.
+    assert state["skill_profile"]["blending"] == skills["blending"]["score"] == 1.0
+    assert state["skill_profile"]["sight_word"] == skills["sight_word"]["score"]
 
 
 # --- No answers sent to the client ---------------------------------------------------------------

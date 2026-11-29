@@ -16,15 +16,21 @@ SKILLS = {
 
 
 def add_assessment(db_engine: Engine, child: int, skills: dict) -> None:
+    """A finished assessment that placed the child: its skill snapshot, and the learner profile
+    pointing at it (reading sessions are seeded from learner_profiles.last_session_id)."""
     with db_engine.begin() as conn:
         session = conn.execute(text(
             "INSERT INTO assessment_sessions (child_id, config_version, status) "
-            "VALUES (:c, '1.1.0', 'completed') RETURNING id"
+            "VALUES (:c, '1.1.0', 'finished') RETURNING id"
         ), {"c": child}).scalar_one()
         conn.execute(text(
             "INSERT INTO skill_profile_snapshots (session_id, child_id, scores_json, "
             "confidence_json) VALUES (:s, :c, CAST(:scores AS jsonb), CAST('{}' AS jsonb))"
         ), {"s": session, "c": child, "scores": json.dumps(skills)})
+        conn.execute(text(
+            "INSERT INTO learner_profiles (child_id, last_session_id) VALUES (:c, :s) "
+            "ON CONFLICT (child_id) DO UPDATE SET last_session_id = EXCLUDED.last_session_id"
+        ), {"c": child, "s": session})
 
 
 def count_rows(db_engine: Engine, table: str) -> int:

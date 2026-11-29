@@ -1,8 +1,10 @@
 """Starting an adaptive reading session (SCRUM-130).
 
 Rules:
-- A child must have finished an assessment first: their most recent skill_profile_snapshots
-  row. Without one the session is refused (AssessmentRequired).
+- A child must have finished an assessment first: the skill_profile_snapshots row of the
+  session their learner profile points to (learner_profiles.last_session_id). That is the
+  latest assessment that placed the child; one that gave insufficient_data never moves it, so
+  it can never seed a reading session. Without one the session is refused (AssessmentRequired).
 - A child with saved engine state continues from it. Their state is never re-seeded, even if
   a newer assessment exists: that would throw away what the engine has learned about them.
 - A child with no saved state is seeded once, from that snapshot (skill profile) plus the
@@ -22,7 +24,7 @@ from sqlalchemy.orm import Session
 
 from app.config import get_config
 from app.db.enums import ReadingSessionStatus
-from app.db.models import Child, ReadingSession, SkillProfileSnapshot
+from app.db.models import Child, LearnerProfile, ReadingSession, SkillProfileSnapshot
 from app.interventions.persistence import create_reading_session, load_learner, save_learner
 
 
@@ -31,7 +33,7 @@ class ChildNotFound(LookupError):
 
 
 class AssessmentRequired(Exception):
-    """The child has no finished assessment (no skill profile snapshot)."""
+    """The child has no assessment that placed them (no learner profile with a snapshot)."""
 
 
 class SessionInProgress(Exception):
@@ -47,11 +49,18 @@ class StartedSession:
     learner_state_source: str
 
 
-def latest_skill_snapshot(db: Session, child_id: int) -> SkillProfileSnapshot | None:
+def assessed_skill_snapshot(db: Session, child_id: int) -> SkillProfileSnapshot | None:
+    """The skill snapshot of the assessment behind the child's learner profile, if any."""
+    learner = db.get(LearnerProfile, child_id)
+    if learner is None or learner.last_session_id is None:
+        return None
     return db.scalars(
         select(SkillProfileSnapshot)
-        .where(SkillProfileSnapshot.child_id == child_id)
-        .order_by(SkillProfileSnapshot.created_at.desc(), SkillProfileSnapshot.id.desc())
+        .where(
+            SkillProfileSnapshot.child_id == child_id,
+            SkillProfileSnapshot.session_id == learner.last_session_id,
+        )
+        .order_by(SkillProfileSnapshot.id.desc())
         .limit(1)
     ).first()
 
@@ -71,7 +80,7 @@ def start_reading_session(db: Session, child_id: int) -> StartedSession:
     if open_session is not None:
         raise SessionInProgress(open_session)
 
-    snapshot = latest_skill_snapshot(db, child_id)
+    snapshot = assessed_skill_snapshot(db, child_id)
     if snapshot is None:
         raise AssessmentRequired(child_id)
 
