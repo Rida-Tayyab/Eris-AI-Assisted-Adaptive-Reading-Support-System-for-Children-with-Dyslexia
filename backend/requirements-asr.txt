@@ -1,0 +1,10 @@
+# The real speech model (ASR_BACKEND=real, D3-2). Not installed in CI: the tests use FakeASR.
+# Install into the model environment (repo-root .venv) on top of requirements.txt:
+#     pip install -r backend/requirements-asr.txt
+# Model choice and pinned revisions: assessment_config.json asr_backend; see docs/asr-decision.md.
+-r requirements.txt
+torch>=2.2
+transformers>=4.40,<5
+huggingface_hub>=0.23
+# Only for the faster-whisper-medium entry (ASR_MODEL=faster-whisper-medium).
+faster-whisper>=1.0,<2

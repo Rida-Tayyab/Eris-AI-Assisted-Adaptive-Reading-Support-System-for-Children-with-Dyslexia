@@ -37,6 +37,8 @@
     "audio.noise_floor_max_dbfs",
     "audio.min_snr_db",
     "audio.vad",
+    "asr_backend.default_model",
+    "asr_backend.word_fit",
     "error_signals.enable_flap_tolerance",
     "intervention.max_interventions_per_segment",
     "intervention.priority_weights",
@@ -167,6 +169,28 @@
       "min_segment_ms": 90,
       "merge_gap_ms": 300
     }
+  },
+  "asr_backend": {
+    "note": "Speech recognition (D3-2). ASR_BACKEND=fake|real picks the backend; ASR_MODEL picks one of `models` (default_model when unset). Each model is pinned to a revision, which is its model_version in pipeline_version. word_fit (word mode): a fit to the expected word at or above accept_min counts as that word whatever the free transcript says; below reject_max the free transcript stands (a different word); in between the answer is too unsure to score (low_confidence, retried). Keep accept_min <= asr.min_confidence. See docs/asr-decision.md.",
+    "language": "en",
+    "default_model": "wav2vec2-base-960h",
+    "models": {
+      "wav2vec2-base-960h": {
+        "engine": "wav2vec2_ctc",
+        "hf_id": "facebook/wav2vec2-base-960h",
+        "revision": "22aad52d435eb6dbaf354bdad9b0da84ce7d6156"
+      },
+      "faster-whisper-medium": {
+        "engine": "faster_whisper",
+        "hf_id": "Systran/faster-whisper-medium",
+        "revision": "08e178d48790749d25932bbc082711ddcfdfbc4f",
+        "options": {"compute_type": "int8", "beam_size": 5}
+      }
+    },
+    "chunk_s": 20,
+    "chunk_overlap_s": 1,
+    "pad_ms": 250,
+    "word_fit": {"accept_min": 0.5, "reject_max": 0.1}
   },
   "error_signals": {
     "reversal_groups": [["b", "d", "p", "q"]],

@@ -516,3 +516,54 @@ def test_debug_copy_with_flag_and_consent(api, seeded, debug_dir, monkeypatch):
     assert [p.name for p in debug_dir.iterdir()] == [
         f"session{sid}_item{item['item_id']}_attempt1.wav"
     ]
+
+
+# --- The ASR backend behind the upload (D3-2) --------------------------------------------------
+
+
+def test_upload_is_scored_from_the_asr_backend(api, seeded):
+    from app.speech.asr import ASRResult, ASRWord, FakeASR
+
+    heard = ASRResult((ASRWord("yellow", 100, 500, 0.9),), "yellow", "fake", "1", 3,
+                      expected_fit=0.03)
+    backend = FakeASR({"word:hello": heard})
+    api.app.state.asr_backend = backend
+    sid, item = _start(api, seeded)
+    body = _upload(api, sid, item, af.speech_wav()).json()
+    assert body["status"] == "scored"
+    [row] = _rows(seeded, "SELECT * FROM item_responses WHERE id = :i", i=body["response_id"])
+    assert row["correct"] is False
+    a = row["asr_json"]
+    assert (a["said_word"], a["transcript"], a["expected_fit"]) == ("yellow", "yellow", 0.03)
+    assert (a["asr_model"], a["pipeline_version"]) == ("fake", backend.pipeline_version())
+    assert backend.calls == ["word:hello"]
+
+
+def test_the_model_is_not_called_for_an_unusable_clip(api, seeded):
+    from app.speech.asr import FakeASR
+
+    backend = FakeASR({})  # any call would raise: no scripted results
+    api.app.state.asr_backend = backend
+    sid, item = _start(api, seeded)
+    assert _upload(api, sid, item, af.silence_wav()).json()["status"] == "unscorable"
+    assert backend.calls == []
+
+
+@pytest.mark.slow
+def test_real_asr_through_the_upload(api, seeded, cfg):
+    pytest.importorskip("transformers")
+    from app.speech.asr import RealASR, model_spec
+
+    backend = RealASR(model_spec(cfg["asr_backend"], None), cfg["asr_backend"],
+                      local_files_only=True)
+    try:
+        backend.load()
+    except OSError as exc:
+        pytest.skip(f"real ASR model not installed: {exc}")
+    api.app.state.asr_backend = backend
+    sid, item = _start(api, seeded)
+    got = _upload(api, sid, item, af.speech_wav())  # a tone, not a word: any result is fine
+    assert got.status_code == 200, got.text
+    assert got.json()["status"] in ("scored", "unscorable")
+    [row] = _rows(seeded, "SELECT asr_json FROM item_responses")
+    assert row["asr_json"]["pipeline_version"] == backend.pipeline_version()

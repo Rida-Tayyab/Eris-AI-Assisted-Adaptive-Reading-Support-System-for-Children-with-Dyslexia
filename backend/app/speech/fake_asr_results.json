@@ -1,0 +1,54 @@
+{
+  "note": "Scripted ASR results for FakeASR (D3-2). Key: '<mode>:<expected text, normalised>'. Times are ms from the start of the clip given to the model. Load with FakeASR.from_file or ASR_FAKE_RESULTS=<this file>.",
+  "results": {
+    "word:sun": {
+      "transcript": "sun",
+      "words": [{"word": "sun", "start_ms": 120, "end_ms": 520, "confidence": 0.93}],
+      "expected_fit": 0.95
+    },
+    "word:dap": {
+      "note": "a made-up word read correctly, and heard as it was said",
+      "transcript": "dap",
+      "words": [{"word": "dap", "start_ms": 100, "end_ms": 460, "confidence": 0.71}],
+      "expected_fit": 0.88
+    },
+    "word:blim": {
+      "note": "a made-up word read correctly that the free transcript turned into a real word",
+      "transcript": "blame",
+      "words": [{"word": "blame", "start_ms": 90, "end_ms": 540, "confidence": 0.84}],
+      "expected_fit": 0.81
+    },
+    "word:ship": {
+      "note": "a different word was read: poor fit to the expected word",
+      "transcript": "sip",
+      "words": [{"word": "sip", "start_ms": 110, "end_ms": 480, "confidence": 0.9}],
+      "expected_fit": 0.04
+    },
+    "word:frog": {
+      "note": "the model is unsure: fit between reject_max and accept_min",
+      "transcript": "frog",
+      "words": [{"word": "frog", "start_ms": 130, "end_ms": 560, "confidence": 0.8}],
+      "expected_fit": 0.3
+    },
+    "passage:the cat sat on the mat": {
+      "mode": "passage",
+      "transcript": "the cat sat on the mat",
+      "words": [
+        {"word": "the", "start_ms": 300, "end_ms": 420, "confidence": 0.95},
+        {"word": "cat", "start_ms": 460, "end_ms": 760, "confidence": 0.94},
+        {"word": "sat", "start_ms": 800, "end_ms": 1080, "confidence": 0.92},
+        {"word": "on", "start_ms": 1120, "end_ms": 1260, "confidence": 0.9},
+        {"word": "the", "start_ms": 1300, "end_ms": 1400, "confidence": 0.95},
+        {"word": "mat", "start_ms": 1440, "end_ms": 1760, "confidence": 0.93}
+      ],
+      "alignment": [
+        {"word": "The", "start_ms": 300, "end_ms": 420, "confidence": 0.9},
+        {"word": "cat", "start_ms": 460, "end_ms": 760, "confidence": 0.92},
+        {"word": "sat", "start_ms": 800, "end_ms": 1080, "confidence": 0.9},
+        {"word": "on", "start_ms": 1120, "end_ms": 1260, "confidence": 0.88},
+        {"word": "the", "start_ms": 1300, "end_ms": 1400, "confidence": 0.9},
+        {"word": "mat.", "start_ms": 1440, "end_ms": 1760, "confidence": 0.91}
+      ]
+    }
+  }
+}

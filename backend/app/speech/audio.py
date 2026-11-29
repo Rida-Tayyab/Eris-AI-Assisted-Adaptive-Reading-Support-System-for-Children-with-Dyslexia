@@ -45,6 +45,7 @@ __all__ = [
     "measure",
     "mic_check_status",
     "prepare_audio",
+    "read_wav_samples",
     "to_speech_input",
 ]
 
@@ -146,6 +147,9 @@ class PreparedAudio:
     speech: SpeechSegments
     check: AudioCheck
     converted_path: Path | None = None  # untrimmed 16 kHz WAV (only for the debug copy)
+    # Where the trimmed clip starts in the original recording. Model timestamps are relative to
+    # the trimmed clip; add this to get back to recording time (as time_to_first_speech_ms is).
+    trim_offset_ms: int = 0
     extra: dict[str, Any] = field(default_factory=dict)
 
     @property
@@ -438,14 +442,22 @@ def prepare_audio(
     measures = measure(samples, rate, audio_cfg, asr_cfg)
     speech = detect_speech(samples, rate, audio_cfg, asr_cfg)
     check = decide(measures, speech, asr_cfg)
-    trimmed_path = None
+    trimmed_path, offset_ms = None, 0
     if speech.segments:
         pad = int(audio_cfg["trim_pad_ms"])
-        start = max(0, speech.segments[0][0] - pad) * rate // 1000
+        offset_ms = max(0, speech.segments[0][0] - pad)
+        start = offset_ms * rate // 1000
         end = min(len(samples), (speech.segments[-1][1] + pad) * rate // 1000)
         trimmed_path = workdir / "trimmed.wav"
         _write_wav(trimmed_path, samples[start:end], rate)
-    return PreparedAudio(trimmed_path, rate, measures, speech, check, converted_path=converted)
+    return PreparedAudio(trimmed_path, rate, measures, speech, check, converted_path=converted,
+                         trim_offset_ms=offset_ms)
+
+
+def read_wav_samples(path: Path) -> np.ndarray:
+    """A 16-bit PCM WAV written by prepare_audio -> float32 mono samples."""
+    samples, _ = _read_wav(Path(path).read_bytes())
+    return samples
 
 
 def to_speech_input(prepared: PreparedAudio, words: Sequence[SpeechWord]) -> SpeechInput:

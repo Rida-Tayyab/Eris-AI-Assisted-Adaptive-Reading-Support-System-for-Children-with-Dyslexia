@@ -168,6 +168,8 @@ class SpeechResultIn:
     unscorable_reason: UnscorableReason | None = None
     # Derived audio facts (levels, timing) stored in events_json["audio"]; never the audio.
     audio: Mapping[str, Any] | None = None
+    # ASR details (free transcript, expected-word fit, model version) added to asr_json.
+    asr_details: Mapping[str, Any] | None = None
 
 
 @dataclass(frozen=True)
@@ -186,6 +188,7 @@ class PassageResultIn:
     unscorable_reason: str | None = None
     error_events: Sequence[Mapping[str, Any]] = ()
     audio: Mapping[str, Any] | None = None
+    asr_details: Mapping[str, Any] | None = None
 
 
 @dataclass(frozen=True)
@@ -1002,6 +1005,9 @@ def _store_response(db: Session, loaded: _Loaded, served: ServedItem, body: Resp
     values = to_item_response_row(result, asr_provenance=asr_provenance)
     if asr_provenance and values["asr_json"] is None:
         values["asr_json"] = dict(asr_provenance)
+    sr = body.speech_result
+    if values["asr_json"] is not None and sr is not None and sr.asr_details:
+        values["asr_json"] = {**sr.asr_details, **values["asr_json"]}
     if extra_events:
         values["events_json"] = {**(values["events_json"] or {}), **extra_events}
     response = ItemResponse(**_sql_nulls(values))
@@ -1045,6 +1051,8 @@ def _passage_response(served: ServedItem, body: ResponseIn, run: StageRun) -> It
             "self_correction_count": pr.self_correction_count,
             "time_to_first_speech_ms": pr.time_to_first_speech_ms,
         }
+        if pr.asr_details:
+            metrics = {**pr.asr_details, **metrics}
     return ItemResponse(
         stage_run_id=run.id,
         passage_id=served.item_id,
@@ -1122,10 +1130,16 @@ def _evidence(loaded: _Loaded) -> AssessmentEvidence:
     )
 
 
+# asr_model stored when the audio check stopped a clip before any model ran (app.api.audio).
+_MODEL_NOT_RUN = "not_run"
+
+
 def _pipeline_version(loaded: _Loaded) -> str:
+    """The speech pipeline behind this session's results, for the skill snapshot: from the
+    first answer a model actually heard."""
     for row in loaded.rows:
         asr = row.response.asr_json or {}
-        if asr.get("asr_model"):
+        if asr.get("asr_model") and asr["asr_model"] != _MODEL_NOT_RUN:
             return f"{asr['asr_model']} / {asr['pipeline_version']}"
     return "none"
 

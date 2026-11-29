@@ -15,6 +15,14 @@ from app.main import create_app
 from tests.test_migrations import TEST_DATABASE_URL, _alembic_config, _reset
 
 
+@pytest.fixture(autouse=True)
+def _fake_asr(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Tests use FakeASR only, whatever ASR_BACKEND the shell has (no model, no download)."""
+    monkeypatch.setenv("ASR_BACKEND", "fake")
+    monkeypatch.delenv("ASR_MODEL", raising=False)
+    monkeypatch.delenv("ASR_FAKE_RESULTS", raising=False)
+
+
 @pytest.fixture
 def client() -> TestClient:
     return TestClient(create_app())

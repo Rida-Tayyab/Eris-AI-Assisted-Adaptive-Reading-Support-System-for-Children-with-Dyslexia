@@ -2,10 +2,11 @@
 
 An upload is saved to a private temporary folder, prepared (app.speech.audio: 16 kHz mono WAV,
 quality measures, VAD, trimming), and decided usable or not before any speech model runs. A
-usable clip goes to the speech pipeline (a fake one until D3-2 is wired); its output is scored
-with the D2-1 functions through the same service call as POST /sessions/{id}/responses, and the
-answer has the same shape. A silent, too quiet, clipped or noisy clip is not an HTTP error: it is
-stored as unscorable with a reason, and the usual retry rules apply.
+usable clip goes to the speech pipeline (app.speech.pipeline, on the configured ASR backend); its
+output is scored with the D2-1 functions through the same service call as POST
+/sessions/{id}/responses, and the answer has the same shape. A silent, too quiet, clipped or
+noisy clip is not an HTTP error: it is stored as unscorable with a reason, and the usual retry
+rules apply.
 
 The temporary folder is deleted when the request ends, also on any error. A copy of the audio is
 kept only when DEBUG_STORE_AUDIO is on and the child's consent_audio is true; otherwise only the
@@ -150,7 +151,7 @@ def _word_result(prepared: PreparedAudio, target: service.AudioTarget,
         words=list(speech.words), speech_duration_ms=speech.speech_duration_ms,
         asr_model=pipeline.asr_model, pipeline_version=pipeline.pipeline_version,
         noise_flag=speech.noise_flag, self_corrected=heard.self_corrected,
-        error_events=heard.error_events, audio=facts,
+        error_events=heard.error_events, audio=facts, asr_details=heard.details,
     )
 
 
@@ -174,7 +175,7 @@ def _passage_result(prepared: PreparedAudio, target: service.AudioTarget,
         self_correction_count=heard.self_correction_count,
         time_to_first_speech_ms=prepared.time_to_first_speech_ms,
         asr_model=pipeline.asr_model, pipeline_version=pipeline.pipeline_version,
-        error_events=heard.error_events, audio=facts,
+        error_events=heard.error_events, audio=facts, asr_details=heard.details,
     )
 
 

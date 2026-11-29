@@ -33,6 +33,11 @@ class Settings:
     # Where a debug copy of a recording goes (only with DEBUG_STORE_AUDIO and consent_audio).
     # The default is under recordings/, which .gitignore keeps out of the repository.
     debug_audio_dir: Path = DEFAULT_DEBUG_AUDIO_DIR
+    # Speech recognition (D3-2): fake | real, and which asr_backend.models entry (None: the
+    # config's default_model). ASR_FAKE_RESULTS: a JSON file of scripted results for fake.
+    asr_backend: str = "fake"
+    asr_model: str | None = None
+    asr_fake_results: Path | None = None
 
 
 def _flag(name: str) -> bool:
@@ -48,5 +53,10 @@ def get_settings() -> Settings:
         debug_store_audio=_flag("DEBUG_STORE_AUDIO"),
         debug_audio_dir=Path(
             os.environ.get("DEBUG_AUDIO_DIR", "").strip() or DEFAULT_DEBUG_AUDIO_DIR
+        ),
+        asr_backend=os.environ.get("ASR_BACKEND", "").strip() or "fake",
+        asr_model=os.environ.get("ASR_MODEL", "").strip() or None,
+        asr_fake_results=(
+            Path(os.environ["ASR_FAKE_RESULTS"]) if os.environ.get("ASR_FAKE_RESULTS") else None
         ),
     )
