@@ -181,6 +181,9 @@ class PassageResultIn:
 class ResponseIn:
     item_id: int
     attempt_no: int
+    # What item_id refers to: item, passage or question (each has its own ids). The API always
+    # sends it; None matches by id alone.
+    target: str | None = None
     response_time_ms: int | None = None
     chosen_option: str | None = None
     speech_result: SpeechResultIn | None = None
@@ -805,7 +808,7 @@ def submit_response(db: Session, session_id: int, body: ResponseIn) -> Submitted
     if served is not None and (body.item_id, body.attempt_no) == (
         served.item_id,
         served.attempt_no,
-    ):
+    ) and body.target in (None, served.target):
         row = _store_response(db, loaded, served, body)
         loaded.rows.append(row)
         return _as_submitted(row, loaded, duplicate=False)
@@ -823,9 +826,15 @@ def submit_response(db: Session, session_id: int, body: ResponseIn) -> Submitted
 
 
 def _find_any_duplicate(loaded: _Loaded, body: ResponseIn) -> _Row | None:
-    """The latest stored answer with this id and attempt number (items, passages, questions)."""
+    """The latest stored answer for this target (kind and id) and attempt number. Items,
+    passages and questions have separate ids, so the kind must match too."""
     for row in reversed(loaded.rows):
-        if row.target[1] == body.item_id and row.response.attempt_no == body.attempt_no:
+        kind, target_id = row.target
+        if (
+            target_id == body.item_id
+            and body.target in (None, kind)
+            and row.response.attempt_no == body.attempt_no
+        ):
             return row
     return None
 

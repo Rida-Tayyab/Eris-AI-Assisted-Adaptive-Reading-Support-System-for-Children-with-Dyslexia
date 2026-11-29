@@ -87,7 +87,8 @@ def _wrong_option(options: list, answer: str) -> str:
 
 
 def _answer(token: Any, item: Mapping[str, Any], key: AnswerKey) -> dict:
-    body = {"item_id": item["item_id"], "attempt_no": item["attempt_no"], "response_time_ms": 1500}
+    body = {"item_id": item["item_id"], "target": item["target"], "attempt_no": item["attempt_no"],
+            "response_time_ms": 1500}
     kind = item["response_type"]
     if kind == "passage":
         if token == "s":

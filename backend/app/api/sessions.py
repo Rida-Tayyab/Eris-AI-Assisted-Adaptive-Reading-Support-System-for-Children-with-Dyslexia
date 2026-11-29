@@ -35,6 +35,9 @@ ErrorTypeName = Literal[
 ]
 
 
+TargetKind = Literal["item", "passage", "question"]
+
+
 class _Strict(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -98,6 +101,10 @@ class ResponseBody(_Strict):
     passage_result for a passage; send none of them to skip."""
 
     item_id: int
+    target: TargetKind = Field(
+        description="The served item's `target` (item, passage or question): ids are only "
+        "unique within one kind."
+    )
     attempt_no: int = Field(1, ge=1)
     response_time_ms: int | None = Field(None, ge=0)
     chosen_option: str | None = None
@@ -119,6 +126,7 @@ class ItemOut(BaseModel):
     """What the client shows. Never holds the expected answer or accepted variants."""
 
     item_id: int
+    target: TargetKind = Field(description="What item_id refers to; send it back with the answer.")
     task_code: str
     stage_no: int
     response_type: Literal["speech", "tap", "choice", "passage"]
@@ -219,6 +227,7 @@ def _step_out(session_id: int, step: service.Step) -> StepOut:
         s = step.item
         item = ItemOut(
             item_id=s.item_id,
+            target=s.target,
             task_code=s.task_code,
             stage_no=s.stage_no,
             response_type=s.response_type,
@@ -263,6 +272,7 @@ def _to_service(body: ResponseBody) -> service.ResponseIn:
         passage = service.PassageResultIn(**body.passage_result.model_dump())
     return service.ResponseIn(
         item_id=body.item_id,
+        target=body.target,
         attempt_no=body.attempt_no,
         response_time_ms=body.response_time_ms,
         chosen_option=body.chosen_option,

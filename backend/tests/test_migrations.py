@@ -19,10 +19,12 @@ from alembic.runtime.migration import MigrationContext
 from sqlalchemy import create_engine, inspect, text
 from sqlalchemy.engine import Engine, make_url
 from sqlalchemy.exc import IntegrityError, OperationalError
+from sqlalchemy.orm import Session
 from sqlalchemy.pool import NullPool
 
 from app.db.enums import ErrorType, EvidenceLevel, ResponseStatus, StageOutcome
 from app.db.models import ASR_JSON_REQUIRED_KEYS, Base
+from app.interventions.sessions import start_reading_session
 
 BACKEND_DIR = Path(__file__).resolve().parents[1]
 TEST_DATABASE_URL = os.environ.get(
@@ -333,3 +335,48 @@ def test_downgrade_returns_to_an_empty_schema_and_upgrade_works_again(migrated: 
     assert _tables(migrated) == set()
     command.upgrade(cfg, "head")
     assert _tables(migrated) == EXPECTED_TABLES
+
+
+def test_upgrade_points_learner_profiles_at_the_latest_snapshot(empty_db: Engine):
+    """Children assessed before 0005 keep a way to their skill snapshot (last_session_id), so
+    they can still start reading sessions after the upgrade."""
+    cfg = _alembic_config()
+    command.upgrade(cfg, "0004")
+    with empty_db.begin() as conn:
+        parent = _insert(conn, "INSERT INTO parents (email, auth_provider) "
+                               "VALUES ('old@example.com', 'email')")
+
+        def child(name: str) -> int:
+            return _insert(conn, "INSERT INTO children (parent_id, display_name, birth_date, "
+                                 "grade) VALUES (:p, :n, '2018-01-01', 2)",
+                           p=parent, n=name)
+
+        def snapshot(child_id: int) -> int:
+            session = _insert(conn, "INSERT INTO assessment_sessions (child_id, config_version, "
+                                    "status) VALUES (:c, '1.0.0', 'finished')",
+                              c=child_id)
+            _insert(conn, "INSERT INTO skill_profile_snapshots (session_id, child_id, "
+                          "scores_json, confidence_json) VALUES (:s, :c, "
+                          "CAST('{\"blending\": {\"score\": 0.8}}' AS jsonb), "
+                          "CAST('{}' AS jsonb))", s=session, c=child_id)
+            return session
+
+        no_profile, with_profile, never = child("A"), child("B"), child("C")
+        snapshot(no_profile)
+        latest = snapshot(no_profile)
+        with_profile_session = snapshot(with_profile)
+        conn.execute(text("INSERT INTO learner_profiles (child_id, reading_profile) "
+                          "VALUES (:c, 'developing_reader')"), {"c": with_profile})
+
+    command.upgrade(cfg, "head")
+    with empty_db.connect() as conn:
+        rows = dict(conn.execute(text(
+            "SELECT child_id, last_session_id FROM learner_profiles")).all())
+        kept = conn.execute(text("SELECT reading_profile FROM learner_profiles "
+                                 "WHERE child_id = :c"), {"c": with_profile}).scalar_one()
+    assert rows == {no_profile: latest, with_profile: with_profile_session}
+    assert never not in rows
+    assert kept == "developing_reader"
+
+    with Session(empty_db) as db, db.begin():
+        assert start_reading_session(db, no_profile).learner_state_source == "assessment"

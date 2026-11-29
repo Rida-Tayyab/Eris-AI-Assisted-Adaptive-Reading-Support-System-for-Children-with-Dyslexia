@@ -9,6 +9,8 @@ Written by hand, in the same style as 0001-0004.
   the reading sessions already read) and gain the full blueprint objects: snapshot_json on both
   snapshot tables, profile_json and last_session_id on learner_profiles.
 - assessment_sessions gains decision_json: the state machine's final decision for the session.
+- last_session_id is filled in for children assessed before this revision: their latest skill
+  snapshot's session (reading sessions find the snapshot through this pointer).
 
 Only word-level results and metrics are stored, never audio.
 
@@ -56,6 +58,18 @@ def upgrade() -> None:
         op.f("fk_learner_profiles_last_session_id_assessment_sessions"),
         "learner_profiles", "assessment_sessions", ["last_session_id"], ["id"],
         ondelete="SET NULL",
+    )
+    # Children assessed before this revision: point at the session of their latest skill
+    # snapshot, so they can still start reading sessions. An existing pointer is kept.
+    op.execute(
+        """
+        INSERT INTO learner_profiles (child_id, last_session_id)
+        SELECT DISTINCT ON (child_id) child_id, session_id
+        FROM skill_profile_snapshots
+        ORDER BY child_id, id DESC
+        ON CONFLICT (child_id) DO UPDATE SET last_session_id = EXCLUDED.last_session_id
+        WHERE learner_profiles.last_session_id IS NULL
+        """
     )
 
 

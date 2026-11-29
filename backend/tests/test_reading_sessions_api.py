@@ -143,3 +143,12 @@ def test_after_a_session_is_closed_the_next_one_continues_the_same_learner(
     assert second.json()["learner_state_source"] == "saved"
     assert second.json()["reading_session_id"] != first["reading_session_id"]
     assert count_rows(db_engine, "learner_intervention_states") == 1
+
+
+def test_saved_learner_continues_without_an_assessment_pointer(api, db_engine, child_id):
+    """A child already reading does not need the snapshot (e.g. no pointer after an upgrade)."""
+    with Session(db_engine) as db, db.begin():
+        save_learner(db, child_id, new_learner_state(), new_learner_matrix(build_shared_matrix()))
+    response = _start(api, child_id)
+    assert response.status_code == 201, response.text
+    assert response.json()["learner_state_source"] == "saved"
