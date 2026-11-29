@@ -31,6 +31,12 @@
     "asr.max_transcript_words",
     "asr.filler_words",
     "asr.hesitation_onset_ms",
+    "audio.max_seconds",
+    "audio.too_quiet_dbfs",
+    "audio.max_clipping_ratio",
+    "audio.noise_floor_max_dbfs",
+    "audio.min_snr_db",
+    "audio.vad",
     "error_signals.enable_flap_tolerance",
     "intervention.max_interventions_per_segment",
     "intervention.priority_weights",
@@ -139,6 +145,28 @@
     "max_transcript_words": 3,
     "filler_words": ["um", "uh", "er", "erm", "hmm", "mm", "ah"],
     "hesitation_onset_ms": 2000
+  },
+  "audio": {
+    "note": "Audio preparation for POST /sessions/{id}/audio and /mic-check (D3-1). Levels are dBFS of 30 ms frame RMS. Silence and the shortest usable speech reuse asr.silence_rms and asr.min_audio_ms. A recording that fails a check is unscorable (no_speech, too_short or noisy_audio), never wrong.",
+    "sample_rate_hz": 16000,
+    "accepted_formats": ["wav", "m4a", "webm"],
+    "max_seconds": {"word": 15, "passage": 180, "mic_check": 10},
+    "max_upload_bytes": {"word": 4000000, "passage": 40000000, "mic_check": 3000000},
+    "convert_timeout_s": 30,
+    "frame_ms": 30,
+    "too_quiet_dbfs": -35,
+    "clip_level": 0.99,
+    "max_clipping_ratio": 0.01,
+    "noise_floor_max_dbfs": -40,
+    "min_snr_db": 12,
+    "trim_pad_ms": 60,
+    "vad": {
+      "backend": "webrtc",
+      "webrtc_aggressiveness": 2,
+      "energy_threshold_db_above_noise": 10,
+      "min_segment_ms": 90,
+      "merge_gap_ms": 300
+    }
   },
   "error_signals": {
     "reversal_groups": [["b", "d", "p", "q"]],

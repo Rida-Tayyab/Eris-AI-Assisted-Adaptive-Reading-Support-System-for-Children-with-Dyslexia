@@ -36,6 +36,9 @@ ErrorTypeName = Literal[
 
 
 TargetKind = Literal["item", "passage", "question"]
+UnscorableReasonName = Literal[
+    "no_speech", "too_short", "low_confidence", "noisy_audio", "too_many_words"
+]
 
 
 class _Strict(BaseModel):
@@ -87,10 +90,7 @@ class PassageResultIn(_Strict):
     long_pause_total_ms: int = Field(0, ge=0)
     self_correction_count: int = Field(0, ge=0)
     time_to_first_speech_ms: int | None = Field(None, ge=0)
-    unscorable_reason: (
-        Literal["no_speech", "too_short", "low_confidence", "noisy_audio", "too_many_words"]
-        | None
-    ) = None
+    unscorable_reason: UnscorableReasonName | None = None
     asr_model: str = Field(min_length=1)
     pipeline_version: str = Field(min_length=1)
     error_events: list[ErrorEventIn] = []
@@ -162,6 +162,9 @@ class ResponseStored(BaseModel):
     status: Literal["scored", "unscorable", "skipped"]
     retry_needed: bool = Field(description="Offer the same item again with attempt_no + 1.")
     duplicate: bool = Field(description="This answer was already stored; nothing was added.")
+    unscorable_reason: UnscorableReasonName | None = Field(
+        None, description="Why the answer could not be scored (only when status is unscorable)."
+    )
 
 
 class DecisionOut(BaseModel):
@@ -195,6 +198,7 @@ class SessionResultOut(BaseModel):
 _ERRORS = {
     service.ChildNotFound: status.HTTP_404_NOT_FOUND,
     service.SessionNotFound: status.HTTP_404_NOT_FOUND,
+    service.ItemNotFound: status.HTTP_404_NOT_FOUND,
     service.SessionFinished: status.HTTP_409_CONFLICT,
     service.SessionNotFinished: status.HTTP_409_CONFLICT,
     service.ItemNotServed: status.HTTP_409_CONFLICT,
@@ -335,11 +339,17 @@ def submit(session_id: int, body: ResponseBody, db: DB) -> ResponseStored:
     except service.AssessmentError as exc:
         raise _http_error(db, exc) from None
     db.commit()
+    return stored_out(stored)
+
+
+def stored_out(stored: service.Submitted) -> ResponseStored:
+    """The answer to POST /responses and POST /audio (the same shape for both)."""
     return ResponseStored(
         response_id=stored.response_id,
         status=stored.status.value,
         retry_needed=stored.retry_needed,
         duplicate=stored.duplicate,
+        unscorable_reason=stored.unscorable_reason,
     )
 
 

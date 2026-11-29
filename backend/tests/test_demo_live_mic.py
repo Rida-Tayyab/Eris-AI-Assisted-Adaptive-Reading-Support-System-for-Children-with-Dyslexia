@@ -285,8 +285,11 @@ def test_the_production_app_has_no_demo_listen_route():
     # SCRUM-150 added production's own audio route; the page's /demo/listen stays out of it.
     paths = create_app().openapi()["paths"]
     assert "/demo/listen" not in paths
-    assert [p for p in paths if "listen" in p or "audio" in p] == [
-        "/reading-sessions/{reading_session_id}/segments/listen"]
+    # D3-1 added the assessment's audio upload; still no demo route.
+    assert sorted(p for p in paths if "listen" in p or "audio" in p) == [
+        "/reading-sessions/{reading_session_id}/segments/listen",
+        "/sessions/{session_id}/audio",
+    ]
 
 
 # --- word_index means the same word on the page and in the pipeline --------------------------

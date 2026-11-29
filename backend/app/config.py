@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Any
 
 DEFAULT_CONFIG_PATH = Path(__file__).resolve().parent.parent / "assessment_config.json"
+DEFAULT_DEBUG_AUDIO_DIR = Path(__file__).resolve().parents[2] / "recordings" / "debug_audio"
 
 
 def load_config(path: str | Path | None = None) -> dict[str, Any]:
@@ -29,6 +30,9 @@ def get_config() -> dict[str, Any]:
 class Settings:
     database_url: str
     debug_store_audio: bool
+    # Where a debug copy of a recording goes (only with DEBUG_STORE_AUDIO and consent_audio).
+    # The default is under recordings/, which .gitignore keeps out of the repository.
+    debug_audio_dir: Path = DEFAULT_DEBUG_AUDIO_DIR
 
 
 def _flag(name: str) -> bool:
@@ -42,4 +46,7 @@ def get_settings() -> Settings:
         ),
         # Raw audio is never stored unless this is true AND the child's consent_audio is true.
         debug_store_audio=_flag("DEBUG_STORE_AUDIO"),
+        debug_audio_dir=Path(
+            os.environ.get("DEBUG_AUDIO_DIR", "").strip() or DEFAULT_DEBUG_AUDIO_DIR
+        ),
     )

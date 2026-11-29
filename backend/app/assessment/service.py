@@ -138,6 +138,12 @@ class ConfigChanged(AssessmentError):
     code = "config_changed"
 
 
+class ItemNotFound(AssessmentError):
+    """No item (or passage) with this id exists (audio upload)."""
+
+    code = "item_not_found"
+
+
 class SessionInProgress(AssessmentError):
     """The child already has an assessment in progress (detail.session_id)."""
 
@@ -158,6 +164,10 @@ class SpeechResultIn:
     noise_flag: bool = False
     self_corrected: bool = False
     error_events: Sequence[Mapping[str, Any]] = ()
+    # Set when the audio check (D3-1) found the clip unusable before any speech model ran.
+    unscorable_reason: UnscorableReason | None = None
+    # Derived audio facts (levels, timing) stored in events_json["audio"]; never the audio.
+    audio: Mapping[str, Any] | None = None
 
 
 @dataclass(frozen=True)
@@ -175,6 +185,7 @@ class PassageResultIn:
     time_to_first_speech_ms: int | None = None
     unscorable_reason: str | None = None
     error_events: Sequence[Mapping[str, Any]] = ()
+    audio: Mapping[str, Any] | None = None
 
 
 @dataclass(frozen=True)
@@ -228,6 +239,19 @@ class Submitted:
     status: ResponseStatus
     retry_needed: bool
     duplicate: bool
+    unscorable_reason: str | None = None
+
+
+@dataclass(frozen=True)
+class AudioTarget:
+    """What an audio upload answers (D3-1). `stored` is set when this answer was already stored:
+    the upload is then answered from it, without processing the audio."""
+
+    kind: str  # word or passage
+    stored: Submitted | None = None
+    served: ServedItem | None = None
+    reference_text: str = ""
+    consent_audio: bool = False
 
 
 @dataclass(frozen=True)
@@ -793,7 +817,10 @@ def next_step(db: Session, session_id: int) -> Step:
 def _as_submitted(row: _Row, loaded: _Loaded, duplicate: bool) -> Submitted:
     result = _item_result(row, loaded.cfg)
     retry = result is not None and should_retry(result, loaded.cfg)
-    return Submitted(row.response.id, ResponseStatus(row.response.status), retry, duplicate)
+    return Submitted(
+        row.response.id, ResponseStatus(row.response.status), retry, duplicate,
+        row.events.get("unscorable_reason"),
+    )
 
 
 def submit_response(db: Session, session_id: int, body: ResponseIn) -> Submitted:
@@ -823,6 +850,59 @@ def submit_response(db: Session, session_id: int, body: ResponseIn) -> Submitted
         served_item_id=served.item_id,
         served_attempt_no=served.attempt_no,
     )
+
+
+_AUDIO_KINDS = {"speech": "word", "passage": "passage"}
+
+
+def audio_target(
+    db: Session, session_id: int, item_id: int, attempt_no: int, kind: str
+) -> AudioTarget:
+    """Check an audio upload before its audio is processed (D3-1): the same rules as
+    submit_response (stored answer, finished session, served item), plus that the served item
+    takes a recording of this kind. 404 when the item does not exist at all."""
+    loaded = _load(db, session_id, lock=True)
+    probe = ResponseIn(item_id=item_id, attempt_no=attempt_no)
+    consent = bool(loaded.child is not None and loaded.child.consent_audio)
+    if loaded.session.status != IN_PROGRESS:
+        row = _find_any_duplicate(loaded, probe)
+        if row is not None:
+            return AudioTarget(kind, stored=_as_submitted(row, loaded, duplicate=True))
+        raise SessionFinished("This assessment session has already finished.")
+
+    served = _advance(db, loaded).item
+    if served is not None and (item_id, attempt_no) == (served.item_id, served.attempt_no):
+        wanted = _AUDIO_KINDS.get(served.response_type)
+        if wanted is None:
+            raise InvalidResponse("This item is answered by a tap, not a recording.")
+        if wanted != kind:
+            raise InvalidResponse(f"This item takes a {wanted} recording, not a {kind} one.")
+        if served.target == PASSAGE:
+            text = db.get(Passage, served.item_id).text
+        else:
+            text = str((db.get(Item, served.item_id).expected_json or {}).get("answer", ""))
+        return AudioTarget(kind, served=served, reference_text=text, consent_audio=consent)
+    dup = _find_any_duplicate(loaded, probe)
+    if dup is not None:
+        return AudioTarget(kind, stored=_as_submitted(dup, loaded, duplicate=True))
+    if db.get(Passage if kind == "passage" else Item, item_id) is None:
+        raise ItemNotFound(f"No item {item_id}.", item_id=item_id)
+    if served is None:
+        raise SessionFinished("This assessment has no more items; call finish.")
+    raise ItemNotServed(
+        "This response is not for the item that was served.",
+        served_item_id=served.item_id,
+        served_attempt_no=served.attempt_no,
+    )
+
+
+def ensure_open(db: Session, session_id: int) -> None:
+    """404 for an unknown session, 409 for a finished one (mic check)."""
+    session = db.get(AssessmentSession, session_id)
+    if session is None:
+        raise SessionNotFound(f"No assessment session {session_id}.")
+    if session.status != IN_PROGRESS:
+        raise SessionFinished("This assessment session has already finished.")
 
 
 def _find_any_duplicate(loaded: _Loaded, body: ResponseIn) -> _Row | None:
@@ -891,6 +971,12 @@ def _store_response(db: Session, loaded: _Loaded, served: ServedItem, body: Resp
         sr = body.speech_result
         if sr is None:
             verdict = Verdict(status=ResponseStatus.SKIPPED)
+        elif sr.unscorable_reason is not None:
+            verdict = Verdict(
+                status=ResponseStatus.UNSCORABLE,
+                unscorable_reason=UnscorableReason(sr.unscorable_reason),
+            )
+            asr_provenance = {"asr_model": sr.asr_model, "pipeline_version": sr.pipeline_version}
         else:
             speech = SpeechInput(list(sr.words), sr.speech_duration_ms, sr.noise_flag)
             verdict = score_speech_response(
@@ -901,6 +987,8 @@ def _store_response(db: Session, loaded: _Loaded, served: ServedItem, body: Resp
                 extra_events["error_events"] = _error_events(sr.error_events)
             if sr.self_corrected:
                 extra_events["self_corrected"] = True
+        if sr is not None and sr.audio:
+            extra_events["audio"] = dict(sr.audio)
     else:
         if body.speech_result or body.passage_result:
             raise InvalidResponse("A tap or choice item takes chosen_option.")
@@ -944,6 +1032,8 @@ def _passage_response(served: ServedItem, body: ResponseIn, run: StageRun) -> It
             events["unscorable_reason"] = UnscorableReason(pr.unscorable_reason).value
         if pr.error_events:
             events["error_events"] = _error_events(pr.error_events)
+        if pr.audio:
+            events["audio"] = dict(pr.audio)
         metrics = {
             "asr_model": pr.asr_model,
             "pipeline_version": pr.pipeline_version,
