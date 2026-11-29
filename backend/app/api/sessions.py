@@ -192,6 +192,7 @@ _ERRORS = {
     service.ItemNotServed: status.HTTP_409_CONFLICT,
     service.ContentExhausted: status.HTTP_409_CONFLICT,
     service.ConfigChanged: status.HTTP_409_CONFLICT,
+    service.SessionInProgress: status.HTTP_409_CONFLICT,
     service.InvalidResponse: 422,
 }
 
@@ -280,10 +281,15 @@ DB = Annotated[Session, Depends(get_db)]
     "",
     status_code=status.HTTP_201_CREATED,
     response_model=SessionStarted,
-    responses={404: _ERROR_DOCS[404]},
+    responses={
+        404: _ERROR_DOCS[404],
+        409: {"description": "detail.code is `session_in_progress`: the child already has an "
+                             "assessment in progress (detail.session_id). Finish it first."},
+    },
 )
 def start(body: StartSession, db: DB) -> SessionStarted:
-    """Start an assessment. The first step is the mic check, then the practice item."""
+    """Start an assessment. The first step is the mic check, then the practice item. A child
+    has at most one assessment in progress."""
     try:
         session, step = service.start_session(db, body.child_id)
     except service.AssessmentError as exc:
@@ -330,7 +336,8 @@ def submit(session_id: int, body: ResponseBody, db: DB) -> ResponseStored:
 @router.post("/{session_id}/finish", response_model=SessionResultOut, responses=_ERROR_DOCS)
 def finish(session_id: int, db: DB) -> SessionResultOut:
     """Confirm a completed assessment and store its profiles in one transaction, or end it early
-    (then no profiles are stored and the learner profile is left as it was)."""
+    (then no profiles are stored and the learner profile is left as it was). Always closes an
+    open session, also one that cannot continue (`content_exhausted`, `config_changed`)."""
     try:
         result = service.finish_session(db, session_id)
     except service.AssessmentError as exc:

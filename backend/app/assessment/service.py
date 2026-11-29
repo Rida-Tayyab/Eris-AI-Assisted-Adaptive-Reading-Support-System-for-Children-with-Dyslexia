@@ -138,6 +138,12 @@ class ConfigChanged(AssessmentError):
     code = "config_changed"
 
 
+class SessionInProgress(AssessmentError):
+    """The child already has an assessment in progress (detail.session_id)."""
+
+    code = "session_in_progress"
+
+
 # --- Inputs and outputs ------------------------------------------------------------------------
 
 
@@ -288,12 +294,16 @@ class _Loaded:
         return [row for row in self.rows if row.run.id == run.id]
 
 
-def _load(db: Session, session_id: int, *, lock: bool = False) -> _Loaded:
+def _load(
+    db: Session, session_id: int, *, lock: bool = False, same_config: bool = True
+) -> _Loaded:
+    """same_config=False loads a session whose rules version is no longer the current one (so
+    finish can still close it); nothing may then be asked of the state machine."""
     session = db.get(AssessmentSession, session_id, with_for_update=lock)
     if session is None:
         raise SessionNotFound(f"No assessment session {session_id}.")
     cfg = get_config()
-    if session.config_version != cfg["config_version"]:
+    if same_config and session.config_version != cfg["config_version"]:
         raise ConfigChanged(
             "The assessment rules changed since this session started.",
             session_config_version=session.config_version,
@@ -745,9 +755,23 @@ def _advance(db: Session, loaded: _Loaded) -> Step:
 
 
 def start_session(db: Session, child_id: int) -> tuple[AssessmentSession, Step]:
-    child = db.get(Child, child_id)
+    """One assessment in progress per child: an abandoned one must be finished (it then stops
+    early) before a new one starts, so an older session can never be finished after a newer
+    one and overwrite its learner profile. The child row is locked for the check, so two
+    simultaneous requests cannot both open one."""
+    child = db.scalars(select(Child).where(Child.id == child_id).with_for_update()).first()
     if child is None:
         raise ChildNotFound(f"No child {child_id}.")
+    open_session = db.scalars(
+        select(AssessmentSession.id).where(
+            AssessmentSession.child_id == child.id, AssessmentSession.status == IN_PROGRESS
+        )
+    ).first()
+    if open_session is not None:
+        raise SessionInProgress(
+            "An assessment is already in progress for this child; finish it first.",
+            session_id=open_session,
+        )
     cfg = get_config()
     session = AssessmentSession(
         child_id=child.id, config_version=cfg["config_version"], status=IN_PROGRESS
@@ -1076,21 +1100,38 @@ def _store_profiles(db: Session, loaded: _Loaded, decision: Decision) -> Assessm
 
 def finish_session(db: Session, session_id: int) -> SessionResult:
     """Store the profiles when the state machine has decided; otherwise stop the session early
-    without a decision (no profiles, the learner profile is left as it was)."""
-    loaded = _load(db, session_id, lock=True)
+    without a decision (no profiles, the learner profile is left as it was).
+
+    Finishing always closes the session, even when it cannot go on: the content bank has run
+    out of the items the state machine asks for, or the rules version changed since it started
+    (the state machine is then not asked anything under rules the session did not run on).
+    """
+    loaded = _load(db, session_id, lock=True, same_config=False)
     if loaded.session.status != IN_PROGRESS:
         raise SessionFinished("This assessment session has already finished.")
-    step = _advance(db, loaded)
-    if step.kind == "finished" and step.decision is not None:
-        _store_profiles(db, loaded, step.decision)
+    decision = None
+    if loaded.session.config_version == loaded.cfg["config_version"]:
+        try:
+            step = _advance(db, loaded)
+        except ContentExhausted:
+            step = None
+        if step is not None and step.kind == "finished":
+            decision = step.decision
+    if decision is not None:
+        _store_profiles(db, loaded, decision)
     else:
-        for run in loaded.runs:
-            if run.outcome is None and run.ended_at is None:
-                run.ended_at = _now()
-        loaded.session.status = STOPPED_EARLY
-        loaded.session.ended_at = _now()
-        db.flush()
+        _stop_early(db, loaded)
     return get_result(db, session_id)
+
+
+def _stop_early(db: Session, loaded: _Loaded) -> None:
+    ended = _now()
+    for run in loaded.runs:
+        if run.outcome is None and run.ended_at is None:
+            run.ended_at = ended
+    loaded.session.status = STOPPED_EARLY
+    loaded.session.ended_at = ended
+    db.flush()
 
 
 def get_result(db: Session, session_id: int) -> SessionResult:

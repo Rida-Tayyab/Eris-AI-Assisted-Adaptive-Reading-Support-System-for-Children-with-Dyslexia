@@ -1,5 +1,5 @@
 {
-  "config_version": "1.4.0",
+  "config_version": "1.5.0",
   "review_status": "draft_pending_therapist_review",
   "language": "en",
   "provisional": [
@@ -126,7 +126,8 @@
     "questions": 4,
     "question_types": ["literal", "sequencing", "inference", "vocabulary_or_main_idea"],
     "good_min_correct": 3,
-    "spare_questions": 2,
+    "spare_questions": 0,
+    "spare_questions_note": "0 until the content bank holds spare questions: each passage has exactly `questions`. A question that cannot be scored is then not replaced, and comprehension may stay not_assessed.",
     "status_good": "good",
     "status_needs_support": "needs_support",
     "status_not_assessed": "not_assessed"

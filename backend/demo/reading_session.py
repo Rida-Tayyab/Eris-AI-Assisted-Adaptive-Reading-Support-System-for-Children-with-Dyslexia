@@ -316,6 +316,10 @@ def seed_demo_child(engine: Engine, skills: dict[str, Any] = DEMO_SKILLS) -> int
             "INSERT INTO skill_profile_snapshots (session_id, child_id, scores_json, "
             "confidence_json) VALUES (:s, :c, CAST(:scores AS jsonb), CAST('{}' AS jsonb))"
         ), {"s": assessment, "c": child, "scores": json.dumps(skills)})
+        # Reading sessions are seeded from the assessment the learner profile points to.
+        conn.execute(text(
+            "INSERT INTO learner_profiles (child_id, last_session_id) VALUES (:c, :s)"
+        ), {"c": child, "s": assessment})
     return child
 
 

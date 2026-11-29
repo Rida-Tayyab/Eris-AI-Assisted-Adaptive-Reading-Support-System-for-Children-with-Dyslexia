@@ -813,15 +813,34 @@ def test_stage4_uses_the_childs_grade():
     ],
 )
 def test_stage5_comprehension_status(answers, status):
-    r = run({**stage4_script(100), "S5": answers})
+    # Two spare questions, so the replacement rule is exercised whatever the shipped config says.
+    r = run({**stage4_script(100), "S5": answers}, SPARE_QUESTIONS)
     d = r.decision
     assert d.reading_profile == "independent_reader"  # stage 5 never changes the level
     assert d.comprehension_status == status
     assert d.failed_stage is None
 
 
+SPARE_QUESTIONS = make_cfg({"stage5.spare_questions": 2})
+
+
+@pytest.mark.parametrize(
+    ("answers", "status"),
+    [
+        ("cccs", "good"),
+        ("ccws", "not_assessed"),  # 2 right, 1 wrong, 1 skipped: no spare to settle it
+        ("cwws", "needs_support"),
+    ],
+)
+def test_stage5_without_spare_questions_settles_what_it_can(answers, status):
+    cfg = make_cfg({"stage5.spare_questions": 0})
+    r = run({**stage4_script(100), "S5": answers}, cfg)
+    assert not [a for a in r.actions if isinstance(a, ServeExtraItems) and a.stage == 5]
+    assert r.decision.comprehension_status == status
+
+
 def test_stage5_replacement_questions_are_capped_by_the_spares():
-    r = run({**stage4_script(100), "S5": "uuuu" + "uu" + "cc"})  # the last two are never asked
+    r = run({**stage4_script(100), "S5": "uuuu" + "uu" + "cc"}, SPARE_QUESTIONS)  # last 2 unasked
     spares = [a for a in r.actions if isinstance(a, ServeExtraItems) and a.stage == 5]
     assert spares == [ServeExtraItems(5, "S5", 2, 4, ExtraReason.REPLACEMENT)]
 
