@@ -1,7 +1,8 @@
 # Runs the backend checks on every pull request and on main: ruff, then pytest with a real
-# Postgres 16 (same image and credentials as docker-compose.yml). To make a red run block merging,
-# a repo admin requires the check named "backend" on main (Settings -> Branches).
-name: backend-ci
+# Postgres 16 (same image and credentials as docker-compose.yml) and the Python version in
+# .python-version. To make a red run block merging, a repo admin requires the status check
+# named "Backend CI" on main (Settings -> Branches). Reproduce a run locally: backend/README.md.
+name: Backend CI
 
 on:
   pull_request:
@@ -17,7 +18,7 @@ concurrency:
 
 jobs:
   backend:
-    name: backend
+    name: Backend CI
     runs-on: ubuntu-latest
     timeout-minutes: 15
 
@@ -29,7 +30,7 @@ jobs:
 
     services:
       postgres:
-        image: postgres:16
+        image: postgres:16  # keep in step with docker-compose.yml
         env:
           POSTGRES_USER: eris
           POSTGRES_PASSWORD: eris_dev_password
@@ -47,7 +48,7 @@ jobs:
 
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.11"
+          python-version-file: .python-version
           cache: pip
           cache-dependency-path: backend/requirements*.txt
 
@@ -62,8 +63,13 @@ jobs:
       - name: Create the test database (as docker/postgres/init does locally)
         run: psql "postgresql://eris:eris_dev_password@localhost:5432/eris" -c "CREATE DATABASE eris_test"
 
+      # Both run from the repo root, where pytest.ini and ruff.toml live (pytest.ini points the
+      # tests at backend/tests). From inside backend/, backend/alembic would shadow the alembic
+      # package.
       - name: Lint
         run: ruff check .
 
+      # -rs lists every skip: only the opt-in speech-model test may appear. With CI=true a
+      # missing database fails the run instead of skipping.
       - name: Tests
         run: pytest -q -rs

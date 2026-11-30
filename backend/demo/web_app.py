@@ -17,6 +17,7 @@ production route for recorded segments (SCRUM-150) is /reading-sessions/{id}/seg
 which takes it from the client. Both reach the worker through app/speech/client.py. Run it
 through `python -m demo.reading_session --web [--mic]`.
 """
+import mimetypes
 import os
 from pathlib import Path
 from typing import Annotated, Any
@@ -43,6 +44,9 @@ from demo.reading_session import (
 )
 
 WEB_DIR = Path(__file__).resolve().parent / "web"
+# StaticFiles takes content types from the OS table, which on Windows has no .webp: register it,
+# so the illustration is served as an image on every machine (and the tests agree everywhere).
+mimetypes.add_type("image/webp", ".webp")
 ASR_URL_ENV = "DEMO_ASR_URL"  # set by `--web --mic` to the worker's address
 # Upload cap for one spoken sentence: 60 s of 16 kHz mono 16-bit audio plus the WAV header.
 # A request-size guard for this demo route, not an assessment threshold.
