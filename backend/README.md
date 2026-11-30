@@ -20,14 +20,45 @@ alembic upgrade head                       # no tables until D1-3; checks the co
 uvicorn app.main:app --reload              # http://localhost:8000/health, docs at /docs
 ```
 
-## Checks
+## Running checks / CI
 
-From the repo root:
+Every pull request and every push to `main` runs **Backend CI**
+(`.github/workflows/backend-ci.yml`): `ruff check .`, then the full test suite against a real
+Postgres 16, with the Python version in `.python-version`. Merging is blocked when it fails
+(once a repo admin requires the "Backend CI" status check on `main`).
+
+Run the same checks locally, from the repo root (where `pytest.ini` and `ruff.toml` live; from
+inside `backend/`, `backend/alembic` would shadow the alembic package):
 
 ```bash
-pytest -q
+docker compose up -d db                    # Postgres 16; also creates the eris_test database
+pip install -r backend/requirements-dev.txt
+pip install -e . --no-deps                 # the intervention engine, without model libraries
+
 ruff check .
+pytest -q -rs                              # -rs lists every skipped test and why
 ```
+
+To reproduce a CI run exactly, set `CI=true` first: a missing database then **fails** the run
+instead of skipping the database tests (migrations, seed loader, API, reading sessions).
+
+```bash
+CI=true TEST_DATABASE_URL=postgresql+psycopg://eris:eris_dev_password@localhost:5432/eris_test \
+  pytest -q -rs
+```
+
+PowerShell:
+
+```powershell
+$env:CI = "true"
+$env:TEST_DATABASE_URL = "postgresql+psycopg://eris:eris_dev_password@localhost:5432/eris_test"
+pytest -q -rs
+Remove-Item Env:CI, Env:TEST_DATABASE_URL
+```
+
+In a green run the `-rs` summary shows only the opt-in speech-model test as skipped
+(`ERIS_MODEL_TESTS=1` runs it locally). Any "Postgres test database not reachable" line means
+the database tests did not run.
 
 ## Scripted reading session (test harness, no microphone)
 
