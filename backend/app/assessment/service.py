@@ -1004,7 +1004,9 @@ def _evidence(loaded: _Loaded) -> AssessmentEvidence:
             }
             stage = row.item.stage_no
         elif row.question is not None:
-            targets[row.question.id] = row.question.correct_option
+            # Question ids are numbered apart from item ids, so a question's answer must never
+            # go in item_targets: it would replace the target of a 1C/1E item with the same id.
+            # The profile builder only reads the targets of Stage 1 tap and choice items.
             continue
         else:
             link = {"passage_id": str(row.response.passage_id)}

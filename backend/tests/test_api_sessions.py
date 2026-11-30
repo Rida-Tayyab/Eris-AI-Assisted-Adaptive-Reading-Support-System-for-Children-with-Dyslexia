@@ -574,3 +574,28 @@ def test_target_is_required(api, child):
     body = _mic_answer(started["step"])
     del body["target"]
     assert api.post(f"/sessions/{started['session_id']}/responses", json=body).status_code == 422
+
+
+def test_a_question_sharing_an_items_id_does_not_change_its_target(seeded, api, child):
+    """Items and questions number their ids apart. Give a question of the passage the child
+    reads the same id as the 1E item it taps wrong: the wrong tap must keep the item's target."""
+    with seeded.begin() as conn:
+        tap = conn.execute(text("SELECT id FROM items WHERE seed_key = '1E_02'")).scalar_one()
+        question = conn.execute(text(
+            "SELECT q.id FROM comprehension_questions q JOIN passages p ON p.id = q.passage_id "
+            "WHERE p.level = 4 AND p.active ORDER BY p.seed_key, q.seed_key LIMIT 1"
+        )).scalar_one()
+        if question != tap:  # swap ids (no answers are stored yet)
+            swap = "UPDATE comprehension_questions SET id = :new WHERE id = :old"
+            conn.execute(text(swap), {"new": -1, "old": tap})
+            conn.execute(text(swap), {"new": tap, "old": question})
+            conn.execute(text(swap), {"new": question, "old": -1})
+
+    # 1E_02 asks for "d"; the child taps "b" (a b/d confusion). The level-4 passage is read.
+    script = {**sim.SCENARIOS["independent_good"], "1E": ["c", "w:b"]}
+    result = sim.run_session(api, child, script)["result"]
+    assert result["skill_profile"]["skills"]["letter_id"]["wrong_taps"] == [
+        {"target": "d", "chosen": "b"}
+    ]
+    assert result["error_profile"]["counts_json"]["visual_reversal"]["count"] == 1
+    assert result["decision"]["comprehension_status"] == "good"
