@@ -4,7 +4,9 @@ Each scripted session is driven through the real D2-2 state machine (`next_actio
 builder turns its decision and evidence into the three outputs. A script maps a task code to the
 answers given to that task's items, in the order they are served:
 
-    "c" correct, "w" wrong, "u" unscorable, "s" skipped
+    "c" correct, "w" wrong, "n" no response (scored wrong, reason no_response)
+    "u", "s"         an answer stored before every answer was scored (old unscorable / skipped
+                     status): it must load but never count
     "w:d"            a wrong tap / choice that picked "d"
     "w@hesitation"   a wrong answer with a classified error event (confidence 0.9)
     "c@hesitation~"  the same, but a low-confidence event (0.3), which must not be counted
@@ -45,14 +47,13 @@ from app.assessment.profile_models import (
     SchemaModels,
     profile_json_schema,
 )
-from app.assessment.scoring import ItemPool, ItemResult, UnscorableReason
+from app.assessment.scoring import ItemPool, ItemResult, ScoreReason
 from app.assessment.state_machine import (
     AssessmentState,
     Decision,
     ExtraReason,
     Finish,
     PassageMetrics,
-    RepeatMicCheck,
     ServeExtraItems,
     ServeItems,
     StageComplete,
@@ -67,11 +68,13 @@ FIXTURES = Path(__file__).resolve().parent / "fixtures" / "profiles"
 FINISHED = datetime(2026, 11, 24, 10, 13, 5, tzinfo=UTC)
 CHILD = ChildInfo(child_id="child-1", grade=2, age_months=91)
 
+LEGACY_UNSCORABLE = ResponseStatus("unscorable")  # only in rows stored before ASM-2
 ANSWERS = {
     "c": (ResponseStatus.SCORED, True),
     "w": (ResponseStatus.SCORED, False),
-    "u": (ResponseStatus.UNSCORABLE, None),
-    "s": (ResponseStatus.SKIPPED, None),
+    "n": (ResponseStatus.SCORED, False),
+    "u": (LEGACY_UNSCORABLE, None),
+    "s": (ResponseStatus("skipped"), None),
 }
 # Targets for tap and choice items, by task, cycled in serving order.
 TARGETS = {"1B": ["3"], "1C": ["sh", "m", "t"], "1E": ["b", "p", "d", "q"]}
@@ -152,7 +155,6 @@ def drive(script: dict, extra_events: list[ErrorEvent] = (), cfg=None, grade=CHI
     targets: dict[int, str] = {}
     events: list[ErrorEvent] = list(extra_events)
     served_per_task: dict[str, int] = {}
-    repeats = 0
 
     def serve(task, count, level, pool, extra_for, replacement=False):
         for _ in range(count):
@@ -174,21 +176,19 @@ def drive(script: dict, extra_events: list[ErrorEvent] = (), cfg=None, grade=CHI
             if task in TARGETS:
                 target = TARGETS[task][n % len(TARGETS[task])]
                 targets[item_id] = target
-                if status is ResponseStatus.SCORED:
+                if status is ResponseStatus.SCORED and mark != "n":
                     chosen = target if correct else (chosen or "x")
             results.append(
                 ItemResult(
                     item_id=item_id,
-                    stage_run_id=stage * 10 + (repeats if stage == 1 else 0),
+                    stage_run_id=stage * 10,
                     task_code=task,
                     stage_no=stage,
                     level=level,
                     status=status,
                     correct=correct,
-                    response_time_ms=RESPONSE_MS if status is ResponseStatus.SCORED else None,
-                    unscorable_reason=(
-                        UnscorableReason.NO_SPEECH if status is ResponseStatus.UNSCORABLE else None
-                    ),
+                    response_time_ms=RESPONSE_MS if mark in "cw" else None,
+                    reason=ScoreReason.NO_RESPONSE if mark == "n" else None,
                     chosen_option=chosen if task in TAP_TASKS and chosen else None,
                     pool=pool,
                 )
@@ -210,7 +210,6 @@ def drive(script: dict, extra_events: list[ErrorEvent] = (), cfg=None, grade=CHI
             results=tuple(results),
             passages=tuple(r.metrics for r in readings),
             stage_results=dict(stage_results),
-            stage1_repeats=repeats,
         )
         action = next_action(state, cfg)
         match action:
@@ -222,8 +221,6 @@ def drive(script: dict, extra_events: list[ErrorEvent] = (), cfg=None, grade=CHI
                 serve(
                     action.task_code, action.count, action.level, pool, action.stage, replacement
                 )
-            case RepeatMicCheck():
-                repeats += 1
             case StageComplete():
                 stage_results[action.stage] = StageResult(
                     action.outcome, action.score, action.borderline, action.extra_items_used
@@ -524,20 +521,29 @@ def test_skill_confidence_follows_item_counts():
 # --- Exclusions ----------------------------------------------------------------------------------
 
 
-def test_unscorable_and_skipped_responses_are_never_counted():
+def test_no_response_counts_as_a_wrong_answer():
+    script = {**S1_PASS, "1A": "cn", "1B": "cn"}
+    p = build(drive({**script, **S2_PASS, "S3": [GOOD_READ], "S5": "cccc"}))
+    for skill in ("blending", "segmenting"):
+        s = getattr(p.skill_profile.skills, skill)
+        assert (s.n_scorable, s.n_unscorable, s.score) == (2, 0, 0.5)
+    assert p.skill_profile.n_unscorable_total == 0
+
+
+def test_answers_stored_with_an_old_unscored_status_are_never_counted():
     script = {**S1_PASS, "1A": ["c", "u@phonological_substitution"], "1B": "cs"}
     p = build(drive({**script, **S2_PASS, "S3": [GOOD_READ], "S5": "cccc"}))
     blending = p.skill_profile.skills.blending
     assert (blending.n_scorable, blending.n_unscorable, blending.score) == (1, 1, 1.0)
     segmenting = p.skill_profile.skills.segmenting
-    assert (segmenting.n_scorable, segmenting.n_unscorable, segmenting.score) == (1, 0, 1.0)
-    assert p.skill_profile.n_unscorable_total == 1
+    assert (segmenting.n_scorable, segmenting.n_unscorable, segmenting.score) == (1, 1, 1.0)
+    assert p.skill_profile.n_unscorable_total == 2  # n_unscorable counts every unscored row
     # The event on the unscorable response is not counted.
     assert p.error_profile.counts_json.phonological_substitution.count == 0
 
 
 def test_events_from_an_unusable_passage_are_not_counted():
-    bad = passage("passage-bad", 0, 100, wpm=0, status=ResponseStatus.UNSCORABLE)
+    bad = passage("passage-bad", 0, 100, wpm=0, status=LEGACY_UNSCORABLE)
     script = {**S1_PASS, **S2_PASS, "S3": [bad, GOOD_READ], "S5": "cccc"}
     events = passage_events("passage-bad", omission=5) + passage_events("passage-4a", omission=1)
     p = build(drive(script, events))
@@ -564,13 +570,11 @@ def test_an_item_error_event_must_name_its_run_and_attempt():
 
 
 def _with_retried_first_1a(session: Session, *events: ErrorEvent) -> tuple[Session, ItemResult]:
-    """The first 1A answer becomes: attempt 1 unscorable, then attempt 2 correct."""
+    """The first 1A answer becomes: attempt 1 stored with the old unscorable status, then
+    attempt 2 correct (a retry from before every answer was scored)."""
     results = list(session.evidence.results)
     i, first = next((i, r) for i, r in enumerate(results) if r.task_code == "1A")
-    unscorable = replace(
-        first, status=ResponseStatus.UNSCORABLE, correct=None,
-        unscorable_reason=UnscorableReason.NO_SPEECH, response_time_ms=None,
-    )
+    unscorable = replace(first, status=LEGACY_UNSCORABLE, correct=None, response_time_ms=None)
     results[i:i + 1] = [unscorable, replace(first, attempt_no=2)]
     evidence = replace(session.evidence, results=tuple(results), error_events=events)
     return Session(session.decision, evidence), first
@@ -584,7 +588,7 @@ def _event_on(answer: ItemResult, *, attempt_no: int, stage_run_id: int | None =
     )
 
 
-def test_an_event_from_a_retried_unscorable_attempt_is_not_counted():
+def test_an_event_from_an_old_unscored_attempt_is_not_counted():
     script, _ = SESSIONS["growing_fluency"]
     session, first = _with_retried_first_1a(drive(script))
     for attempt, expected in ((1, 0), (2, 1)):  # only the scored retry counts
@@ -605,24 +609,21 @@ def test_an_event_from_an_earlier_stage1_run_is_not_counted():
     assert p.error_profile.counts_json.phonological_substitution.count == 0
 
 
-# --- Stage 2 undecided ---------------------------------------------------------------------------
+# --- Stage 2 with no response ------------------------------------------------------------------
 
 
-def test_an_undecided_stage2_does_not_break_the_profiles():
-    # Level 3: one correct, then unscorable words (the spare too): the level stays open, so
-    # Stage 2 is insufficient_data and has no stage score; the skill still has its own score.
-    script = {**S1_PASS, "2A": "ccc", "2B": "ccc", "2C": "cuuu"}
+def test_no_response_to_ladder_words_fails_the_level():
+    # Level 3: one correct, two with no response. Both count as wrong, so the level is failed.
+    script = {**S1_PASS, "2A": "ccc", "2B": "ccc", "2C": "cnn"}
     session = drive(script)
-    assert session.decision.assessment_outcome == "insufficient_data"
+    assert session.decision.assessment_outcome == "stopped_at_gate"
     p = build(session)
     s2 = p.skill_profile.stage_outcomes.s2
-    assert (s2.outcome, s2.score) == ("insufficient_data", None)
+    assert (s2.outcome, s2.score) == ("fail", 0.778)
     sw = p.skill_profile.skills.sight_word
-    assert sw.by_level.L3.model_dump() == {"correct": 1, "attempted": 1, "passed": None}
-    assert sw.by_level.L4.passed is None
+    assert sw.by_level.L3.model_dump() == {"correct": 1, "attempted": 3, "passed": False}
     assert sw.highest_level_passed == 2
-    assert sw.score == 1.0  # 7 of 7 scorable ladder words
-    assert p.learner_profile is None and p.learner_profile_updated is False
+    assert p.learner_profile.reading_profile == "developing_decoder"
 
 
 def test_a_level_with_too_many_wrong_words_is_failed_not_undecided():
@@ -665,7 +666,8 @@ def test_error_evidence_thresholds_come_from_config():
 
 # --- insufficient_data and history ---------------------------------------------------------------
 
-ALL_UNSCORABLE = {"1A": "uu" * 3, "1B": "uu" * 3, "1C": "uuu" * 3, "1D": "uuu" * 3, "1E": "uu" * 3}
+# Every answer is now scored, so insufficient_data only comes from answers stored before that.
+ALL_UNSCORABLE = {"1A": "uu", "1B": "uu", "1C": "uuu", "1D": "uuu", "1E": "uu"}
 
 
 def test_insufficient_data_leaves_the_previous_learner_profile_untouched():
@@ -716,12 +718,18 @@ def test_previous_profile_of_another_child_is_rejected():
         build(drive(script, events), previous=other, n=2)
 
 
-# --- Stage 5 could not be decided (D2-2 path) ----------------------------------------------------
+# --- Stage 5 ------------------------------------------------------------------------------------
+
+
+def test_no_response_to_questions_gives_needs_support():
+    script = {**S1_PASS, **S2_PASS, "S3": [GOOD_READ], "S5": "ccnn"}
+    lp = build(drive(script)).learner_profile
+    assert (lp.reading_profile, lp.comprehension_status) == ("independent_reader", "needs_support")
 
 
 def test_independent_reader_with_undecided_comprehension_is_accepted():
-    # 2 correct and 2 unscorable, then both spare questions unscorable: Stage 5 is undecided.
-    script = {**S1_PASS, **S2_PASS, "S3": [GOOD_READ], "S5": "ccuuuu"}
+    # Only answers stored with the old unscored status: Stage 5 cannot be decided.
+    script = {**S1_PASS, **S2_PASS, "S3": [GOOD_READ], "S5": "uuuu"}
     p = build(drive(script))
     lp = p.learner_profile
     assert p.skill_profile.stage_outcomes.s5.outcome == "insufficient_data"

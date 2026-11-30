@@ -3,10 +3,11 @@
 Pure logic: no database, no speech model, no network. The speech result arrives as a plain
 `SpeechInput`, so everything here can be tested with scripted data.
 
-Every child response becomes exactly one of `scored`, `unscorable` or `skipped`. A correct or
-incorrect verdict exists only for `scored`. An unscorable or skipped response is never counted as
-wrong, and never enters a score or `n_scorable`. Thresholds are read from the config passed in
-(assessment_config.json); none are defined here.
+Every child response is scored: it is either correct or wrong. No response (no tap, or no
+speech after the move-closer prompt) counts as wrong, with reason `no_response`. Results stored
+before this rule may still carry an older status; they load, but never enter a score or
+`n_scorable`. Thresholds are read from the config passed in (assessment_config.json); none are
+defined here.
 """
 import re
 from collections import defaultdict
@@ -22,16 +23,15 @@ __all__ = [
     "ItemPool",
     "ItemResult",
     "ResponseStatus",
+    "ScoreReason",
     "SpeechInput",
     "SpeechWord",
     "Summary",
-    "UnscorableReason",
     "Verdict",
     "counted_results",
     "make_item_result",
     "score_speech_response",
     "score_tap_response",
-    "should_retry",
     "skill_for_task",
     "summarize",
     "summarize_by_skill",
@@ -44,16 +44,14 @@ class ItemPool(StrEnum):
     """Why an item was served. The stage state machine counts its limits with this."""
 
     CORE = "core"  # the planned items for the task
-    SPARE = "spare"  # replaces an item that could not be scored
+    SPARE = "spare"  # a replacement item (only in rows stored before every answer was scored)
     EXTRA = "extra"  # extra evidence for a score inside the check-again zone
 
 
-class UnscorableReason(StrEnum):
-    NO_SPEECH = "no_speech"
-    TOO_SHORT = "too_short"
-    LOW_CONFIDENCE = "low_confidence"
-    NOISY_AUDIO = "noisy_audio"
-    TOO_MANY_WORDS = "too_many_words"
+class ScoreReason(StrEnum):
+    """Why a scored answer is wrong, when the answer itself does not show it (in events_json)."""
+
+    NO_RESPONSE = "no_response"  # no tap, or no speech after the move-closer prompt
 
 
 # Task code -> skill for the tasks outside Stage 1; Stage 1 names come from config
@@ -98,7 +96,7 @@ class Verdict:
 
     status: ResponseStatus
     correct: bool | None = None
-    unscorable_reason: UnscorableReason | None = None
+    reason: ScoreReason | None = None
     chosen_option: str | None = None
     said_word: str | None = None
     asr_confidence: float | None = None
@@ -106,7 +104,11 @@ class Verdict:
 
 @dataclass(frozen=True)
 class ItemResult:
-    """One response to one item (one attempt)."""
+    """One response to one item (one attempt).
+
+    New results are always scored. Another status only comes from a row stored before every
+    answer was scored, and then `correct` is None.
+    """
 
     item_id: int
     stage_run_id: int
@@ -117,7 +119,7 @@ class ItemResult:
     correct: bool | None
     response_time_ms: int | None
     attempt_no: int = 1
-    unscorable_reason: UnscorableReason | None = None
+    reason: ScoreReason | None = None
     chosen_option: str | None = None
     said_word: str | None = None
     asr_confidence: float | None = None
@@ -129,19 +131,16 @@ class ItemResult:
                 raise ValueError("a scored result needs a correct value (True or False)")
         elif self.correct is not None:
             raise ValueError(f"correct must be None unless the status is scored ({self.status})")
-        if self.status == ResponseStatus.UNSCORABLE:
-            if self.unscorable_reason is None:
-                raise ValueError("an unscorable result needs an unscorable reason")
-        elif self.unscorable_reason is not None:
-            raise ValueError("an unscorable reason is only allowed when the status is unscorable")
+        if self.reason is not None and self.correct is not False:
+            raise ValueError("a reason is only allowed on a scored, wrong result")
 
 
 @dataclass(frozen=True)
 class Summary:
     n_scorable: int = 0
     n_correct: int = 0
+    # Results that are not scored: only rows stored before every answer was scored have these.
     n_unscorable: int = 0
-    n_skipped: int = 0
     # correct / scorable; None (never 0) when nothing was scorable.
     score: float | None = None
     # Mean over scored responses that have a time; None when there are none.
@@ -158,9 +157,9 @@ def normalise_word(text: str) -> str:
 
 
 def score_tap_response(expected: str, chosen: str | None) -> Verdict:
-    """Tap and multiple-choice items (1B, 1C, 1E, Stage 5). A missing choice is skipped."""
+    """Tap and multiple-choice items (1B, 1C, 1E, Stage 5). No choice is wrong (no_response)."""
     if chosen is None or chosen == "":
-        return Verdict(status=ResponseStatus.SKIPPED)
+        return Verdict(status=ResponseStatus.SCORED, correct=False, reason=ScoreReason.NO_RESPONSE)
     return Verdict(
         status=ResponseStatus.SCORED, correct=chosen == expected, chosen_option=chosen
     )
@@ -179,8 +178,10 @@ def score_speech_response(
     asr.filler_words, unless the word is itself an accepted answer. The confidence used is that
     of the judged word.
 
-    Checks run in this order: no speech / too short, more non-filler words than
-    asr.max_transcript_words, low confidence, noise. Each gives an unscorable result.
+    Every answer is scored. No (non-filler) speech, or speech shorter than asr.min_audio_ms,
+    is wrong with reason no_response. More non-filler words than asr.max_transcript_words is
+    wrong: the child did not give one answer. Otherwise the judged word decides, whatever the
+    recognition confidence or background noise; the confidence is kept with the result.
     """
     asr_cfg = config["asr"]
     accepted = {normalise_word(expected_word), *(normalise_word(v) for v in accepted_variants)}
@@ -189,27 +190,18 @@ def score_speech_response(
     words = [(text, conf) for text, conf in heard if text and text not in fillers]
     said_word, confidence = words[-1] if words else (None, None)
 
-    def unscorable(reason: UnscorableReason) -> Verdict:
+    duration = speech_input.speech_duration_ms
+    if not words or duration <= 0 or duration < asr_cfg["min_audio_ms"]:
         return Verdict(
-            status=ResponseStatus.UNSCORABLE,
-            unscorable_reason=reason,
+            status=ResponseStatus.SCORED,
+            correct=False,
+            reason=ScoreReason.NO_RESPONSE,
             asr_confidence=confidence,
         )
-
-    if not words or speech_input.speech_duration_ms <= 0:
-        return unscorable(UnscorableReason.NO_SPEECH)
-    if speech_input.speech_duration_ms < asr_cfg["min_audio_ms"]:
-        return unscorable(UnscorableReason.TOO_SHORT)
-    if len(words) > asr_cfg["max_transcript_words"]:
-        return unscorable(UnscorableReason.TOO_MANY_WORDS)
-    if confidence < asr_cfg["min_confidence"]:
-        return unscorable(UnscorableReason.LOW_CONFIDENCE)
-    if speech_input.noise_flag:
-        return unscorable(UnscorableReason.NOISY_AUDIO)
-
+    one_answer = len(words) <= asr_cfg["max_transcript_words"]
     return Verdict(
         status=ResponseStatus.SCORED,
-        correct=said_word in accepted,
+        correct=one_answer and said_word in accepted,
         said_word=said_word,
         asr_confidence=confidence,
     )
@@ -238,22 +230,12 @@ def make_item_result(
         correct=verdict.correct,
         response_time_ms=response_time_ms,
         attempt_no=attempt_no,
-        unscorable_reason=verdict.unscorable_reason,
+        reason=verdict.reason,
         chosen_option=verdict.chosen_option,
         said_word=verdict.said_word,
         asr_confidence=verdict.asr_confidence,
         pool=pool,
     )
-
-
-def should_retry(result: ItemResult, config: Mapping[str, Any]) -> bool:
-    """An unscorable response is retried up to the configured limit; otherwise it stays excluded.
-
-    stage1.max_retries_per_item counts retries, not attempts: 2 allows up to 3 attempts.
-    """
-    if result.status != ResponseStatus.UNSCORABLE:
-        return False
-    return result.attempt_no <= config["stage1"]["max_retries_per_item"]
 
 
 def skill_for_task(task_code: str, config: Mapping[str, Any]) -> str:
@@ -269,10 +251,9 @@ def skill_for_task(task_code: str, config: Mapping[str, Any]) -> str:
 def counted_results(results: Iterable[ItemResult]) -> list[ItemResult]:
     """Keep only the result that counts for each item in a stage.
 
-    A scored result beats an unscorable or skipped one; then the later stage run wins (higher
-    stage_run_id); then the higher attempt number. So a repeated stage never counts an item
-    twice, and never discards a scored answer for one that could not be scored. The other
-    results stay in the stored record but do not enter any count or score.
+    A scored result beats one stored with an older, unscored status; then the later stage run
+    wins (higher stage_run_id); then the higher attempt number. So an item never counts twice.
+    The other results stay in the stored record but do not enter any count or score.
     """
 
     def rank(r: ItemResult) -> tuple[bool, int, int]:
@@ -294,8 +275,7 @@ def summarize(results: Iterable[ItemResult]) -> Summary:
     return Summary(
         n_scorable=len(scored),
         n_correct=n_correct,
-        n_unscorable=sum(1 for r in counted if r.status == ResponseStatus.UNSCORABLE),
-        n_skipped=sum(1 for r in counted if r.status == ResponseStatus.SKIPPED),
+        n_unscorable=len(counted) - len(scored),
         score=n_correct / len(scored) if scored else None,
         mean_response_time_ms=sum(times) / len(times) if times else None,
     )
@@ -329,13 +309,13 @@ def to_item_response_row(
 ) -> dict[str, Any]:
     """Map a result onto `item_responses` columns.
 
-    The unscorable reason, the tapped option and a non-core pool go in `events_json`. Speech
+    The reason (no_response), the tapped option and a non-core pool go in `events_json`. Speech
     details go in `asr_json`, which the table requires to name the ASR model and pipeline
     version, so `asr_provenance` must carry both whenever there is speech data to store.
     """
     events: dict[str, Any] = {}
-    if result.unscorable_reason is not None:
-        events["unscorable_reason"] = str(result.unscorable_reason)
+    if result.reason is not None:
+        events["reason"] = str(result.reason)
     if result.chosen_option is not None:
         events["chosen_option"] = result.chosen_option
     if result.pool != ItemPool.CORE:

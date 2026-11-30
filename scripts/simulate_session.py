@@ -5,14 +5,14 @@ The API never sends answers, so the scripted child looks them up in the seed con
 
 A script maps a task code to the answers the child gives, in the order the items are served:
 
-    "c" correct, "w" wrong, "u" unscorable (no speech), "s" skipped,
+    "c" correct, "w" wrong,
+    "n" no response (no speech after the move-closer prompt, no tap, no reading): scored wrong
     "w:x" a wrong tap that picked "x"
     "w@hesitation" a spoken answer that carries a classified error event (confidence 0.9)
 
-Passage tasks ("S3") take passage_result dicts (the Day 3 speech pipeline stand-in). The mic
-check ("MIC") and the practice item ("PRACTICE") are answered correctly unless the script says
-otherwise. Every unscorable answer is offered again while a retry is allowed, and the retry takes
-the next answer for that task.
+Passage tasks ("S3") take passage_result dicts (the Day 3 speech pipeline stand-in) or "n". The
+mic check ("MIC") and the practice item ("PRACTICE") are answered correctly unless the script
+says otherwise. Every answer is scored, so no item is ever served twice.
 
 Usage against a running server:
 
@@ -91,33 +91,27 @@ def _answer(token: Any, item: Mapping[str, Any], key: AnswerKey) -> dict:
             "response_time_ms": 1500}
     kind = item["response_type"]
     if kind == "passage":
-        if token == "s":
-            return body
-        if token == "u":
-            return {**body, "passage_result": passage(0, 0, 0, unscorable_reason="no_speech")}
-        return {**body, "passage_result": token}
+        return body if token == "n" else {**body, "passage_result": token}
     token, _, event = str(token).partition("@")
     mark, _, chosen = token.partition(":")
-    if mark == "s":
-        return body
     if item["task_code"] == "S5":
         answer = key.question(item)["correct_option"]
     else:
         answer = str(key.item(item)["expected_json"]["answer"])
     if kind == "speech":
-        word = {"c": answer, "w": "zzz", "u": None}[mark]
-        speech = _speech(word)
+        word = {"c": answer, "w": "zzz", "n": None}[mark]
+        speech = _speech(word)  # "n": the recogniser heard nothing
         if event:
             speech["error_events"] = [{"error_type": event, "confidence": 0.9}]
         return {**body, "speech_result": speech}
-    if mark == "u":
-        raise ValueError("a tap or choice answer cannot be unscorable; use 's' to skip")
+    if mark == "n":
+        return body  # no tap
     picked = answer if mark == "c" else (chosen or _wrong_option(item.get("options"), answer))
     return {**body, "chosen_option": picked}
 
 
 def _queue_name(step: Mapping[str, Any]) -> str:
-    if step["kind"] in ("mic_check", "repeat_mic_check"):
+    if step["kind"] == "mic_check":
         return "MIC"
     if step["kind"] == "practice":
         return "PRACTICE"
@@ -181,7 +175,7 @@ def run_session(
     return out(result=result.json())
 
 
-# --- Scenarios (one per final result, plus the check-again and no-data paths) -----------------
+# --- Scenarios (one per final result, plus the check-again, no-response and no-data paths) ----
 
 S1_PASS = {"1A": "cc", "1B": "cc", "1C": "ccc", "1D": "ccc", "1E": "cc"}
 S2_PASS = {"2A": "ccc", "2B": "ccc", "2C": "ccc", "2D": "ccc", "2E": "cccc"}
@@ -204,9 +198,12 @@ SCENARIOS: dict[str, dict] = {
         **S2_PASS, "S3": [GOOD_READ], "S5": "cccc",
     },
     "borderline_then_fail": {"1A": "cc", "1B": "cc", "1C": "ccc", "1D": "cww" + "ww", "1E": "cw"},
-    # Nothing can be scored: each item is offered twice, then the mic check and Stage 1 repeat.
+    # No response to anything: every answer counts as wrong, so Stage 1 is failed.
+    "no_response": {"1A": "nn", "1B": "nn", "1C": "nnn", "1D": "nnn", "1E": "nn"},
+    # Every answer is scored, so only passages with no words to measure (the planned one and its
+    # replacement) leave the reading level undecided. 1A has one no-response (blending 0.5).
     "insufficient_data": {
-        "1A": "u" * 12, "1B": "s" * 6, "1C": "s" * 9, "1D": "u" * 18, "1E": "s" * 6,
+        **S1_PASS, "1A": "cn", **S2_PASS, "S3": [passage(0, 0, 0), passage(0, 0, 0)],
     },
 }
 
@@ -219,6 +216,7 @@ EXPECTED = {
     "independent_needs_support": "independent_reader",
     "borderline_then_pass": "independent_reader",
     "borderline_then_fail": "emerging_decoder",
+    "no_response": "emerging_decoder",
     "insufficient_data": None,
 }
 

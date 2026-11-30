@@ -8,8 +8,8 @@ bank, or, at the end, store the profiles that `build_profiles` returns. A restar
 session, because nothing lives in memory between calls.
 
 Stage 1 starts with the preamble from config (stage1.preamble: mic check, then the practice
-item). Those answers are stored but never enter a score. An unscorable answer is offered again
-while `should_retry` allows it, before the state machine is asked for anything new.
+item). Those answers are stored but never enter a score. Every answer is scored (correct or
+wrong): no answer counts as wrong with reason no_response, and no item is ever offered again.
 
 Only word-level results and metrics are stored, never audio.
 """
@@ -34,14 +34,12 @@ from app.assessment.profile_models import LearnerProfile as LearnerProfileModel
 from app.assessment.scoring import (
     ItemPool,
     ItemResult,
+    ScoreReason,
     SpeechInput,
     SpeechWord,
-    UnscorableReason,
-    Verdict,
     make_item_result,
     score_speech_response,
     score_tap_response,
-    should_retry,
     to_item_response_row,
 )
 from app.assessment.state_machine import (
@@ -51,7 +49,6 @@ from app.assessment.state_machine import (
     ExtraReason,
     Finish,
     PassageMetrics,
-    RepeatMicCheck,
     ServeExtraItems,
     ServeItems,
     StageComplete,
@@ -173,7 +170,6 @@ class PassageResultIn:
     long_pause_total_ms: int = 0
     self_correction_count: int = 0
     time_to_first_speech_ms: int | None = None
-    unscorable_reason: str | None = None
     error_events: Sequence[Mapping[str, Any]] = ()
 
 
@@ -216,7 +212,7 @@ class Progress:
 
 @dataclass(frozen=True)
 class Step:
-    kind: str  # mic_check, practice, item, stage_transition, repeat_mic_check, finished
+    kind: str  # mic_check, practice, item, stage_transition, finished
     item: ServedItem | None = None
     progress: Progress | None = None
     decision: Decision | None = None
@@ -226,7 +222,6 @@ class Step:
 class Submitted:
     response_id: int
     status: ResponseStatus
-    retry_needed: bool
     duplicate: bool
 
 
@@ -359,18 +354,21 @@ def _item_result(row: _Row, cfg: Mapping[str, Any]) -> ItemResult | None:
         task, stage, level, item_id = cfg["stage5"]["task_code"], 5, None, r.question_id
     else:
         return None
-    reason = ev.get("unscorable_reason")
+    # Rows stored before every answer was scored may hold an older status and an
+    # "unscorable_reason"; that key is not read, and such a row never enters a score.
+    status = ResponseStatus(r.status)
+    reason = ev.get("reason") if status is ResponseStatus.SCORED and r.correct is False else None
     return ItemResult(
         item_id=item_id,
         stage_run_id=row.run.id,
         task_code=task,
         stage_no=stage,
         level=level,
-        status=ResponseStatus(r.status),
+        status=status,
         correct=r.correct,
         response_time_ms=r.response_time_ms,
         attempt_no=r.attempt_no,
-        unscorable_reason=UnscorableReason(reason) if reason else None,
+        reason=ScoreReason(reason) if reason else None,
         chosen_option=ev.get("chosen_option"),
         said_word=asr.get("said_word"),
         asr_confidence=asr.get("asr_confidence"),
@@ -381,9 +379,11 @@ def _item_result(row: _Row, cfg: Mapping[str, Any]) -> ItemResult | None:
 def _passage_reading(row: _Row) -> PassageReading:
     r, ev, m = row.response, row.events, row.response.asr_json or {}
     status = ResponseStatus(r.status)
+    no_response = status is ResponseStatus.SCORED and ev.get("reason") == ScoreReason.NO_RESPONSE
     return PassageReading(
         metrics=PassageMetrics(
-            words_total=m.get("words_total", 0),
+            # Nothing read: every word of the passage counts as not read correctly.
+            words_total=row.passage.word_count if no_response else m.get("words_total", 0),
             words_correct=m.get("words_correct", 0),
             wpm=m.get("wpm", 0),
             long_pauses=m.get("long_pauses", 0),
@@ -436,7 +436,6 @@ def _state(loaded: _Loaded) -> AssessmentState:
         results=tuple(_results(loaded)),
         passages=tuple(_passage_reading(row).metrics for row in _passage_rows(loaded)),
         stage_results=_stage_results(loaded),
-        stage1_repeats=max(0, len(loaded.runs_of(1)) - 1),
     )
 
 
@@ -651,21 +650,14 @@ def _step_for(loaded: _Loaded, served: ServedItem) -> Step:
     return Step(kind, served, _progress(loaded, served, False))
 
 
-def _preamble_kind(loaded: _Loaded, pool: str, run: StageRun) -> str:
-    first = run.id == loaded.runs_of(1)[0].id
-    return "repeat_mic_check" if pool == "mic_check" and not first else pool
-
-
 def _preamble_step(db: Session, loaded: _Loaded) -> Step | None:
-    """Mic check (and, in the first run, the practice item) before Stage 1 items."""
+    """Mic check, then the practice item, before the Stage 1 items. Each is served once."""
     run = loaded.open_run(1)
-    if run is None:
+    # Only the first Stage 1 run has a preamble (older sessions may hold a repeated run).
+    if run is None or run.id != loaded.runs_of(1)[0].id:
         return None
-    # The first run has the whole preamble; a repeated Stage 1 runs the mic check again.
-    first = run.id == loaded.runs_of(1)[0].id
-    steps = list(loaded.cfg["stage1"]["preamble"]) if first else ["mic_check"]
     done = {row.item.pool for row in loaded.rows_in(run) if loaded.is_preamble(row)}
-    for pool in steps:
+    for pool in loaded.cfg["stage1"]["preamble"]:
         if pool in done:
             continue
         item = db.scalars(
@@ -674,26 +666,8 @@ def _preamble_step(db: Session, loaded: _Loaded) -> Step | None:
         if item is None:
             raise ContentExhausted(f"The content bank has no {pool} item.", pool=pool)
         served = _serve_item(item, 1, (ItemPool.CORE, None, False), run)
-        return Step(_preamble_kind(loaded, pool, run), served, _progress(loaded, served, True))
+        return Step(pool, served, _progress(loaded, served, True))
     return None
-
-
-def _retry_step(db: Session, loaded: _Loaded) -> Step | None:
-    """Offer the last answer again while it was unscorable and a retry is allowed."""
-    if not loaded.rows:
-        return None
-    last = loaded.rows[-1]
-    if last.item is None or last.run.outcome is not None:
-        return None
-    result = _item_result(last, loaded.cfg)
-    if result is None or not should_retry(result, loaded.cfg):
-        return None
-    how = (result.pool, None, False)
-    served = _serve_item(last.item, last.item.stage_no, how, last.run, result.attempt_no + 1)
-    if loaded.is_preamble(last):
-        kind = _preamble_kind(loaded, last.item.pool, last.run)
-        return Step(kind, served, _progress(loaded, served, True))
-    return Step("item", served, _progress(loaded, served, False))
 
 
 _CHECK_AGAIN = "check_again"
@@ -729,7 +703,7 @@ def _advance(db: Session, loaded: _Loaded) -> Step:
     """Work out the next step, storing the stage outcomes the state machine produces on the way."""
     if loaded.session.status != IN_PROGRESS:
         return Step("finished", decision=_stored_decision(loaded.session))
-    for check in (_retry_step, _preamble_step, _check_again_step):
+    for check in (_preamble_step, _check_again_step):
         step = check(db, loaded)
         if step is not None:
             return step
@@ -738,12 +712,6 @@ def _advance(db: Session, loaded: _Loaded) -> Step:
         match action:
             case StageComplete():
                 _record_stage(db, loaded, action)
-            case RepeatMicCheck():
-                run = StageRun(session_id=loaded.session.id, stage_no=1, started_at=_now())
-                db.add(run)
-                db.flush()
-                loaded.runs.append(run)
-                return _preamble_step(db, loaded)
             case ServeExtraItems(reason=ExtraReason.BORDERLINE):
                 _remember_check_again(db, loaded, action)
                 return _step_for(loaded, _pick(db, loaded, action))
@@ -791,9 +759,7 @@ def next_step(db: Session, session_id: int) -> Step:
 
 
 def _as_submitted(row: _Row, loaded: _Loaded, duplicate: bool) -> Submitted:
-    result = _item_result(row, loaded.cfg)
-    retry = result is not None and should_retry(result, loaded.cfg)
-    return Submitted(row.response.id, ResponseStatus(row.response.status), retry, duplicate)
+    return Submitted(row.response.id, ResponseStatus(row.response.status), duplicate)
 
 
 def submit_response(db: Session, session_id: int, body: ResponseIn) -> Submitted:
@@ -859,10 +825,11 @@ def _store_response(db: Session, loaded: _Loaded, served: ServedItem, body: Resp
         raise InvalidResponse("Send at most one of chosen_option, speech_result, passage_result.")
 
     if served.target == PASSAGE:
-        response = _passage_response(served, body, run)
+        passage = db.get(Passage, served.item_id)
+        response = _passage_response(served, body, run, passage)
         db.add(response)
         db.flush()
-        return _Row(response, run, passage=db.get(Passage, served.item_id))
+        return _Row(response, run, passage=passage)
 
     if served.target == QUESTION:
         question = db.get(ComprehensionQuestion, served.item_id)
@@ -889,8 +856,8 @@ def _store_response(db: Session, loaded: _Loaded, served: ServedItem, body: Resp
         if body.chosen_option or body.passage_result:
             raise InvalidResponse("A spoken item takes speech_result.")
         sr = body.speech_result
-        if sr is None:
-            verdict = Verdict(status=ResponseStatus.SKIPPED)
+        if sr is None:  # nothing heard after the move-closer prompt
+            verdict = score_speech_response("", [], SpeechInput([], 0), cfg)
         else:
             speech = SpeechInput(list(sr.words), sr.speech_duration_ms, sr.noise_flag)
             verdict = score_speech_response(
@@ -927,21 +894,25 @@ def _sql_nulls(values: dict[str, Any]) -> dict[str, Any]:
     return {k: null() if k.endswith("_json") and v is None else v for k, v in values.items()}
 
 
-def _passage_response(served: ServedItem, body: ResponseIn, run: StageRun) -> ItemResponse:
+def _passage_response(
+    served: ServedItem, body: ResponseIn, run: StageRun, passage: Passage
+) -> ItemResponse:
+    """A passage reading is always scored. With no reading (no passage_result), none of the
+    passage's words were read: words_correct and wpm are 0 and the reason is no_response."""
     pr = body.passage_result
     if body.chosen_option or body.speech_result:
         raise InvalidResponse("A passage reading takes passage_result.")
     events: dict[str, Any] = {"extra_for_stage": served.extra_for_stage}
     if served.is_replacement:
         events["is_replacement"] = True
+    metrics: dict[str, Any] = {}
     if pr is None:
-        status, metrics = ResponseStatus.SKIPPED, {}
+        # No speech model ran, so asr_json stays empty; `_passage_reading` reads it as 0 of the
+        # passage's words.
+        events["reason"] = ScoreReason.NO_RESPONSE.value
     else:
         if not 0 <= pr.words_correct <= pr.words_total:
             raise InvalidResponse("words_correct must be between 0 and words_total.")
-        status = ResponseStatus.UNSCORABLE if pr.unscorable_reason else ResponseStatus.SCORED
-        if pr.unscorable_reason:
-            events["unscorable_reason"] = UnscorableReason(pr.unscorable_reason).value
         if pr.error_events:
             events["error_events"] = _error_events(pr.error_events)
         metrics = {
@@ -958,7 +929,7 @@ def _passage_response(served: ServedItem, body: ResponseIn, run: StageRun) -> It
     return ItemResponse(
         stage_run_id=run.id,
         passage_id=served.item_id,
-        status=status,
+        status=ResponseStatus.SCORED,
         correct=None,
         response_time_ms=body.response_time_ms,
         attempt_no=body.attempt_no,

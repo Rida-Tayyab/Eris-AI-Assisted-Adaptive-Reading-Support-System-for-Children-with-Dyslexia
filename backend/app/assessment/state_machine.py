@@ -10,18 +10,15 @@ in (assessment_config.json). The only literals in this file are the stage number
 
 How the caller drives it
 ------------------------
-* Item results are the D2-1 `ItemResult` (app.assessment.scoring). Pass every stored attempt of
-  the session; `counted_results` picks the one that counts for each item. Retries of an unusable
-  answer (`should_retry`) happen before the next call.
+* Item results are the D2-1 `ItemResult` (app.assessment.scoring). Every answer is scored
+  (correct or wrong; no response is wrong), so an item is never served again. Pass every stored
+  result of the session; `counted_results` picks the one that counts for each item.
 * `ServeItems` / `ServeExtraItems`: fetch those items from the content bank (excluding items
   already used), present them, and add one `ItemResult` per item (stage 3 and 4 passages add a
-  `PassageMetrics` instead). Results from `ServeExtraItems` carry `pool=ItemPool.EXTRA`, or
-  `ItemPool.SPARE` when `reason` is `REPLACEMENT`; passages carry `extra_for_stage` and, for a
-  replacement, `is_replacement=True`. Every one counts toward its configured limit, whatever its
-  status.
+  `PassageMetrics` instead). Results from `ServeExtraItems` carry `pool=ItemPool.EXTRA`;
+  passages carry `extra_for_stage` and, for a replacement, `is_replacement=True`. Every one
+  counts toward its configured limit.
 * `StageComplete`: store the stage outcome in `state.stage_results`, then call again.
-* `RepeatMicCheck`: add one to `stage1_repeats`, run the mic check, and record the repeated
-  stage 1 under a new, higher `stage_run_id`. Keep the earlier results.
 * `Finish`: store the decision. Nothing more is served.
 
 Results describe reading-support needs only; they are not a clinical assessment.
@@ -48,12 +45,12 @@ class AssessmentOutcome(StrEnum):
     STOPPED_AT_GATE = (
         "stopped_at_gate"  # a stage from 1 to 4 was not passed; later stages not served
     )
-    INSUFFICIENT_DATA = "insufficient_data"  # not enough usable answers to place the child
+    INSUFFICIENT_DATA = "insufficient_data"  # no passage with any words to measure
 
 
 class ExtraReason(StrEnum):
     BORDERLINE = "borderline"  # score inside the check-again zone
-    REPLACEMENT = "replacement"  # replaces an item that could not be scored
+    REPLACEMENT = "replacement"  # replaces a passage with no words to measure
 
 
 # ---------------------------------------------------------------- state (input)
@@ -96,7 +93,6 @@ class AssessmentState:
     results: tuple[ItemResult, ...] = ()
     passages: tuple[PassageMetrics, ...] = ()
     stage_results: Mapping[int, StageResult] = field(default_factory=dict)
-    stage1_repeats: int = 0
 
     @property
     def current_stage(self) -> int | None:
@@ -114,14 +110,6 @@ class AssessmentState:
             and (task_code is None or r.task_code == task_code)
             and (pool is None or r.pool is pool)
         ]
-
-    def current_run_results(self, stage: int) -> list[ItemResult]:
-        """Results of the stage run in progress; empty until a repeated stage 1 has started."""
-        stage_results = [r for r in self.results if r.stage_no == stage]
-        runs = {r.stage_run_id for r in stage_results}
-        if not runs or (stage == STAGE_1 and len(runs) <= self.stage1_repeats):
-            return []
-        return counted_results(r for r in stage_results if r.stage_run_id == max(runs))
 
     def extra_items_used(self, stage: int) -> int:
         """Check-again extras (items or passages) used in a stage; replacements not included."""
@@ -149,11 +137,6 @@ class ServeExtraItems:
     count: int
     level: int | None = None
     reason: ExtraReason = ExtraReason.BORDERLINE
-
-
-@dataclass(frozen=True)
-class RepeatMicCheck:
-    reason: str = StageOutcome.INSUFFICIENT_DATA.value
 
 
 @dataclass(frozen=True)
@@ -185,7 +168,7 @@ class Finish:
     decision: Decision
 
 
-Action = ServeItems | ServeExtraItems | RepeatMicCheck | StageComplete | Finish
+Action = ServeItems | ServeExtraItems | StageComplete | Finish
 
 
 # ------------------------------------------------------------------ shared helpers
@@ -267,19 +250,14 @@ def _insufficient(state: AssessmentState, stage: int, **detail: Any) -> StageCom
 
 def _stage1(state: AssessmentState, cfg: Mapping[str, Any]) -> Action:
     c = cfg["stage1"]
-    run = state.current_run_results(STAGE_1)
     for task in c["task_order"]:
-        served = sum(1 for r in run if r.task_code == task and r.pool is ItemPool.CORE)
-        missing = c["item_counts"][task] - served
+        missing = c["item_counts"][task] - len(state.results_for(STAGE_1, task, ItemPool.CORE))
         if missing > 0:
             return ServeItems(task, missing)
 
     summary = summarize(state.results_for(STAGE_1))
-    if summary.n_scorable < c["min_scorable_items"]:
-        if state.stage1_repeats < c["max_stage_repeats_on_insufficient_data"]:
-            return RepeatMicCheck()
+    if not summary.n_scorable:  # only possible with rows stored before every answer was scored
         return _insufficient(state, STAGE_1)
-
     extras_left = c["extra_items_on_borderline"] - state.extra_items_used(STAGE_1)
     extras, passed, in_zone = _gate(
         _accuracy(summary),
@@ -296,55 +274,27 @@ def _stage1(state: AssessmentState, cfg: Mapping[str, Any]) -> Action:
 # ------------------------------------------------------------------------- stage 2
 
 
-class _Level(StrEnum):
-    PASS = "pass"
-    FAIL = "fail"
-    UNDECIDED = "undecided"
-
-
 @dataclass(frozen=True)
 class _Ladder:
     highest_passed: int
     failed_level: int | None
-    undecided: bool
     pending: Action | None
 
 
-def _level_status(results: list[ItemResult], c: Mapping[str, Any]) -> _Level:
-    """Unscorable and skipped words are never wrong: a level fails only when too many words
-    are wrong for it to be passed, and stays undecided while unscorable words leave it open."""
-    s = summarize(results)
-    if s.n_correct >= c["level_pass_min_correct"]:
-        return _Level.PASS
-    if s.n_scorable - s.n_correct > c["words_per_level"] - c["level_pass_min_correct"]:
-        return _Level.FAIL
-    return _Level.UNDECIDED
-
-
 def _walk_ladder(state: AssessmentState, c: Mapping[str, Any]) -> _Ladder:
+    """Climb the levels. Every word is scored, so once a level's words are all served the level
+    is passed (enough correct) or failed; the first failed level ends the climb."""
     highest = 0
     for level in c["levels"]:
         task = c["level_task"][str(level)]
         core = state.results_for(STAGE_2, task, ItemPool.CORE)
         if len(core) < c["words_per_level"]:
-            return _Ladder(
-                highest, None, False, ServeItems(task, c["words_per_level"] - len(core), level)
-            )
+            return _Ladder(highest, None, ServeItems(task, c["words_per_level"] - len(core), level))
         counted = core + state.results_for(STAGE_2, task, ItemPool.SPARE)
-        status = _level_status(counted, c)
-        if status is _Level.UNDECIDED:
-            spare_left = c["spare_words_per_level"] - len(
-                state.results_for(STAGE_2, task, ItemPool.SPARE)
-            )
-            if spare_left > 0:
-                need = min(spare_left, c["words_per_level"] - summarize(counted).n_scorable)
-                pending = ServeExtraItems(STAGE_2, task, need, level, ExtraReason.REPLACEMENT)
-                return _Ladder(highest, None, False, pending)
-            return _Ladder(highest, None, True, None)
-        if status is _Level.FAIL:
-            return _Ladder(highest, level, False, None)
+        if summarize(counted).n_correct < c["level_pass_min_correct"]:
+            return _Ladder(highest, level, None)
         highest = level
-    return _Ladder(highest, None, False, None)
+    return _Ladder(highest, None, None)
 
 
 def _stage2(state: AssessmentState, cfg: Mapping[str, Any]) -> Action:
@@ -352,8 +302,6 @@ def _stage2(state: AssessmentState, cfg: Mapping[str, Any]) -> Action:
     ladder = _walk_ladder(state, c)
     if ladder.pending:
         return ladder.pending
-    if ladder.undecided:
-        return _insufficient(state, STAGE_2, decoding_level=ladder.highest_passed)
     ladder_words = summarize(
         r
         for r in state.results_for(STAGE_2)
@@ -370,15 +318,11 @@ def _stage2(state: AssessmentState, cfg: Mapping[str, Any]) -> Action:
         return ServeItems(task, c["nonword_items"] - len(core))
     spares = state.results_for(STAGE_2, task, ItemPool.SPARE)
     extras_used = state.extra_items_used(STAGE_2)
+    # Borderline extras come from the spare nonwords (stage2.spare_nonword_items).
     reserve_left = c["spare_nonword_items"] - len(spares) - extras_used
-    replace = c["nonword_items"] - summarize(core + spares).n_scorable
-    if replace > 0 and reserve_left > 0:
-        return ServeExtraItems(
-            STAGE_2, task, min(replace, reserve_left), reason=ExtraReason.REPLACEMENT
-        )
 
     summary = summarize(state.results_for(STAGE_2, task))
-    if summary.n_scorable < c["min_scorable_nonwords"]:
+    if not summary.n_scorable:  # only possible with rows stored before every answer was scored
         if not ladder_ok:  # the ladder has already decided the stage
             return _done(state, STAGE_2, False, _accuracy(ladder_words), False, **detail)
         return _insufficient(state, STAGE_2, **detail)
@@ -525,29 +469,16 @@ def _stage4(state: AssessmentState, cfg: Mapping[str, Any]) -> Action:
 
 
 def _stage5(state: AssessmentState, cfg: Mapping[str, Any]) -> Action:
-    """Comprehension sets the status only. A question that could not be scored is replaced from
-    the spare questions; if the answers still cannot settle the status, the stage is
-    insufficient_data and comprehension is reported as not assessed."""
+    """Comprehension sets the status only: good with at least stage5.good_min_correct right
+    answers out of stage5.questions, needs support otherwise. Every answer is scored."""
     c = cfg["stage5"]
     core = state.results_for(STAGE_5, pool=ItemPool.CORE)
     if len(core) < c["questions"]:
         return ServeItems(c["task_code"], c["questions"] - len(core), _decoding_level(state, cfg))
-    spares = state.results_for(STAGE_5, pool=ItemPool.SPARE)
-    s = summarize(core + spares)
-    good = s.n_correct >= c["good_min_correct"]
-    out_of_reach = s.n_scorable - s.n_correct > c["questions"] - c["good_min_correct"]
-    if good or out_of_reach:
-        return _done(state, STAGE_5, good, _accuracy(s), False)
-    spare_left = c["spare_questions"] - len(spares)
-    if spare_left > 0:
-        return ServeExtraItems(
-            STAGE_5,
-            c["task_code"],
-            min(spare_left, c["questions"] - s.n_scorable),
-            _decoding_level(state, cfg),
-            ExtraReason.REPLACEMENT,
-        )
-    return _insufficient(state, STAGE_5)
+    s = summarize(core)
+    if not s.n_scorable:  # only possible with rows stored before every answer was scored
+        return _insufficient(state, STAGE_5)
+    return _done(state, STAGE_5, s.n_correct >= c["good_min_correct"], _accuracy(s), False)
 
 
 # ------------------------------------------------------------------- decision, driver

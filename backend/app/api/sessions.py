@@ -22,9 +22,7 @@ from app.db.session import get_db
 
 router = APIRouter(prefix="/sessions", tags=["assessment-sessions"])
 
-StepKind = Literal[
-    "mic_check", "practice", "item", "stage_transition", "repeat_mic_check", "finished"
-]
+StepKind = Literal["mic_check", "practice", "item", "stage_transition", "finished"]
 ErrorTypeName = Literal[
     "phonological_substitution",
     "visual_reversal",
@@ -87,10 +85,6 @@ class PassageResultIn(_Strict):
     long_pause_total_ms: int = Field(0, ge=0)
     self_correction_count: int = Field(0, ge=0)
     time_to_first_speech_ms: int | None = Field(None, ge=0)
-    unscorable_reason: (
-        Literal["no_speech", "too_short", "low_confidence", "noisy_audio", "too_many_words"]
-        | None
-    ) = None
     asr_model: str = Field(min_length=1)
     pipeline_version: str = Field(min_length=1)
     error_events: list[ErrorEventIn] = []
@@ -159,8 +153,10 @@ class SessionStarted(BaseModel):
 
 class ResponseStored(BaseModel):
     response_id: int
-    status: Literal["scored", "unscorable", "skipped"]
-    retry_needed: bool = Field(description="Offer the same item again with attempt_no + 1.")
+    status: str = Field(
+        description="Always 'scored': every answer is correct or wrong. Only an answer stored "
+        "before that rule and sent again may show an older value."
+    )
     duplicate: bool = Field(description="This answer was already stored; nothing was added.")
 
 
@@ -338,7 +334,6 @@ def submit(session_id: int, body: ResponseBody, db: DB) -> ResponseStored:
     return ResponseStored(
         response_id=stored.response_id,
         status=stored.status.value,
-        retry_needed=stored.retry_needed,
         duplicate=stored.duplicate,
     )
 

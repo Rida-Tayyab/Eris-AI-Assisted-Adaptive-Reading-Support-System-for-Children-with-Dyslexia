@@ -13,8 +13,9 @@ input objects; ids and timestamps are passed in by the caller. Every threshold a
 (confidence rule, error evidence, instructional focus, reading environment) is read from the
 config (assessment_config.json, section "profile_builder").
 
-Unscorable and skipped responses never enter a score, an n_scorable or an error count. The
-profiles describe current reading behaviour only.
+Every response is scored (correct or wrong). A response stored before that rule with another
+status never enters a score, an n_scorable or an error count; n_unscorable counts those only.
+The profiles describe current reading behaviour only.
 """
 import math
 from collections import Counter
@@ -482,7 +483,7 @@ def build_skill_profile(
         if s in evidence.stage_results
         and evidence.stage_results[s].outcome in (StageOutcome.PASS, StageOutcome.FAIL)
     ]
-    n_unscorable = sum(1 for r in counted if r.status is ResponseStatus.UNSCORABLE) + sum(
+    n_unscorable = sum(1 for r in counted if r.status is not ResponseStatus.SCORED) + sum(
         1 for p in evidence.passages if not p.metrics.usable
     )
     return SkillProfileSnapshot(
