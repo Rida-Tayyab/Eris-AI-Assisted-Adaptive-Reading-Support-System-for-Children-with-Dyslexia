@@ -252,8 +252,8 @@ def _usable(passages: Iterable[PassageReading]) -> list[PassageReading]:
 
 
 def _stage3_passages(evidence: AssessmentEvidence) -> list[PassageReading]:
-    """The passages Stage 3 decided on: the planned one and its own extras (as D2-2)."""
-    return [p for p in evidence.passages if p.metrics.extra_for_stage in (None, 3)]
+    """The passages Stage 3 decided on: every passage read (no extra passages since ASM-3)."""
+    return list(evidence.passages)
 
 
 # --- Error events ------------------------------------------------------------------------------
@@ -314,7 +314,7 @@ def _stage_outcomes(evidence: AssessmentEvidence) -> StageOutcomes:
         entries[f"s{s}"] = StageOutcomeEntry(
             outcome=_OUTCOME[r.outcome],
             score=_round3(r.score),
-            extra_items_used=r.extra_items_used,
+            extra_items_used=False,  # no extra items are served since ASM-3
             duration_ms=evidence.stage_durations_ms.get(s),
         )
     return StageOutcomes(**entries)

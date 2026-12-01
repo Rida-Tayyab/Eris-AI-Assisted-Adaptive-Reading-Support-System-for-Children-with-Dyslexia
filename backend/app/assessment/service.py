@@ -46,10 +46,8 @@ from app.assessment.state_machine import (
     STAGES,
     AssessmentState,
     Decision,
-    ExtraReason,
     Finish,
     PassageMetrics,
-    ServeExtraItems,
     ServeItems,
     StageComplete,
     StageResult,
@@ -74,11 +72,11 @@ IN_PROGRESS = "in_progress"
 FINISHED = "finished"  # the state machine reached its decision and the profiles are stored
 STOPPED_EARLY = "stopped_early"  # ended before a decision; no profiles, learner unchanged
 
-# Content-bank pool (D1-4 seed, items.pool) each kind of request is drawn from.
-# Stage 1: planned items come from "core", check-again extras from "reserve".
-# Stage 2: ladder words from "ladder", nonwords from "nonword", replacements and extras "spare".
-_STAGE1_POOLS = {"core": "core", "extra": "reserve"}
-_STAGE2_POOLS = {"ladder": "ladder", "nonword": "nonword", "extra": "spare"}
+# Content-bank pool (D1-4 seed, items.pool) each request is drawn from: Stage 1 items from
+# "core", Stage 2 ladder words from "ladder" and nonwords from "nonword". The seed's "reserve" and
+# "spare" items are no longer served: every stage serves its planned items only (ASM-3).
+_STAGE1_POOL = "core"
+_STAGE2_POOLS = {"ladder": "ladder", "nonword": "nonword"}
 
 ITEM, PASSAGE, QUESTION = "item", "passage", "question"
 
@@ -196,10 +194,6 @@ class ServedItem:
     attempt_no: int
     prompt: dict[str, Any]
     options: list[Any] | None
-    # How it was served (stored with the answer so the state can be rebuilt).
-    pool: ItemPool = ItemPool.CORE
-    extra_for_stage: int | None = None
-    is_replacement: bool = False
     stage_run_id: int = 0
 
 
@@ -389,8 +383,6 @@ def _passage_reading(row: _Row) -> PassageReading:
             wpm=m.get("wpm", 0),
             long_pauses=m.get("long_pauses", 0),
             status=status,
-            extra_for_stage=ev.get("extra_for_stage"),
-            is_replacement=ev.get("is_replacement", False),
         ),
         passage_id=str(r.passage_id),
         passage_level=row.passage.level,
@@ -426,7 +418,6 @@ def _stage_results(loaded: _Loaded) -> dict[int, StageResult]:
             StageOutcome(run.outcome),
             s.get("score"),
             s.get("borderline", False),
-            s.get("extra_items_used", False),
         )
     return out
 
@@ -462,7 +453,6 @@ def _record_stage(db: Session, loaded: _Loaded, action: StageComplete) -> None:
     run.score_json = {
         "score": action.score,
         "borderline": action.borderline,
-        "extra_items_used": action.extra_items_used,
         "detail": dict(action.detail),
     }
     # A stage with no answers of its own (Stage 4 is computed from the Stage 3 recording) has no
@@ -475,9 +465,7 @@ def _record_stage(db: Session, loaded: _Loaded, action: StageComplete) -> None:
 # --- Picking items from the content bank -------------------------------------------------------
 
 
-def _stage_of(action: ServeItems | ServeExtraItems, cfg: Mapping[str, Any]) -> int:
-    if isinstance(action, ServeExtraItems):
-        return action.stage
+def _stage_of(action: ServeItems, cfg: Mapping[str, Any]) -> int:
     if action.task_code == cfg["stage3"]["task_code"]:
         return 3
     if action.task_code == cfg["stage5"]["task_code"]:
@@ -485,32 +473,16 @@ def _stage_of(action: ServeItems | ServeExtraItems, cfg: Mapping[str, Any]) -> i
     return 1 if action.task_code in cfg["stage1"]["task_order"] else 2
 
 
-def _pool_for(action, stage: int, cfg: Mapping[str, Any]) -> str:
-    extra = isinstance(action, ServeExtraItems)
+def _pool_for(action: ServeItems, stage: int, cfg: Mapping[str, Any]) -> str:
     if stage == 1:
-        return _STAGE1_POOLS["extra" if extra else "core"]
-    if extra:
-        return _STAGE2_POOLS["extra"]
+        return _STAGE1_POOL
     nonword = action.task_code == cfg["stage2"]["nonword_task"]
     return _STAGE2_POOLS["nonword" if nonword else "ladder"]
 
 
-def _how_served(action) -> tuple[ItemPool, int | None, bool]:
-    if isinstance(action, ServeItems):
-        return ItemPool.CORE, None, False
-    replacement = action.reason is ExtraReason.REPLACEMENT
-    return (ItemPool.SPARE if replacement else ItemPool.EXTRA), action.stage, replacement
-
-
-def _used(loaded: _Loaded, target: str, stage: int) -> set[int]:
-    """Targets already answered. A repeated Stage 1 serves its items again, so only its current
-    run counts there."""
-    if stage == 1:
-        run = loaded.open_run(1)
-        rows = loaded.rows_in(run) if run else []
-    else:
-        rows = loaded.rows
-    return {row.target[1] for row in rows if row.target[0] == target}
+def _used(loaded: _Loaded, target: str) -> set[int]:
+    """Targets already answered in this session (no item is ever served twice)."""
+    return {row.target[1] for row in loaded.rows if row.target[0] == target}
 
 
 def _item_payload(item: Item) -> tuple[str, dict[str, Any], list[Any] | None]:
@@ -522,31 +494,26 @@ def _item_payload(item: Item) -> tuple[str, dict[str, Any], list[Any] | None]:
     return p.get("response_type", "speech"), prompt, p.get("options")
 
 
-def _serve_item(item: Item, stage: int, how, run: StageRun, attempt: int = 1) -> ServedItem:
+def _serve_item(item: Item, stage: int, run: StageRun) -> ServedItem:
     response_type, prompt, options = _item_payload(item)
-    pool, extra_for, replacement = how
     return ServedItem(
-        ITEM, item.id, item.task_code, stage, response_type, attempt, prompt, options,
-        pool, extra_for, replacement, run.id,
+        ITEM, item.id, item.task_code, stage, response_type, 1, prompt, options, run.id
     )
 
 
-def _serve_passage(passage: Passage, how, run: StageRun, cfg) -> ServedItem:
-    pool, extra_for, replacement = how
+def _serve_passage(passage: Passage, run: StageRun, cfg) -> ServedItem:
     return ServedItem(
         PASSAGE, passage.id, cfg["stage3"]["task_code"], run.stage_no, "passage", 1,
         {"title": passage.title, "text": passage.text, "word_count": passage.word_count}, None,
-        pool, extra_for, replacement, run.id,
+        run.id,
     )
 
 
-def _serve_question(question: ComprehensionQuestion, how, run: StageRun, cfg) -> ServedItem:
-    pool, extra_for, replacement = how
+def _serve_question(question: ComprehensionQuestion, run: StageRun, cfg) -> ServedItem:
     options = [{"id": o["id"], "text": o["text"]} for o in question.options_json]
     return ServedItem(
         QUESTION, question.id, cfg["stage5"]["task_code"], 5, "choice", 1,
-        {"question": question.question, "type": question.type}, options,
-        pool, extra_for, replacement, run.id,
+        {"question": question.question, "type": question.type}, options, run.id,
     )
 
 
@@ -554,18 +521,16 @@ def _comprehension_passage(loaded: _Loaded) -> int | None:
     """The passage the questions are about: the first usable Stage 3 passage (as D2-3 reports
     in connected_text.passage_id)."""
     for row in _passage_rows(loaded):
-        reading = _passage_reading(row)
-        if reading.metrics.usable and reading.metrics.extra_for_stage in (None, 3):
+        if _passage_reading(row).metrics.usable:
             return row.response.passage_id
     return None
 
 
-def _pick(db: Session, loaded: _Loaded, action) -> ServedItem:
+def _pick(db: Session, loaded: _Loaded, action: ServeItems) -> ServedItem:
     cfg = loaded.cfg
     stage = _stage_of(action, cfg)
-    how = _how_served(action)
     if stage in (3, 4):
-        used = _used(loaded, PASSAGE, stage)
+        used = _used(loaded, PASSAGE)
         query = select(Passage).where(Passage.active.is_(True), Passage.level == action.level)
         if used:
             query = query.where(Passage.id.not_in(used))
@@ -575,10 +540,10 @@ def _pick(db: Session, loaded: _Loaded, action) -> ServedItem:
                 f"The content bank has no unused passage at level {action.level}.",
                 task_code=action.task_code,
             )
-        return _serve_passage(passage, how, _open_run(db, loaded, stage), cfg)
+        return _serve_passage(passage, _open_run(db, loaded, stage), cfg)
     if stage == 5:
         passage_id = _comprehension_passage(loaded)
-        used = _used(loaded, QUESTION, stage)
+        used = _used(loaded, QUESTION)
         query = select(ComprehensionQuestion).where(
             ComprehensionQuestion.passage_id == passage_id
         )
@@ -591,9 +556,9 @@ def _pick(db: Session, loaded: _Loaded, action) -> ServedItem:
                 task_code=action.task_code,
                 passage_id=passage_id,
             )
-        return _serve_question(question, how, _open_run(db, loaded, 5), cfg)
+        return _serve_question(question, _open_run(db, loaded, 5), cfg)
 
-    used = _used(loaded, ITEM, stage)
+    used = _used(loaded, ITEM)
     query = (
         select(Item)
         .where(
@@ -612,14 +577,14 @@ def _pick(db: Session, loaded: _Loaded, action) -> ServedItem:
         raise ContentExhausted(
             f"The content bank has no unused {action.task_code} item.", task_code=action.task_code
         )
-    return _serve_item(item, stage, how, _open_run(db, loaded, stage))
+    return _serve_item(item, stage, _open_run(db, loaded, stage))
 
 
 # --- The next step -----------------------------------------------------------------------------
 
 
 def _planned(stage: int, cfg: Mapping[str, Any]) -> int:
-    """Planned number of items in a stage, from config (extras come on top)."""
+    """Number of items in a stage, from config (nothing is served on top)."""
     if stage == 1:
         return sum(cfg["stage1"]["item_counts"].values())
     if stage == 2:
@@ -666,57 +631,24 @@ def _preamble_step(db: Session, loaded: _Loaded) -> Step | None:
         ).first()
         if item is None:
             raise ContentExhausted(f"The content bank has no {pool} item.", pool=pool)
-        served = _serve_item(item, 1, (ItemPool.CORE, None, False), run)
+        served = _serve_item(item, 1, run)
         return Step(pool, served, _progress(loaded, served, True))
     return None
-
-
-_CHECK_AGAIN = "check_again"
-
-
-def _remember_check_again(db: Session, loaded: _Loaded, action: ServeExtraItems) -> None:
-    """The state machine asks for a whole batch of check-again extras and decides again only
-    after all of them. Asked one item at a time, it would decide after the first one, so the
-    batch is kept on the open stage run until it has been served."""
-    run = _open_run(db, loaded, action.stage)
-    target = _state(loaded).extra_items_used(action.stage) + action.count
-    batch = {"task_code": action.task_code, "level": action.level, "target": target}
-    run.score_json = {**(run.score_json or {}), _CHECK_AGAIN: batch}
-    db.flush()
-
-
-def _check_again_step(db: Session, loaded: _Loaded) -> Step | None:
-    """The rest of a check-again batch, served before the state machine is asked again."""
-    state = _state(loaded)
-    stage = state.current_stage
-    run = loaded.open_run(stage) if stage is not None else None
-    batch = (run.score_json or {}).get(_CHECK_AGAIN) if run is not None else None
-    if not batch:
-        return None
-    left = batch["target"] - state.extra_items_used(stage)
-    if left <= 0:
-        return None
-    action = ServeExtraItems(stage, batch["task_code"], left, batch["level"])
-    return _step_for(loaded, _pick(db, loaded, action))
 
 
 def _advance(db: Session, loaded: _Loaded) -> Step:
     """Work out the next step, storing the stage outcomes the state machine produces on the way."""
     if loaded.session.status != IN_PROGRESS:
         return Step("finished", decision=_stored_decision(loaded.session))
-    for check in (_preamble_step, _check_again_step):
-        step = check(db, loaded)
-        if step is not None:
-            return step
+    step = _preamble_step(db, loaded)
+    if step is not None:
+        return step
     for _ in range(len(STAGES) * 2 + 2):
         action = next_action(_state(loaded), loaded.cfg)
         match action:
             case StageComplete():
                 _record_stage(db, loaded, action)
-            case ServeExtraItems(reason=ExtraReason.BORDERLINE):
-                _remember_check_again(db, loaded, action)
-                return _step_for(loaded, _pick(db, loaded, action))
-            case ServeItems() | ServeExtraItems():
+            case ServeItems():
                 return _step_for(loaded, _pick(db, loaded, action))
             case Finish():
                 return Step("finished", decision=action.decision)
@@ -840,7 +772,7 @@ def _store_response(db: Session, loaded: _Loaded, served: ServedItem, body: Resp
         result = make_item_result(
             verdict, item_id=question.id, stage_run_id=run.id, task_code=served.task_code,
             stage_no=5, level=None, response_time_ms=body.response_time_ms,
-            attempt_no=body.attempt_no, pool=served.pool,
+            attempt_no=body.attempt_no,
         )
         values = to_item_response_row(result)
         values.update(item_id=None, question_id=question.id)
@@ -877,7 +809,7 @@ def _store_response(db: Session, loaded: _Loaded, served: ServedItem, body: Resp
     result = make_item_result(
         verdict, item_id=item.id, stage_run_id=run.id, task_code=item.task_code,
         stage_no=item.stage_no, level=item.level, response_time_ms=body.response_time_ms,
-        attempt_no=body.attempt_no, pool=served.pool,
+        attempt_no=body.attempt_no,
     )
     values = to_item_response_row(result, asr_provenance=asr_provenance)
     if asr_provenance and values["asr_json"] is None:
@@ -905,9 +837,7 @@ def _passage_response(
     pr = body.passage_result
     if body.chosen_option or body.speech_result:
         raise InvalidResponse("A passage reading takes passage_result.")
-    events: dict[str, Any] = {"extra_for_stage": served.extra_for_stage}
-    if served.is_replacement:
-        events["is_replacement"] = True
+    events: dict[str, Any] = {}
     metrics: dict[str, Any] = {}
     if pr is None:
         # No speech model ran, so asr_json stays empty; `_passage_reading` reads it as 0 of the
@@ -939,7 +869,7 @@ def _passage_response(
         response_time_ms=body.response_time_ms,
         attempt_no=body.attempt_no,
         asr_json=metrics or null(),
-        events_json=events,
+        events_json=events or null(),
     )
 
 

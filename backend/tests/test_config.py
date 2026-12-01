@@ -25,6 +25,22 @@ REMOVED_BY_ASM_2 = (
 )
 
 
+# Settings removed when every stage got a fixed set of items (ASM-3): no check-again extras,
+# spares or replacement passages are served any more.
+REMOVED_BY_ASM_3 = (
+    "stage1.extra_items_on_borderline",
+    "stage1.extra_item_task",
+    "stage2.extra_items_on_borderline",
+    "stage2.spare_words_per_level",
+    "stage2.spare_nonword_items",
+    "stage3.extra_passages_on_borderline",
+    "stage3.spare_passages",
+    "stage3.max_passages_per_session",
+    "stage4.extra_passages_on_borderline",
+    "stage4.spare_passages",
+)
+
+
 def _has(cfg: dict, path: str) -> bool:
     node = cfg
     for key in path.split("."):
@@ -50,3 +66,16 @@ def test_asr_settings_still_in_use_are_kept():
     # filler_words: scoring. min_audio_ms, silence_rms: the audio pipeline's voice detection
     # (scoring no longer uses min_audio_ms: a short answer is judged like any other).
     assert {"filler_words", "min_audio_ms", "silence_rms"} <= set(asr)
+
+
+def test_settings_for_extra_items_are_gone():
+    cfg = load_config()
+    assert [p for p in REMOVED_BY_ASM_3 if _has(cfg, p)] == []
+    assert set(cfg["provisional"]).isdisjoint(REMOVED_BY_ASM_3)
+
+
+def test_the_band_settings_are_kept():
+    cfg = load_config()
+    assert cfg["borderline"]["resolve_by"] == "lower_level"
+    for stage in ("stage1", "stage2", "stage3", "stage4"):
+        assert cfg[stage]["borderline_margin"] > 0

@@ -175,7 +175,7 @@ def run_session(
     return out(result=result.json())
 
 
-# --- Scenarios (one per final result, plus the check-again, no-response and no-data paths) ----
+# --- Scenarios (one per final result, plus the borderline and no-response paths) ---------------
 
 S1_PASS = {"1A": "cc", "1B": "cc", "1C": "ccc", "1D": "ccc", "1E": "cc"}
 S2_PASS = {"2A": "ccc", "2B": "ccc", "2C": "ccc", "2D": "ccc", "2E": "cccc"}
@@ -192,12 +192,9 @@ SCENARIOS: dict[str, dict] = {
     },
     "independent_good": {**S1_PASS, **S2_PASS, "S3": [GOOD_READ], "S5": "cccc"},
     "independent_needs_support": {**S1_PASS, **S2_PASS, "S3": [GOOD_READ], "S5": "ccww"},
-    # 9 of 12 is on the edge of the check-again zone: two extra 1D items follow.
-    "borderline_then_pass": {
-        "1A": "cc", "1B": "cc", "1C": "ccc", "1D": "cww" + "cc", "1E": "cw",
-        **S2_PASS, "S3": [GOOD_READ], "S5": "cccc",
-    },
-    "borderline_then_fail": {"1A": "cc", "1B": "cc", "1C": "ccc", "1D": "cww" + "ww", "1E": "cw"},
+    # 9 of 12 (75%) is inside the band around the 70% pass mark: the lower level is taken, with
+    # borderline_decision, and no extra item is served.
+    "borderline": {"1A": "cc", "1B": "cc", "1C": "ccc", "1D": "cww", "1E": "cw"},
     # No response to anything: every answer counts as wrong, so Stage 1 is failed.
     "no_response": {"1A": "nn", "1B": "nn", "1C": "nnn", "1D": "nnn", "1E": "nn"},
     # The speech pipeline heard nothing in the passage (words_total=0): treated exactly like no
@@ -212,8 +209,7 @@ EXPECTED = {
     "stage4_fail": "growing_fluency",
     "independent_good": "independent_reader",
     "independent_needs_support": "independent_reader",
-    "borderline_then_pass": "independent_reader",
-    "borderline_then_fail": "emerging_decoder",
+    "borderline": "emerging_decoder",
     "no_response": "emerging_decoder",
     "silent_reading": "developing_reader",
 }

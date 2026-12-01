@@ -49,19 +49,18 @@ from app.assessment.profile_models import (
 )
 from app.assessment.scoring import ItemPool, ItemResult, ScoreReason
 from app.assessment.state_machine import (
+    AssessmentOutcome,
     AssessmentState,
     Decision,
-    ExtraReason,
     Finish,
     PassageMetrics,
-    ServeExtraItems,
     ServeItems,
     StageComplete,
     StageResult,
     next_action,
 )
 from app.config import load_config
-from app.db.enums import ErrorType, ResponseStatus
+from app.db.enums import ErrorType, ResponseStatus, StageOutcome
 
 BASE = load_config()
 FIXTURES = Path(__file__).resolve().parent / "fixtures" / "profiles"
@@ -156,15 +155,12 @@ def drive(script: dict, extra_events: list[ErrorEvent] = (), cfg=None, grade=CHI
     events: list[ErrorEvent] = list(extra_events)
     served_per_task: dict[str, int] = {}
 
-    def serve(task, count, level, pool, extra_for, replacement=False):
+    def serve(task, count, level, pool):
         for _ in range(count):
             assert queues.get(task), f"script has no more answers for {task}"
             answer = queues[task].pop(0)
             if task == "S3":
-                metrics = replace(
-                    answer.metrics, extra_for_stage=extra_for, is_replacement=replacement
-                )
-                readings.append(replace(answer, metrics=metrics))
+                readings.append(answer)
                 continue
             stage = {"S5": 5}.get(task) or int(task[0])
             item_id = len(results) + 1
@@ -214,16 +210,10 @@ def drive(script: dict, extra_events: list[ErrorEvent] = (), cfg=None, grade=CHI
         action = next_action(state, cfg)
         match action:
             case ServeItems():
-                serve(action.task_code, action.count, action.level, ItemPool.CORE, None)
-            case ServeExtraItems():
-                replacement = action.reason is ExtraReason.REPLACEMENT
-                pool = ItemPool.SPARE if replacement else ItemPool.EXTRA
-                serve(
-                    action.task_code, action.count, action.level, pool, action.stage, replacement
-                )
+                serve(action.task_code, action.count, action.level, ItemPool.CORE)
             case StageComplete():
                 stage_results[action.stage] = StageResult(
-                    action.outcome, action.score, action.borderline, action.extra_items_used
+                    action.outcome, action.score, action.borderline
                 )
             case Finish():
                 durations = {s: 60_000 + 1_000 * s for s in stage_results if s != 4}
@@ -544,12 +534,15 @@ def test_answers_stored_with_an_old_unscored_status_are_never_counted():
 
 def test_events_from_an_unusable_passage_are_not_counted():
     bad = passage("passage-bad", 0, 100, wpm=0, status=LEGACY_UNSCORABLE)
-    script = {**S1_PASS, **S2_PASS, "S3": [bad, GOOD_READ], "S5": "cccc"}
-    events = passage_events("passage-bad", omission=5) + passage_events("passage-4a", omission=1)
-    p = build(drive(script, events))
-    assert p.error_profile.counts_json.omission.count == 1
+    # Nothing replaces it (ASM-3): Stage 3 fails with no score, and its events are not counted.
+    script = {**S1_PASS, **S2_PASS, "S3": [bad]}
+    p = build(drive(script, passage_events("passage-bad", omission=5)))
+    assert p.error_profile.counts_json.omission.count == 0
     ct = p.skill_profile.skills.connected_text
-    assert (ct.words_read, ct.n_unscorable, ct.passage_id) == (100, 1, "passage-4a")
+    assert (ct.score, ct.words_read, ct.n_unscorable, ct.passage_id) == (None, 0, 1, None)
+    s3 = p.skill_profile.stage_outcomes.s3
+    assert (s3.outcome, s3.score) == ("fail", None)
+    assert p.learner_profile.reading_profile == "developing_reader"
     assert p.skill_profile.n_unscorable_total == 1
 
 
@@ -666,13 +659,31 @@ def test_error_evidence_thresholds_come_from_config():
 
 # --- insufficient_data and history ---------------------------------------------------------------
 
-# Every answer is now scored, so insufficient_data only comes from answers stored before that.
+# The state machine no longer produces insufficient_data (ASM-2, ASM-3), but sessions stored
+# with it must still build. Such a session is made by hand from a run of old unscored answers.
 ALL_UNSCORABLE = {"1A": "uu", "1B": "uu", "1C": "uuu", "1D": "uuu", "1E": "uu"}
+
+
+def insufficient_session(script: dict = ALL_UNSCORABLE, stage: int = 1) -> Session:
+    session = drive(script)
+    stages = {**session.evidence.stage_results, stage: StageResult(StageOutcome.INSUFFICIENT_DATA)}
+    stages = {s: r for s, r in stages.items() if s <= stage}
+    decision = replace(
+        session.decision, reading_profile=None, comprehension_status="not_assessed",
+        stage_reached=stage, failed_stage=None,
+        assessment_outcome=AssessmentOutcome.INSUFFICIENT_DATA,
+    )
+    return Session(decision, replace(session.evidence, stage_results=stages))
+
+
+def test_old_unscored_answers_now_fail_stage1_instead_of_insufficient_data():
+    d = drive(ALL_UNSCORABLE).decision
+    assert (d.reading_profile, d.assessment_outcome) == ("emerging_decoder", "stopped_at_gate")
 
 
 def test_insufficient_data_leaves_the_previous_learner_profile_untouched():
     first = profiles_for("growing_fluency").learner_profile
-    later = drive(ALL_UNSCORABLE)
+    later = insufficient_session()
     assert later.decision.reading_profile is None
     p = build(later, previous=first, n=2, finished=datetime(2026, 12, 1, tzinfo=UTC))
     assert p.learner_profile is first
@@ -685,7 +696,7 @@ def test_insufficient_data_leaves_the_previous_learner_profile_untouched():
 
 
 def test_insufficient_data_on_a_first_assessment_gives_no_learner_profile():
-    p = build(drive(ALL_UNSCORABLE))
+    p = build(insufficient_session())
     assert p.learner_profile is None and p.learner_profile_updated is False
 
 
@@ -727,10 +738,18 @@ def test_no_response_to_questions_gives_needs_support():
     assert (lp.reading_profile, lp.comprehension_status) == ("independent_reader", "needs_support")
 
 
-def test_independent_reader_with_undecided_comprehension_is_accepted():
-    # Only answers stored with the old unscored status: Stage 5 cannot be decided.
+def test_old_unscored_questions_now_give_needs_support():
     script = {**S1_PASS, **S2_PASS, "S3": [GOOD_READ], "S5": "uuuu"}
-    p = build(drive(script))
+    assert drive(script).decision.comprehension_status == "needs_support"
+
+
+def test_independent_reader_with_undecided_comprehension_is_accepted():
+    # A session stored before ASM-2 whose Stage 5 could not be decided.
+    script = {**S1_PASS, **S2_PASS, "S3": [GOOD_READ], "S5": "uuuu"}
+    session = drive(script)
+    stages = {**session.evidence.stage_results, 5: StageResult(StageOutcome.INSUFFICIENT_DATA)}
+    decision = replace(session.decision, comprehension_status="not_assessed")
+    p = build(Session(decision, replace(session.evidence, stage_results=stages)))
     lp = p.learner_profile
     assert p.skill_profile.stage_outcomes.s5.outcome == "insufficient_data"
     assert (lp.reading_profile, lp.comprehension_status) == ("independent_reader", "not_assessed")
@@ -805,7 +824,7 @@ BROKEN = {
 
 def _insufficient_but_moved() -> AssessmentProfiles:
     """An insufficient_data session whose learner profile was (wrongly) pointed at it."""
-    p = build(drive(ALL_UNSCORABLE))
+    p = build(insufficient_session())
     moved = profiles_for("growing_fluency").learner_profile.model_copy(
         update={"last_session_id": p.skill_profile.session_id}
     )
