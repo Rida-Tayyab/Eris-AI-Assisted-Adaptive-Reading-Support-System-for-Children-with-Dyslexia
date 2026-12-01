@@ -66,16 +66,33 @@ Reload the page to check again.
 | Variable | Default | What it is |
 | --- | --- | --- |
 | `EXPO_PUBLIC_API_URL` | `http://localhost:8000` | Where the app finds the backend |
+| `EXPO_PUBLIC_FAKE_API` | off | `1`: scripted replies, no backend or speech worker needed |
 
 To change it, copy `.env.example` to `.env.local` and restart `npx expo start`. These values are
 built into the app and anyone can read them, so never put a secret in an `EXPO_PUBLIC_` variable.
 
-The backend only accepts browser calls from `http://localhost:8081` (`APP_ORIGINS` in
-`backend/app/main.py`). Open the app at exactly that address. If Expo offers another port
-because 8081 is busy, free 8081 instead; otherwise the app shows the connection error.
+The backend only accepts browser calls from the origins in `ERIS_APP_ORIGINS` (comma-separated;
+default `http://localhost:8081,http://127.0.0.1:8081`). If you open the app at another address or
+port, add it there and restart the backend; otherwise the app shows the connection error.
 
 On a phone, `localhost` means the phone itself: set `EXPO_PUBLIC_API_URL` to the laptop's
 network address and start the backend with `--host 0.0.0.0`.
+
+## API client
+
+`src/api/client.ts` has one function per route and throws `ApiError` (`status`, `code`,
+`message`). After a backend route or a time limit changes, start the backend and run:
+
+```bash
+npm run gen:api     # rewrites src/api/schema.ts and src/api/limits.ts; commit both
+```
+
+`src/api/provisional.ts` holds placeholders for what the backend does not serve yet (ASM-9):
+mic check, assessment listen, children and learner profile. Those calls work only with the fake
+API for now.
+
+With `EXPO_PUBLIC_FAKE_API=1` the home screen also shows a button that steps through one item of
+every type.
 
 ## Checks
 
