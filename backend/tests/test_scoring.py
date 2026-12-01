@@ -28,7 +28,6 @@ from app.config import load_config
 from app.db.enums import ResponseStatus
 
 CFG = load_config()
-MIN_MS = CFG["asr"]["min_audio_ms"]
 NO_RESPONSE = ScoreReason.NO_RESPONSE
 
 
@@ -132,19 +131,13 @@ def test_speech_expected_word_is_also_normalised():
     assert score_speech_response("Sun", ["SUNNY."], speech("sunny"), CFG).correct is True
 
 
-def test_speech_words_but_zero_duration_is_no_response():
-    v = score_speech_response("sun", [], speech("sun", duration_ms=0), CFG)
-    assert (v.correct, v.reason) == (False, NO_RESPONSE)
-
-
-def test_speech_shorter_than_min_audio_is_no_response():
-    v = score_speech_response("sun", [], speech("sun", duration_ms=MIN_MS - 1), CFG)
-    assert (v.status, v.correct, v.reason) == (ResponseStatus.SCORED, False, NO_RESPONSE)
-
-
-def test_speech_exactly_min_duration_is_judged():
-    v = score_speech_response("sun", [], speech("sun", duration_ms=MIN_MS), CFG)
-    assert (v.correct, v.reason) == (True, None)
+@pytest.mark.parametrize("duration_ms", [0, 50, 120, 299])
+def test_a_short_answer_is_judged_like_any_other(duration_ms):
+    """A quick correct word is correct, however short (no time limit in scoring)."""
+    right = score_speech_response("at", [], speech("at", duration_ms=duration_ms), CFG)
+    assert (right.status, right.correct, right.reason) == (ResponseStatus.SCORED, True, None)
+    wrong = score_speech_response("at", [], speech("it", duration_ms=duration_ms), CFG)
+    assert (wrong.correct, wrong.reason) == (False, None)
 
 
 @pytest.mark.parametrize("conf", [0.05, 0.3, 0.99])
@@ -154,17 +147,18 @@ def test_speech_confidence_does_not_change_the_verdict(conf):
     assert v.asr_confidence == pytest.approx(conf)
 
 
-def test_speech_noise_flag_does_not_change_the_verdict():
-    assert score_speech_response("sun", [], speech("sun", noise=True), CFG).correct is True
-    assert score_speech_response("sun", [], speech("sin", noise=True), CFG).correct is False
+def test_speech_noise_flag_does_not_change_the_verdict_but_is_kept():
+    right = score_speech_response("sun", [], speech("sun", noise=True), CFG)
+    assert (right.correct, right.noise_flag) == (True, True)
+    wrong = score_speech_response("sun", [], speech("sin", noise=True), CFG)
+    assert (wrong.correct, wrong.noise_flag) == (False, True)
+    assert score_speech_response("sun", [], speech("sun"), CFG).noise_flag is False
 
 
-def test_speech_min_audio_comes_from_config_not_code():
-    strict = {"asr": {**CFG["asr"], "min_audio_ms": 1500}}
-    assert score_speech_response("sun", [], speech("sun"), strict).reason == NO_RESPONSE
-    lenient = {"asr": {**CFG["asr"], "min_audio_ms": 10}}
-    v = score_speech_response("sun", [], speech("sun", duration_ms=50), lenient)
-    assert (v.correct, v.reason) == (True, None)
+def test_a_misheard_word_with_low_confidence_is_wrong_and_keeps_its_confidence():
+    """The recogniser's doubt is stored as a reliability note, not used to skip the answer."""
+    v = score_speech_response("cat", [], speech("cap", conf=0.2), CFG)
+    assert (v.correct, v.said_word, v.asr_confidence) == (False, "cap", pytest.approx(0.2))
 
 
 def test_speech_extra_filler_word_still_matches_target():
@@ -203,14 +197,31 @@ def test_speech_trailing_filler_is_ignored():
     assert v.correct is True
 
 
-def test_speech_too_many_words_is_wrong():
-    limit = CFG["asr"]["max_transcript_words"]
-    spoken = said(*[("cat", 0.9)] * limit, ("sun", 0.9))
-    v = score_speech_response("sun", [], spoken, CFG)
-    assert (v.status, v.correct, v.reason) == (ResponseStatus.SCORED, False, None)
+def test_sounding_a_word_out_then_saying_it_is_correct():
+    """Blending (1A): "c ... a ... t ... cat" lands on the right word."""
+    spoken = said(("c", 0.9), ("a", 0.9), ("t", 0.9), ("cat", 0.9))
+    v = score_speech_response("cat", [], spoken, CFG)
+    assert (v.status, v.correct, v.said_word) == (ResponseStatus.SCORED, True, "cat")
 
 
-def test_speech_fillers_do_not_count_towards_the_word_limit():
+def test_sounding_out_without_saying_the_word_is_wrong():
+    v = score_speech_response("cat", [], said(("c", 0.9), ("a", 0.9), ("t", 0.9)), CFG)
+    assert (v.correct, v.said_word, v.reason) == (False, "t", None)
+
+
+@pytest.mark.parametrize("times", [2, 4, 8])
+def test_repeating_the_right_word_is_correct(times):
+    """Repetition is an error type for the error profile, not a wrong answer."""
+    v = score_speech_response("cat", [], said(*[("cat", 0.9)] * times), CFG)
+    assert v.correct is True
+
+
+def test_many_words_before_the_right_one_are_not_held_against_it():
+    spoken = said(*[("cat", 0.9)] * 6, ("sun", 0.9))
+    assert score_speech_response("sun", [], spoken, CFG).correct is True
+
+
+def test_speech_fillers_are_ignored_however_many():
     spoken = said(*[("um", 0.9)] * 5, ("sun", 0.9))
     assert score_speech_response("sun", [], spoken, CFG).correct is True
 
@@ -480,7 +491,19 @@ def test_row_for_scored_speech_response():
     assert row["asr_json"]["asr_model"] == "test-asr"
     assert row["asr_json"]["pipeline_version"] == "0.0"
     assert row["asr_json"]["asr_confidence"] == pytest.approx(0.9)
+    assert "noise_flag" not in row["asr_json"]  # stored only when set
     assert row["events_json"] is None
+
+
+def test_row_keeps_the_noise_flag_as_a_reliability_note():
+    v = score_speech_response("sun", [], speech("sun", noise=True), CFG)
+    r = make_item_result(
+        v, item_id=5, stage_run_id=1, task_code="1D", stage_no=1, level=None,
+        response_time_ms=1200,
+    )
+    assert r.noise_flag is True
+    row = to_item_response_row(r, asr_provenance={"asr_model": "m", "pipeline_version": "0"})
+    assert (row["correct"], row["asr_json"]["noise_flag"]) == (True, True)
 
 
 def test_row_for_no_speech_is_wrong_with_reason_in_events_json():

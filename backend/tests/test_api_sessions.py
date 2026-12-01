@@ -144,33 +144,23 @@ def test_borderline_stage1_serves_extra_items(api, child, scenario, outcome, sco
     assert out["result"]["decision"]["reading_profile"] == profile
 
 
-# --- Insufficient data -------------------------------------------------------------------------
+# --- Every finished assessment places the child ---------------------------------------------------
 
 
-def test_insufficient_data_keeps_the_previous_profile(seeded, api, child):
+def test_a_later_assessment_replaces_the_learner_profile(seeded, api, child):
+    """Every answer is scored, so every finished assessment places the child (no
+    insufficient_data): the learner profile follows the latest one."""
     first = sim.run_session(api, child, sim.SCENARIOS["stage4_fail"])
-    before = _rows(seeded, "SELECT * FROM learner_profiles WHERE child_id = :c", c=child)
-
-    out = sim.run_session(api, child, sim.SCENARIOS["insufficient_data"])
+    out = sim.run_session(api, child, sim.SCENARIOS["silent_reading"])
     kinds = [s["kind"] for s in out["steps"]]
     assert (kinds.count("mic_check"), kinds.count("practice")) == (1, 1)
     result = out["result"]
-    assert result["decision"]["assessment_outcome"] == "insufficient_data"
-    assert result["decision"]["reading_profile"] is None
-    assert result["learner_profile_updated"] is False
-    assert result["learner_profile"] == first["result"]["learner_profile"]
+    assert result["decision"]["assessment_outcome"] == "stopped_at_gate"
+    assert result["learner_profile_updated"] is True
+    assert result["learner_profile"]["reading_profile"] == "developing_reader"
+    assert result["learner_profile"]["previous_reading_profile"] == "growing_fluency"
     after = _rows(seeded, "SELECT * FROM learner_profiles WHERE child_id = :c", c=child)
-    assert after == before
-    assert after[0]["last_session_id"] == first["session_id"]
-    # The session's own snapshots are still stored.
-    assert result["skill_profile"]["stage_outcomes"]["s3"]["outcome"] == "insufficient_data"
-    assert result["error_profile"]["evidence_level"] == "low"
-
-
-def test_insufficient_data_on_a_first_assessment_stores_no_learner_profile(seeded, api, child):
-    out = sim.run_session(api, child, sim.SCENARIOS["insufficient_data"])
-    assert out["result"]["learner_profile"] is None
-    assert _rows(seeded, "SELECT * FROM learner_profiles WHERE child_id = :c", c=child) == []
+    assert after[0]["last_session_id"] == out["session_id"] != first["session_id"]
 
 
 # --- Every answer is scored ---------------------------------------------------------------------
@@ -381,15 +371,28 @@ def test_an_unanswered_question_counts_as_wrong(api, child):
     assert (s5["outcome"], s5["score"]) == ("fail", 0.5)
 
 
-def test_a_passage_with_no_reading_is_scored_as_nothing_read(seeded, api, child):
-    out = sim.run_session(api, child, {**sim.SCENARIOS["independent_good"], "S3": ["n"]})
-    d = out["result"]["decision"]
+@pytest.mark.parametrize(
+    ("reading", "asr_stored"),
+    [("n", False), (sim.passage(0, 0, 0), True)],
+    ids=["no_passage_result", "words_total_0"],
+)
+def test_a_silent_reading_gives_the_same_result_however_it_is_sent(seeded, api, child, reading,
+                                                                   asr_stored):
+    out = sim.run_session(api, child, {**sim.SCENARIOS["independent_good"], "S3": [reading]})
+    result = out["result"]
+    d = result["decision"]
     assert (d["reading_profile"], d["failed_stage"]) == ("developing_reader", 3)
-    s3 = out["result"]["skill_profile"]["stage_outcomes"]["s3"]
+    s3 = result["skill_profile"]["stage_outcomes"]["s3"]
     assert (s3["outcome"], s3["score"]) == ("fail", 0.0)
+    ct = result["skill_profile"]["skills"]["connected_text"]
+    assert (ct["score"], ct["words_correct"], ct["n_unscorable"]) == (0.0, 0, 0)
+    assert ct["words_read"] > 0  # every word of the passage counts as not read
+    # One passage only: nothing replaces it.
+    assert sum(1 for st in out["steps"] if st["item"] and st["item"]["target"] == "passage") == 1
     passage = next(r for r in _item_rows(seeded, out["session_id"]) if r["passage_id"])
-    assert (passage["status"], passage["asr_json"]) == ("scored", None)
+    assert passage["status"] == "scored"
     assert passage["events_json"]["reason"] == "no_response"
+    assert (passage["asr_json"] is not None) is asr_stored  # the pipeline ran only when it sent
 
 
 def _patched_config(monkeypatch, **changes) -> dict:
@@ -529,24 +532,16 @@ def test_a_finished_assessment_lets_reading_sessions_start(api, child):
     assert api.post("/reading-sessions", json={"child_id": child}).status_code == 201
 
 
-def test_an_insufficient_data_assessment_alone_does_not_start_reading_sessions(api, child):
-    sim.run_session(api, child, sim.SCENARIOS["insufficient_data"])
-    got = api.post("/reading-sessions", json={"child_id": child})
-    assert got.status_code == 409 and got.json()["detail"]["code"] == "assessment_required"
-
-
-def test_reading_sessions_are_seeded_from_the_assessment_that_placed_the_child(seeded, api,
-                                                                                child):
+def test_reading_sessions_are_seeded_from_the_latest_assessment(seeded, api, child):
     from app.interventions.persistence import load_learner
 
-    good = sim.run_session(api, child, sim.SCENARIOS["stage4_fail"])
-    sim.run_session(api, child, sim.SCENARIOS["insufficient_data"])  # newer, but placed no one
+    sim.run_session(api, child, sim.SCENARIOS["stage4_fail"])  # blending 1.0
+    latest = sim.run_session(api, child, {**sim.SCENARIOS["stage2_fail"], "1A": "cn"})
     assert api.post("/reading-sessions", json={"child_id": child}).status_code == 201
     with Session(seeded) as db:
         state, _ = load_learner(db, child)
-    skills = good["result"]["skill_profile"]["skills"]
-    # The newer insufficient_data session scored blending 0.5; the learner keeps the placed 1.0.
-    assert state["skill_profile"]["blending"] == skills["blending"]["score"] == 1.0
+    skills = latest["result"]["skill_profile"]["skills"]
+    assert state["skill_profile"]["blending"] == skills["blending"]["score"] == 0.5
     assert state["skill_profile"]["sight_word"] == skills["sight_word"]["score"]
 
 
@@ -563,7 +558,7 @@ def _keys(value) -> set[str]:
 
 def test_no_item_payload_carries_an_answer(api, child):
     key = sim.AnswerKey()
-    for scenario in ("independent_good", "insufficient_data"):
+    for scenario in ("independent_good", "stage1_fail"):
         out = sim.run_session(api, child, sim.SCENARIOS[scenario])
         for step in out["steps"]:
             item = step.get("item")

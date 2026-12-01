@@ -100,6 +100,8 @@ class Verdict:
     chosen_option: str | None = None
     said_word: str | None = None
     asr_confidence: float | None = None
+    # Reliability notes, kept with the answer but never changing the verdict.
+    noise_flag: bool = False
 
 
 @dataclass(frozen=True)
@@ -124,6 +126,7 @@ class ItemResult:
     said_word: str | None = None
     asr_confidence: float | None = None
     pool: ItemPool = ItemPool.CORE
+    noise_flag: bool = False  # reliability note: the recording was noisy
 
     def __post_init__(self) -> None:
         if self.status == ResponseStatus.SCORED:
@@ -173,15 +176,16 @@ def score_speech_response(
 ) -> Verdict:
     """Speech items (1A, 1D, 2A-2E).
 
-    Only the last non-filler word is judged, so a self-correction ("sin ... sun") counts and a
-    right word followed by a different one ("sun ... sin") does not. Filler words come from
-    asr.filler_words, unless the word is itself an accepted answer. The confidence used is that
-    of the judged word.
+    Every answer is scored. Only the last non-filler word is judged, however many words came
+    before it and however short the speech was. So sounding a word out ("c ... a ... t ...
+    cat"), repeating it ("cat cat cat") and correcting it ("sin ... sun") all count as correct,
+    while a right word followed by a different one ("sun ... sin") does not. How the child got
+    there (sounding out, repetition) is for the error events, not the verdict. Filler words
+    come from asr.filler_words, unless the word is itself an accepted answer.
 
-    Every answer is scored. No (non-filler) speech, or speech shorter than asr.min_audio_ms,
-    is wrong with reason no_response. More non-filler words than asr.max_transcript_words is
-    wrong: the child did not give one answer. Otherwise the judged word decides, whatever the
-    recognition confidence or background noise; the confidence is kept with the result.
+    No non-filler word heard at all is wrong with reason no_response. The recogniser's
+    confidence in the judged word and the noise flag are kept with the result as reliability
+    notes; they never change the verdict.
     """
     asr_cfg = config["asr"]
     accepted = {normalise_word(expected_word), *(normalise_word(v) for v in accepted_variants)}
@@ -190,20 +194,19 @@ def score_speech_response(
     words = [(text, conf) for text, conf in heard if text and text not in fillers]
     said_word, confidence = words[-1] if words else (None, None)
 
-    duration = speech_input.speech_duration_ms
-    if not words or duration <= 0 or duration < asr_cfg["min_audio_ms"]:
+    if not words:
         return Verdict(
             status=ResponseStatus.SCORED,
             correct=False,
             reason=ScoreReason.NO_RESPONSE,
-            asr_confidence=confidence,
+            noise_flag=speech_input.noise_flag,
         )
-    one_answer = len(words) <= asr_cfg["max_transcript_words"]
     return Verdict(
         status=ResponseStatus.SCORED,
-        correct=one_answer and said_word in accepted,
+        correct=said_word in accepted,
         said_word=said_word,
         asr_confidence=confidence,
+        noise_flag=speech_input.noise_flag,
     )
 
 
@@ -235,6 +238,7 @@ def make_item_result(
         said_word=verdict.said_word,
         asr_confidence=verdict.asr_confidence,
         pool=pool,
+        noise_flag=verdict.noise_flag,
     )
 
 
@@ -322,7 +326,7 @@ def to_item_response_row(
         events["pool"] = str(result.pool)
 
     asr: dict[str, Any] | None = None
-    if result.said_word is not None or result.asr_confidence is not None:
+    if result.said_word is not None or result.asr_confidence is not None or result.noise_flag:
         provenance = dict(asr_provenance or {})
         missing = [k for k in _ASR_PROVENANCE_KEYS if not provenance.get(k)]
         if missing:
@@ -332,6 +336,8 @@ def to_item_response_row(
             "said_word": result.said_word,
             "asr_confidence": result.asr_confidence,
         }
+        if result.noise_flag:
+            asr["noise_flag"] = True
 
     return {
         "stage_run_id": result.stage_run_id,

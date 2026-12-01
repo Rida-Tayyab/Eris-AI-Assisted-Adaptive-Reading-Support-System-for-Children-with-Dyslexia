@@ -200,11 +200,9 @@ SCENARIOS: dict[str, dict] = {
     "borderline_then_fail": {"1A": "cc", "1B": "cc", "1C": "ccc", "1D": "cww" + "ww", "1E": "cw"},
     # No response to anything: every answer counts as wrong, so Stage 1 is failed.
     "no_response": {"1A": "nn", "1B": "nn", "1C": "nnn", "1D": "nnn", "1E": "nn"},
-    # Every answer is scored, so only passages with no words to measure (the planned one and its
-    # replacement) leave the reading level undecided. 1A has one no-response (blending 0.5).
-    "insufficient_data": {
-        **S1_PASS, "1A": "cn", **S2_PASS, "S3": [passage(0, 0, 0), passage(0, 0, 0)],
-    },
+    # The speech pipeline heard nothing in the passage (words_total=0): treated exactly like no
+    # reading, so none of the passage's words were read and Stage 3 is failed.
+    "silent_reading": {**S1_PASS, **S2_PASS, "S3": [passage(0, 0, 0)]},
 }
 
 EXPECTED = {
@@ -217,7 +215,7 @@ EXPECTED = {
     "borderline_then_pass": "independent_reader",
     "borderline_then_fail": "emerging_decoder",
     "no_response": "emerging_decoder",
-    "insufficient_data": None,
+    "silent_reading": "developing_reader",
 }
 
 

@@ -373,6 +373,7 @@ def _item_result(row: _Row, cfg: Mapping[str, Any]) -> ItemResult | None:
         said_word=asr.get("said_word"),
         asr_confidence=asr.get("asr_confidence"),
         pool=ItemPool(ev.get("pool", ItemPool.CORE)),
+        noise_flag=bool(asr.get("noise_flag", False)),
     )
 
 
@@ -897,8 +898,10 @@ def _sql_nulls(values: dict[str, Any]) -> dict[str, Any]:
 def _passage_response(
     served: ServedItem, body: ResponseIn, run: StageRun, passage: Passage
 ) -> ItemResponse:
-    """A passage reading is always scored. With no reading (no passage_result), none of the
-    passage's words were read: words_correct and wpm are 0 and the reason is no_response."""
+    """A passage reading is always scored. Silence is treated the same however it arrives: no
+    passage_result, or one with words_total=0 (the speech pipeline heard nothing). Either way
+    none of the passage's words were read: words_correct and wpm are 0, every word of the
+    passage counts as not read (see `_passage_reading`) and the reason is no_response."""
     pr = body.passage_result
     if body.chosen_option or body.speech_result:
         raise InvalidResponse("A passage reading takes passage_result.")
@@ -913,6 +916,8 @@ def _passage_response(
     else:
         if not 0 <= pr.words_correct <= pr.words_total:
             raise InvalidResponse("words_correct must be between 0 and words_total.")
+        if pr.words_total == 0:  # the pipeline ran but heard nothing: same as no reading
+            events["reason"] = ScoreReason.NO_RESPONSE.value
         if pr.error_events:
             events["error_events"] = _error_events(pr.error_events)
         metrics = {

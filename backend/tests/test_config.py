@@ -21,6 +21,7 @@ REMOVED_BY_ASM_2 = (
     "stage5.spare_questions",
     "stage5.spare_questions_note",
     "asr.min_confidence",
+    "asr.max_transcript_words",  # every answer is judged by its last word, however long
 )
 
 
@@ -44,6 +45,8 @@ def test_every_provisional_setting_exists():
     assert [p for p in cfg["provisional"] if not _has(cfg, p)] == []
 
 
-def test_settings_still_used_by_scoring_are_kept():
+def test_asr_settings_still_in_use_are_kept():
     asr = load_config()["asr"]
-    assert {"min_audio_ms", "max_transcript_words", "filler_words"} <= set(asr)
+    # filler_words: scoring. min_audio_ms, silence_rms: the audio pipeline's voice detection
+    # (scoring no longer uses min_audio_ms: a short answer is judged like any other).
+    assert {"filler_words", "min_audio_ms", "silence_rms"} <= set(asr)
