@@ -81,6 +81,12 @@ and shows the same interventions as the terminal run. Reloading mid-story starts
 session on the saved learner state (the page says so); re-run `--web` for the clean run.
 The page's JavaScript tests run under `node --test` from pytest.
 
+A support chosen after a reading is shown with the next one, which is where the engine
+scores it (SCRUM-151): a word cue on that word if the next reading has it, otherwise on its
+own just before it (a sound plays to the end); a layout or pacing support from the next
+reading on. With the microphone, a retake of the same sentence is that next reading. A
+support chosen after the last sentence has nothing to be shown with; the summary says so.
+
 ## Reading aloud on the page: `--web --mic` (SCRUM-149)
 
 `--web --mic` adds "Read it yourself" (SCRUM-149): the viewer reads each sentence into the
