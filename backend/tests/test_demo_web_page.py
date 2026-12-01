@@ -2,7 +2,7 @@
 
 - /demo/segments.json is built from the terminal demo's own script, never a second copy.
 - The page, its scripts and the PASS_001 illustration are served, with the CC BY 4.0 credit.
-- app.main is untouched: no /demo routes, no CORS.
+- app.main is untouched: no /demo routes, CORS only for the mobile app's origin.
 - --web: fresh, seeded database; the page's calls give the terminal demo's exact sequence.
 - The page's own logic (stale-session safeguard, notice, word split) runs under node --test.
 
@@ -157,7 +157,8 @@ def test_the_production_app_is_untouched():
     app = create_app()
     assert not [p for p in app.openapi()["paths"] if p.startswith("/demo")]
     assert TestClient(app).get("/demo/").status_code == 404
-    assert not [m for m in app.user_middleware if m.cls is CORSMiddleware]
+    cors = [m for m in app.user_middleware if m.cls is CORSMiddleware]
+    assert [m.kwargs["allow_origins"] for m in cors] == [["http://localhost:8081"]]
     assert "demo" not in Path(create_app.__code__.co_filename).read_text(encoding="utf-8")
 
 
