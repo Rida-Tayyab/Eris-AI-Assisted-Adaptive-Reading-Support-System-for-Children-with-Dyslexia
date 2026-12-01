@@ -10,7 +10,7 @@ create_app() from app.main, unchanged, with demo-only routes added here:
                               the speech-model worker -> candidate_errors -> the real
                               segments route, in-process
 
-The page and the API share one origin, so app.main needs no CORS and holds none of the page's
+The page and the API share one origin, so the page needs no CORS and app.main holds none of its
 files.
 /demo/listen takes the sentence from the passage by segment id, never from the browser; the
 production route for recorded segments (SCRUM-150) is /reading-sessions/{id}/segments/listen,

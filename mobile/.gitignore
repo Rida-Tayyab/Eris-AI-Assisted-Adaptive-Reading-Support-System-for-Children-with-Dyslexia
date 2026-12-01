@@ -1,0 +1,20 @@
+# dependencies
+node_modules/
+
+# Expo
+.expo/
+dist/
+web-build/
+expo-env.d.ts
+
+# generated native folders
+/ios
+/android
+
+# local env files (.env.example is kept)
+.env*.local
+
+# logs, test and type output
+npm-debug.*
+coverage/
+*.tsbuildinfo

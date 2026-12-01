@@ -1,0 +1,41 @@
+import { useEffect, useState } from 'react';
+import { StyleSheet, Text, View } from 'react-native';
+
+import { checkHealth } from '../src/api/health';
+import { type Connection, ConnectionStatus } from '../src/components/ConnectionStatus';
+import { strings } from '../src/strings';
+
+export default function HomeScreen() {
+  const [connection, setConnection] = useState<Connection>('checking');
+
+  useEffect(() => {
+    let onScreen = true;
+    checkHealth().then((ok) => {
+      if (onScreen) setConnection(ok ? 'connected' : 'unreachable');
+    });
+    return () => {
+      onScreen = false;
+    };
+  }, []);
+
+  return (
+    <View style={styles.screen}>
+      <Text accessibilityRole="header" style={styles.title}>
+        {strings.home.title}
+      </Text>
+      <ConnectionStatus connection={connection} />
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  screen: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 24,
+    gap: 16,
+    backgroundColor: '#ffffff',
+  },
+  title: { fontSize: 40, fontWeight: 'bold' },
+});
