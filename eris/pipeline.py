@@ -267,6 +267,28 @@ def fuse(ref_words, word_events, extra_words, phone_report, cfg):
                 # Far substitution: different word heard, phone alignment meaningless
                 for ce in word_cands:
                     suppressed.append({**ce, "suppressed_reason": "different_word_heard_phone_alignment_unreliable"})
+
+            if not (we["near_miss"] and word_cands):
+                # No phone-level candidate was emitted for this word (none came back, or they
+                # were suppressed above). word_substitution is excluded from the error profile
+                # (NON_ERROR_TYPES), so without this the substitution would count as no error
+                # at all. Record it as a word-level-only phonological_substitution. It has no
+                # expected/observed phones because none were confirmed, so it adds nothing to
+                # phone_pairs.
+                candidate_errors.append({
+                    "type": "phonological_substitution",
+                    "word": we["word"],
+                    "word_index": wi,
+                    "heard": we["heard"],
+                    "start": we["start"],
+                    "end": we["end"],
+                    "word_status": "substituted",
+                    "evidence": ["asr"],
+                    "reliability": "low",
+                    "review_required": True,
+                    "note": "word-level substitution only: no phone-level evidence was available, "
+                            "so the specific sounds involved are unknown",
+                })
             continue
 
         # status == correct
@@ -542,15 +564,17 @@ class ReadingSession:
             error_type = c["type"]
             if error_type in NON_ERROR_TYPES:
                 # word_substitution / insertion are raw pipeline labels, not one of the six
-                # error types, so they are not part of the error profile. (A near-miss
-                # substitution also emits phonological_substitution for the same word, so
-                # counting word_substitution too would add 2 for one mistake.) Substituted
-                # words are still tallied in word_status / word_errors above, and insertions
-                # per segment in result["summary"]["insertions"].
+                # error types, so they are not part of the error profile. fuse() always pairs
+                # a word_substitution with a phonological_substitution for the same word -
+                # phone-confirmed for a near-miss with phone evidence, otherwise a word-level
+                # only one - so the substitution is counted exactly once through that.
+                # Substituted words are also tallied in word_status / word_errors above, and
+                # insertions per segment in result["summary"]["insertions"].
                 continue
             normalized_type = ERROR_TYPE_NORMALIZATION.get(error_type, error_type)
             p["error_profile"][normalized_type] += 1
-            if c["type"].startswith("phonological"):
+            # A word-level-only phonological_substitution has no expected/observed phones.
+            if c["type"].startswith("phonological") and "expected" in c:
                 p["phone_pairs"][(c["expected"], c["observed"])] += 1
 
     def phone_pair_rates(self, adult_baseline=None, min_opportunities=5):
