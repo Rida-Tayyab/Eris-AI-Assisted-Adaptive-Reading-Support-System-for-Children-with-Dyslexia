@@ -6,7 +6,11 @@ Each function reuses the SAME model singletons as the reading-session pipeline
 reading session in the same process share warm models.
 """
 from eris import models, phone_branch, service
-from eris.pipeline import norm_word  # reuse the existing normalizer, don't reimplement it
+from eris.assessment_config import guessing_min_distinct_wrong_words
+from eris.pipeline import (  # reuse the existing pipeline helpers, don't reimplement them
+    count_self_corrections,
+    norm_word,
+)
 
 from .types import TaskResult
 
@@ -105,7 +109,10 @@ def score_sight_word(audio_16k, word: str, item_id: str, level=None, response_ti
     result = service.assess(audio_16k, word, item_id)
     word_events = result["word_events"]
     correct = bool(word_events) and word_events[0]["status"] == "correct"
-    self_corrections = sum(1 for e in result.get("extra_words", []) if e.get("type") == "repetition")
+    # A wrong word followed by the right one (not a repetition): see count_self_corrections.
+    self_corrections = count_self_corrections(
+        word_events, result.get("extra_words", []), guessing_min_distinct_wrong_words()
+    )
     return TaskResult(
         task_id="1D", skill="sight_word", item=word, correct=correct,
         response_time_ms=response_time_ms,

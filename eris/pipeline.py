@@ -136,6 +136,39 @@ def word_events_from_alignment(ref_words, hyp_words, cfg):
     return events, extra
 
 
+def count_self_corrections(word_events, extra_words, min_distinct_wrong_words):
+    """Self-corrections in one reading: reference words read correctly right after a wrong
+    attempt at them ("bog ... dog" for "dog" is 1). Shared by sight words (1D, 2A-2D) and the
+    Stage 3 passage, so both count the same way.
+
+    word_events / extra_words are `word_events_from_alignment` output. The extra words heard just
+    before reference word i (after_word_index == i - 1) are the attempts at it. Not wrong attempts:
+      * the target itself ("dog dog": a repetition, not a correction),
+      * a piece of the target ("c ... a ... t ... cat": sounding out),
+      * the reference word before it ("the the dog": repeating the previous word).
+    One or more tries of fewer than `min_distinct_wrong_words` different wrong words, then the
+    right word, is one self-correction. That many different wrong words is whole-word guessing
+    (config guessing.min_distinct_wrong_words, the same rule the assessment scorer uses), and is
+    not counted here.
+    """
+    ref = {e["word_index"]: norm_word(e["word"]) for e in word_events}
+    count = 0
+    for e in word_events:
+        if e["status"] != "correct":
+            continue
+        i, target = e["word_index"], ref[e["word_index"]]
+        previous = ref.get(i - 1)
+        wrong = {
+            norm_word(x["heard"])
+            for x in extra_words
+            if x["after_word_index"] == i - 1
+        } - {"", previous}
+        wrong = {w for w in wrong if w not in target}  # the target itself, or a piece of it
+        if 0 < len(wrong) < min_distinct_wrong_words:
+            count += 1
+    return count
+
+
 # ----------------------------------------------------------------------------- fusion
 def _span(evs):
     return (min(e["start"] for e in evs), max(e["end"] for e in evs)) if evs else None
