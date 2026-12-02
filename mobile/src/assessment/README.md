@@ -1,6 +1,38 @@
 # src/assessment/
 
-The runner logic: what the app does between screens during an assessment (ask the API for the
-next step, send the response, move on). Empty until the first assessment screen is built.
+The assessment runner (FE-5): the loop that drives every screen. Open it at
+`/assessment/<child id>`.
+
+| File | What it is |
+| --- | --- |
+| `runner.ts` | Pure reducer: which call to make next and which screen to show. No UI, no network |
+| `useAssessment.ts` | Makes the calls the reducer asks for |
+| `Assessment.tsx` | Maps each view to a screen |
+| `screens/` | One file per screen. The item and result screens are placeholders for FE-6 to FE-11 |
 
 Decisions stay in the backend. The app holds no thresholds.
+
+## Building a screen (FE-6 to FE-11)
+
+Replace the placeholder file. An item screen gets `ItemScreenProps` (`screens/ItemFrame.tsx`):
+
+- `step`: what the backend served. Each new step mounts a fresh screen.
+- `actions.micCheck(wav)`, `actions.listen(wav)`, `actions.tap(option)`: send the answer. The
+  runner fills in the item id, ignores a second send while a call is open, and asks for the next
+  item after a stored answer.
+- `busy`: a call is open.
+- `notHeard`: goes up when nothing was heard. Nothing was stored; show the popup and send again.
+
+## What the runner handles
+
+| The server says | The app does |
+| --- | --- |
+| `session_in_progress` on start | Resumes that session (this is how reopening the app works) |
+| step `finished` | Calls `finish`, then shows the result screen |
+| `503 speech_unavailable` | "Please wait, getting ready" with a retry button |
+| `item_not_served`, `session_finished` on an answer | Asks for the next item |
+| `config_changed` | Closes the old session and starts a new one |
+| `content_exhausted` | Closes the session and shows the result screen |
+| anything else (network, timeout) | "Let's try that again" with a retry button |
+
+Retry never sends an answer again by itself: it asks the server for the current item.

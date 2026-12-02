@@ -105,8 +105,9 @@ Until ASM-13 exists, run with `EXPO_PUBLIC_FAKE_API=1`: the fake API has two sam
 without an assessment, Mia with one). Children you add last until the page is reloaded. Against
 the real backend the list shows a "could not get the list" message.
 
-With `EXPO_PUBLIC_FAKE_API=1` the home screen also shows a button that steps through one item of
-every type.
+With `EXPO_PUBLIC_FAKE_API=1` the home screen also shows a button that runs a whole sample
+assessment, one item of every type. The item screens are placeholders for now; see
+[`src/assessment/README.md`](src/assessment/README.md).
 
 ## Checks
 
@@ -132,7 +133,7 @@ mobile/
   src/api/         calls to the backend
   src/components/  shared child-friendly UI kit (see DESIGN.md)
   src/theme/       colours, sizes, spacing, motion
-  src/assessment/  runner logic (empty for now)
+  src/assessment/  the assessment runner and its screens
   src/strings/     all UI text, in one place (en.ts)
   __tests__/       tests (not inside app/, which would make them screens)
 ```

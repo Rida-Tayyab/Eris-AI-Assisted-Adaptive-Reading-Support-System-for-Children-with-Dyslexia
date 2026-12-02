@@ -2,8 +2,18 @@
 // Keep the wording neutral and encouraging. A test (__tests__/strings.test.ts) checks this
 // folder for banned words.
 export const en = {
-  // The walk-through shown with the fake API (a developer aid).
-  fake: { start: 'Start sample steps', next: 'Next' },
+  // The button shown with the fake API (a developer aid).
+  fake: { start: 'Start sample assessment' },
+  assessment: {
+    practice: 'Practice',
+    loading: 'Getting ready…',
+    waiting: 'Please wait, getting ready',
+    problem: "Let's try that again",
+    retry: 'Try again',
+    start: 'Start',
+    readStory: 'Read the story out loud.',
+    done: 'You did it!',
+  },
   home: {
     title: 'Eris',
     checking: 'Checking the connection…',

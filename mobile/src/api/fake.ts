@@ -143,6 +143,7 @@ const RESULT: Schemas['SessionResultOut'] = {
 
 let position = 0;
 let sessionChildId = 1;
+let sessionOpen = false;
 let children = [...FAKE_CHILDREN];
 
 /** The shape GET /children and POST /children reply with: no has_assessment. */
@@ -186,6 +187,13 @@ export async function fakeFetch(url: string, init: RequestInit = {}): Promise<Re
     case 'GET /health':
       return reply({ status: 'ok' });
     case 'POST /sessions': {
+      // Like the backend: one open session per child, so a second start resumes it. The fake
+      // keeps one at a time: starting for another child begins afresh.
+      if (sessionOpen && sessionChildId === body.child_id) {
+        const detail = { code: 'session_in_progress', message: 'Finish it first.' };
+        return reply({ detail: { ...detail, session_id: SESSION_ID } }, 409);
+      }
+      sessionOpen = true;
       position = 0;
       sessionChildId = body.child_id;
       const started: Schemas['SessionStarted'] = {
@@ -206,6 +214,7 @@ export async function fakeFetch(url: string, init: RequestInit = {}): Promise<Re
     case 'POST /sessions/:id/responses':
       return answer(false, body.item_id);
     case 'POST /sessions/:id/finish':
+      sessionOpen = false;
       children = children.map((c) => (c.id === sessionChildId ? { ...c, has_assessment: true } : c));
       return reply(RESULT);
     case 'GET /sessions/:id/result':
