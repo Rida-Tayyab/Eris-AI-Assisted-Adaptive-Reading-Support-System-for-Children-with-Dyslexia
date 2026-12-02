@@ -27,6 +27,7 @@ from app.assessment.state_machine import (
     ServeItems,
     StageComplete,
     StageResult,
+    StopReason,
     next_action,
 )
 from app.config import load_config
@@ -140,6 +141,7 @@ def run(
     grade: int = 3,
     stop_at=None,
     until_stage: int | None = None,
+    mic_check_heard: bool | None = True,
 ) -> Run:
     cfg = cfg or BASE
     queues = {task: list(answers) for task, answers in script.items()}
@@ -184,6 +186,7 @@ def run(
             results=tuple(results),
             passages=tuple(passages),
             stage_results=dict(stage_results),
+            mic_check_heard=mic_check_heard,
         )
         action = next_action(state, cfg)
         actions.append(action)
@@ -204,8 +207,12 @@ def run(
                     replacement,
                 )
             case StageComplete():
+                reason = action.detail.get("reason")
                 stage_results[action.stage] = StageResult(
-                    action.outcome, action.score, action.borderline
+                    action.outcome,
+                    action.score,
+                    action.borderline,
+                    stop_reason=StopReason(reason) if reason else None,
                 )
                 if until_stage == action.stage:
                     return Run(actions, state)
@@ -336,14 +343,6 @@ PATHS = [
         ),
         id="scenario_G_borderline_stage1_then_pass",
     ),
-    pytest.param(
-        "no_response",
-        {"1A": "nn", "1B": "nn", "1C": "nnn", "1D": "nnn", "1E": "nn"},
-        dict(
-            profile="emerging_decoder", comp="not_assessed", dec=0, passage=1, reached=1, failed=1
-        ),
-        id="no_response_to_everything_is_a_stage1_fail",
-    ),
 ]
 
 
@@ -426,9 +425,71 @@ def test_stage1_no_response_can_fail_the_stage():
     assert r.decision.reading_profile == "emerging_decoder"
 
 
-def test_stage1_with_no_response_at_all_still_places_the_child():
+# ------------------------------------------- no speech at all: a technical stop, not a result
+
+
+def _stopped(r: Run, stage: int, reason: StopReason) -> None:
+    d = r.decision
+    assert d.assessment_outcome is AssessmentOutcome.INSUFFICIENT_DATA
+    assert (d.reading_profile, d.failed_stage, d.stop_reason) == (None, None, reason)
+    assert r.stage_completes[-1].stage == stage
+    assert r.stage_completes[-1].outcome is StageOutcome.INSUFFICIENT_DATA
+
+
+def test_a_silent_mic_check_stops_before_any_item_is_served():
+    r = run({}, mic_check_heard=False)
+    assert not r.served_tasks
+    _stopped(r, 1, StopReason.SILENT_MIC_CHECK)
+
+
+def test_a_mic_check_that_heard_anything_lets_stage1_run():
+    r = run(S1_PASS, mic_check_heard=True, until_stage=1)
+    assert r.stage_completes[0].outcome is StageOutcome.PASS
+    assert run(S1_PASS, mic_check_heard=None, until_stage=1).stage_completes[0].outcome is (
+        StageOutcome.PASS
+    )
+
+
+def test_the_silent_mic_check_rule_can_be_switched_off():
+    cfg = make_cfg({"technical_stop.stop_on_silent_mic_check": False})
+    r = run(S1_PASS, cfg, mic_check_heard=False, until_stage=1)
+    assert r.stage_completes[0].outcome is StageOutcome.PASS
+
+
+def test_stage1_with_no_response_at_all_is_a_technical_stop_not_a_placement():
     script = {t: "n" * n for t, n in BASE["stage1"]["item_counts"].items()}
+    _stopped(run(script), 1, StopReason.NO_SPEECH)
+
+
+def test_stage1_with_taps_answered_but_no_speech_is_a_technical_stop():
+    # A dead microphone: every tap is answered, every spoken answer (1A, 1D) is silent.
+    script = {"1A": "nn", "1B": "cc", "1C": "ccc", "1D": "nnn", "1E": "cc"}
+    _stopped(run(script), 1, StopReason.NO_SPEECH)
+
+
+def test_one_spoken_answer_with_speech_is_enough_to_place_the_child():
+    # Wrong, but heard: the microphone works, so silence elsewhere is the child's answer.
+    script = {"1A": "wn", "1B": "nn", "1C": "nnn", "1D": "nnn", "1E": "nn"}
     r = run(script)
+    assert r.decision.assessment_outcome is AssessmentOutcome.STOPPED_AT_GATE
+    assert (r.decision.reading_profile, r.decision.stop_reason) == ("emerging_decoder", None)
+
+
+def test_stage2_with_no_speech_is_a_technical_stop():
+    r = run({**S1_PASS, "2A": "nnn"})
+    _stopped(r, 2, StopReason.NO_SPEECH)
+    assert r.state.stage_results[1].outcome is StageOutcome.PASS
+
+
+def test_stage3_with_a_silent_passage_is_a_technical_stop():
+    silent = replace(passage(0), no_speech=True)
+    _stopped(run({**S1_PASS, **S2_PASS, "S3": [silent]}), 3, StopReason.NO_SPEECH)
+
+
+def test_the_no_speech_rule_can_be_switched_off():
+    cfg = make_cfg({"technical_stop.stop_on_stage_without_speech": False})
+    script = {t: "n" * n for t, n in BASE["stage1"]["item_counts"].items()}
+    r = run(script, cfg)
     assert r.decision.assessment_outcome is AssessmentOutcome.STOPPED_AT_GATE
     assert (r.decision.reading_profile, r.decision.decoding_level) == ("emerging_decoder", 0)
     assert r.stage_completes[0].score == 0.0
@@ -593,7 +654,7 @@ def test_stage2_a_level_is_still_passed_with_one_no_response():
 
 
 def test_stage2_every_level_is_decided_once_its_words_are_served():
-    for words in ("ccc", "ccw", "cwc", "cww", "nnn", "cnn", "ncn"):
+    for words in ("ccc", "ccw", "cwc", "cww", "cnn", "ncn"):  # "nnn": see the technical stop
         r = run({**S1_PASS, "2A": words, **{t: "ccc" for t in ("2B", "2C", "2D")},
                  "2E": "cccc", "S3": GOOD_PASSAGE, "S5": S5_GOOD})
         assert r.decision.assessment_outcome is not AssessmentOutcome.INSUFFICIENT_DATA

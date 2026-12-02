@@ -169,6 +169,11 @@ class DecisionOut(BaseModel):
     failed_stage: int | None
     assessment_outcome: Literal["completed", "stopped_at_gate", "insufficient_data"]
     borderline_decision: bool
+    stop_reason: Literal["silent_mic_check", "no_speech"] | None = Field(
+        default=None,
+        description="Set when the session placed nobody because no speech was heard (most "
+        "likely a microphone problem): silent_mic_check or no_speech.",
+    )
 
 
 class SessionResultOut(BaseModel):

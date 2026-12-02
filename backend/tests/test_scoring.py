@@ -15,6 +15,7 @@ from app.assessment.scoring import (
     SpeechInput,
     SpeechWord,
     Verdict,
+    is_unreliable,
     make_item_result,
     score_speech_response,
     score_tap_response,
@@ -238,6 +239,68 @@ def test_speech_filler_that_is_the_answer_is_still_judged():
 def test_speech_unclear_filler_does_not_hide_a_clear_answer():
     v = score_speech_response("sun", [], said(("um", 0.05), ("sun", 0.9)), CFG)
     assert (v.correct, v.asr_confidence) == (True, pytest.approx(0.9))
+
+
+# --- guessing (whole_word_guessing) -----------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("words", "correct"),
+    [(("bat", "cat", "mat", "hat"), True), (("bat", "mat"), False), (("bat", "cat", "mat"), False)],
+)
+def test_trying_several_different_words_is_guessing(words, correct):
+    v = score_speech_response("hat", [], said(*[(w, 0.8) for w in words]), CFG)
+    assert v.correct is correct
+    wrong = tuple(w for w in words if w != "hat")
+    assert (v.guessed_words, v.guess_confidence) == (wrong, pytest.approx(0.8))
+
+
+@pytest.mark.parametrize(
+    "words",
+    [
+        ("c", "a", "t", "cat"),  # sounding out
+        ("ca", "at", "cat"),  # pieces of the word
+        ("cat", "cat", "cat"),  # repetition
+        ("cot", "cat"),  # one wrong word, then corrected
+        ("cot", "cot", "cat"),  # the same wrong word twice is one try
+        ("um", "uh", "cat"),  # fillers
+        ("dog",),  # one wrong word
+    ],
+)
+def test_sounding_out_repeating_and_self_correcting_are_not_guessing(words):
+    v = score_speech_response("cat", [], said(*[(w, 0.9) for w in words]), CFG)
+    assert (v.guessed_words, v.guess_confidence) == ((), None)
+
+
+def test_an_accepted_variant_is_not_a_wrong_try():
+    v = score_speech_response("colour", ["color"], said(("color", 0.9), ("colour", 0.9)), CFG)
+    assert v.guessed_words == ()
+
+
+def test_the_guessing_threshold_comes_from_config():
+    cfg = {**CFG, "guessing": {**CFG["guessing"], "min_distinct_wrong_words": 3}}
+    spoken = said(("bat", 0.9), ("mat", 0.9), ("hat", 0.9))
+    assert score_speech_response("hat", [], spoken, cfg).guessed_words == ()
+    assert score_speech_response("hat", [], spoken, CFG).guessed_words == ("bat", "mat")
+
+
+# --- reliability notes -------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("conf", "noise", "expected"),
+    [(0.9, False, False), (0.2, False, True), (0.9, True, True), (None, False, False)],
+)
+def test_noisy_or_low_confidence_answers_are_unreliable(conf, noise, expected):
+    r = result(correct=False)
+    r = ItemResult(**{**r.__dict__, "asr_confidence": conf, "noise_flag": noise})
+    assert is_unreliable(r, CFG) is expected
+
+
+def test_an_old_unscored_row_is_never_unreliable():
+    r = legacy()
+    r = ItemResult(**{**r.__dict__, "noise_flag": True})
+    assert is_unreliable(r, CFG) is False
 
 
 # --- which result counts -----------------------------------------------------------------------

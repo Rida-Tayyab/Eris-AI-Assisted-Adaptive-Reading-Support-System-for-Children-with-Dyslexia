@@ -4,7 +4,7 @@
     "session_id": "session-1",
     "child_id": "child-1",
     "created_at": "2026-11-24T10:13:05Z",
-    "config_version": "1.6.0",
+    "config_version": "1.7.0",
     "pipeline_version": "asr-model-x 1.0 / analysis 0.1",
     "stages_completed": [
       1,
@@ -51,14 +51,16 @@
         "n_scorable": 2,
         "n_unscorable": 0,
         "confidence": "low",
-        "mean_response_time_ms": 2000
+        "mean_response_time_ms": 2000,
+        "n_unreliable": 0
       },
       "segmenting": {
         "score": 1.0,
         "n_scorable": 2,
         "n_unscorable": 0,
         "confidence": "low",
-        "mean_response_time_ms": 2000
+        "mean_response_time_ms": 2000,
+        "n_unreliable": 0
       },
       "letter_sound": {
         "score": 1.0,
@@ -66,6 +68,7 @@
         "n_unscorable": 0,
         "confidence": "medium",
         "mean_response_time_ms": 2000,
+        "n_unreliable": 0,
         "wrong_choices": []
       },
       "simple_decoding": {
@@ -73,7 +76,8 @@
         "n_scorable": 3,
         "n_unscorable": 0,
         "confidence": "medium",
-        "mean_response_time_ms": 2000
+        "mean_response_time_ms": 2000,
+        "n_unreliable": 0
       },
       "letter_id": {
         "score": 1.0,
@@ -81,6 +85,7 @@
         "n_unscorable": 0,
         "confidence": "low",
         "mean_response_time_ms": 2000,
+        "n_unreliable": 0,
         "wrong_taps": []
       },
       "sight_word": {
@@ -89,6 +94,7 @@
         "n_unscorable": 0,
         "confidence": "high",
         "mean_response_time_ms": 2000,
+        "n_unreliable": 0,
         "by_level": {
           "L1": {
             "correct": 3,
@@ -119,7 +125,8 @@
         "n_scorable": 4,
         "n_unscorable": 0,
         "confidence": "medium",
-        "mean_response_time_ms": 2000
+        "mean_response_time_ms": 2000,
+        "n_unreliable": 0
       },
       "connected_text": {
         "score": 0.968,
@@ -127,6 +134,7 @@
         "n_unscorable": 0,
         "confidence": "high",
         "mean_response_time_ms": 1700,
+        "n_unreliable": 0,
         "words_read": 62,
         "words_correct": 60,
         "passage_id": "passage-3a",
@@ -139,6 +147,7 @@
         "n_unscorable": 0,
         "confidence": "high",
         "mean_response_time_ms": null,
+        "n_unreliable": 0,
         "wpm": 41.0,
         "benchmark_wpm": 84.0,
         "benchmark_grade": 2,
@@ -157,7 +166,7 @@
     "session_id": "session-1",
     "child_id": "child-1",
     "created_at": "2026-11-24T10:13:05Z",
-    "config_version": "1.6.0",
+    "config_version": "1.7.0",
     "counts_json": {
       "phonological_substitution": {
         "count": 0,
@@ -196,7 +205,7 @@
     "last_session_id": "session-1",
     "last_assessed_at": "2026-11-24T10:13:05Z",
     "assessments_completed": 1,
-    "config_version": "1.6.0",
+    "config_version": "1.7.0",
     "grade_at_assessment": 2,
     "age_months_at_assessment": 91,
     "reading_profile": "growing_fluency",

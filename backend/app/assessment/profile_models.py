@@ -131,6 +131,9 @@ class SkillScore(_Model):
     n_unscorable: Count
     confidence: ConfidenceValue | None
     mean_response_time_ms: Count | None
+    # Scored spoken answers the recogniser may have misheard (noisy, or low confidence in the
+    # word); too many lower the confidence one step (config reliability). 0 for passage skills.
+    n_unreliable: Count = 0
 
 
 class TargetChoice(_Model):

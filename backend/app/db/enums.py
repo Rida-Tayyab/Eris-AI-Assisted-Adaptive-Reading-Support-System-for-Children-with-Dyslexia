@@ -10,7 +10,7 @@ from enum import StrEnum
 
 class ResponseStatus(StrEnum):
     """Status of a child's answer. Every answer is now scored (correct or wrong); no response
-    after the move-closer prompt counts as wrong (reason=no_response, in events_json)."""
+    counts as wrong (reason=no_response, in events_json)."""
 
     SCORED = "scored"
     # No longer written. Kept so rows stored before every answer was scored still load.
