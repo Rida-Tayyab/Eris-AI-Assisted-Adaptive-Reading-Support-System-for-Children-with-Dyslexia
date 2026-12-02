@@ -613,11 +613,12 @@ def test_no_response_counts_as_a_wrong_answer():
 def test_answers_stored_with_an_old_unscored_status_are_never_counted():
     script = {**S1_PASS, "1A": ["c", "u@phonological_substitution"], "1B": "cs"}
     p = build(drive({**script, **S2_PASS, "S3": [GOOD_READ], "S5": "cccc"}))
+    # They are left out of every score and count; n_unscorable stays 0 (ASM-4).
     blending = p.skill_profile.skills.blending
-    assert (blending.n_scorable, blending.n_unscorable, blending.score) == (1, 1, 1.0)
+    assert (blending.n_scorable, blending.n_unscorable, blending.score) == (1, 0, 1.0)
     segmenting = p.skill_profile.skills.segmenting
-    assert (segmenting.n_scorable, segmenting.n_unscorable, segmenting.score) == (1, 1, 1.0)
-    assert p.skill_profile.n_unscorable_total == 2  # n_unscorable counts every unscored row
+    assert (segmenting.n_scorable, segmenting.n_unscorable, segmenting.score) == (1, 0, 1.0)
+    assert p.skill_profile.n_unscorable_total == 0
     # The event on the unscorable response is not counted.
     assert p.error_profile.counts_json.phonological_substitution.count == 0
 
@@ -629,11 +630,11 @@ def test_events_from_an_unusable_passage_are_not_counted():
     p = build(drive(script, passage_events("passage-bad", omission=5)))
     assert p.error_profile.counts_json.omission.count == 0
     ct = p.skill_profile.skills.connected_text
-    assert (ct.score, ct.words_read, ct.n_unscorable, ct.passage_id) == (None, 0, 1, None)
+    assert (ct.score, ct.words_read, ct.n_unscorable, ct.passage_id) == (None, 0, 0, None)
     s3 = p.skill_profile.stage_outcomes.s3
     assert (s3.outcome, s3.score) == ("fail", None)
     assert p.learner_profile.reading_profile == "developing_reader"
-    assert p.skill_profile.n_unscorable_total == 1
+    assert p.skill_profile.n_unscorable_total == 0
 
 
 def test_a_wrong_tap_outside_a_reversal_group_is_not_a_reversal():
@@ -833,19 +834,48 @@ def test_old_unscored_questions_now_give_needs_support():
     assert drive(script).decision.comprehension_status == "needs_support"
 
 
-def test_independent_reader_with_undecided_comprehension_is_accepted():
-    # A session stored before ASM-2 whose Stage 5 could not be decided.
+def test_an_undecided_stage5_is_rejected():
+    """Stage 5 is taps only, so it is always decided (ASM-4): an independent reader always has
+    comprehension good or needs_support."""
     script = {**S1_PASS, **S2_PASS, "S3": [GOOD_READ], "S5": "uuuu"}
     session = drive(script)
     stages = {**session.evidence.stage_results, 5: StageResult(StageOutcome.INSUFFICIENT_DATA)}
     decision = replace(session.decision, comprehension_status="not_assessed")
-    p = build(Session(decision, replace(session.evidence, stage_results=stages)))
-    lp = p.learner_profile
-    assert p.skill_profile.stage_outcomes.s5.outcome == "insufficient_data"
-    assert (lp.reading_profile, lp.comprehension_status) == ("independent_reader", "not_assessed")
-    assert lp.assessment_outcome == "completed"
-    assert lp.instructional_focus == ["comprehension_strategies"]
-    assert p.skill_profile.skills.comprehension.status == "not_assessed"
+    with pytest.raises(ProfileConsistencyError, match="stage 5 is always decided"):
+        build(Session(decision, replace(session.evidence, stage_results=stages)))
+
+
+# --- ASM-4: no_response lowers the score but is not an error ----------------------------------
+
+
+def test_a_no_response_lowers_the_skill_score_but_adds_no_error_event():
+    # 1A: one right, one silent, and the silent one even carries an event from the pipeline.
+    script = {**S1_PASS, "1A": ["c", "n@hesitation"]}
+    full = {**script, **S2_PASS, "S3": [GOOD_READ], "S5": "cccc"}
+    p = build(drive(full))
+    validate_profiles(p, BASE)
+    blending = p.skill_profile.skills.blending
+    assert (blending.score, blending.n_scorable, blending.n_unscorable) == (0.5, 2, 0)
+    assert p.error_profile.counts_json.hesitation.count == 0
+    # The same event on a heard (wrong) answer is counted.
+    heard = build(drive({**full, "1A": ["c", "w@hesitation"]}))
+    assert heard.error_profile.counts_json.hesitation.count == 1
+
+
+def test_a_silent_passage_adds_no_error_event():
+    silent = passage("p-silent", 0, 100, 0)
+    silent = replace(silent, metrics=replace(silent.metrics, no_speech=True))
+    p = build(drive({**S1_PASS, **S2_PASS, "S3": [silent]}, passage_events("p-silent", omission=5)))
+    assert p.error_profile.counts_json.omission.count == 0
+
+
+@pytest.mark.parametrize("name", SESSIONS)
+def test_every_fixture_has_no_unscorable_answers_and_no_extra_items(name):
+    s = profiles_for(name).skill_profile
+    assert s.n_unscorable_total == 0
+    skills = [getattr(s.skills, n) for n in type(s.skills).model_fields]
+    assert all(k.n_unscorable == 0 for k in skills if k is not None)
+    assert not any(getattr(s.stage_outcomes, f"s{n}").extra_items_used for n in range(1, 6))
 
 
 # --- validate_profiles -------------------------------------------------------------------------
@@ -909,7 +939,30 @@ BROKEN = {
         ),
     ),
     "insufficient_data_moves_last_session_id": lambda: _insufficient_but_moved(),
+    "a_skill_with_unscorable_answers": lambda: _break_skill(
+        profiles_for("growing_fluency"),
+        "blending",
+        profiles_for("growing_fluency").skill_profile.skills.blending.model_copy(
+            update={"n_unscorable": 1}
+        ),
+    ),
+    "unscorable_total_not_zero": lambda: profiles_for("growing_fluency").model_copy(
+        update={
+            "skill_profile": profiles_for("growing_fluency").skill_profile.model_copy(
+                update={"n_unscorable_total": 1}
+            )
+        }
+    ),
+    "extra_items_used": lambda: _with_extra_items(profiles_for("growing_fluency")),
 }
+
+
+def _with_extra_items(p: AssessmentProfiles) -> AssessmentProfiles:
+    s1 = p.skill_profile.stage_outcomes.s1.model_copy(update={"extra_items_used": True})
+    outcomes = p.skill_profile.stage_outcomes.model_copy(update={"s1": s1})
+    return p.model_copy(
+        update={"skill_profile": p.skill_profile.model_copy(update={"stage_outcomes": outcomes})}
+    )
 
 
 def _insufficient_but_moved() -> AssessmentProfiles:
