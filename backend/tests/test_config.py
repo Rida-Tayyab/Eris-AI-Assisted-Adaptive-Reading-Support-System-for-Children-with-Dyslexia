@@ -79,3 +79,13 @@ def test_the_band_settings_are_kept():
     assert cfg["borderline"]["resolve_by"] == "lower_level"
     for stage in ("stage1", "stage2", "stage3", "stage4"):
         assert cfg[stage]["borderline_margin"] > 0
+
+
+def test_app_origins_default_to_the_expo_dev_server(monkeypatch):
+    monkeypatch.delenv("ERIS_APP_ORIGINS", raising=False)
+    assert get_settings().app_origins == ("http://localhost:8081", "http://127.0.0.1:8081")
+
+
+def test_app_origins_come_from_environment(monkeypatch):
+    monkeypatch.setenv("ERIS_APP_ORIGINS", " https://app.example.com/ , http://10.0.0.5:8081 ")
+    assert get_settings().app_origins == ("https://app.example.com", "http://10.0.0.5:8081")
