@@ -9,9 +9,9 @@ import {
   errorWord,
   splitForDisplay,
 } from "./display.js";
-import { startRecording } from "./audio.js";
+import { speechRecognizer, startRecording } from "./audio.js";
 import { createClient, differsFromFreshRun, errorMessage } from "./session.js";
-import { afterReading, deliver, emptyFlow, undelivered } from "./supports.js";
+import { afterReading, deliver, emptyFlow, spreadsOverReading, undelivered } from "./supports.js";
 
 const $ = (id) => document.getElementById(id);
 const LISTEN_MS = 700; // pacing for the "Listening..." moment; the call itself is real
@@ -157,7 +157,9 @@ function comingUpCard(item, error) {
       el("div", { class: "what" }, `Coming up: ${item.label}`),
       el("div", { class: "why" }, `Support for ${target} - `
         + (persistent ? `switches on from ${next} and stays on`
-          : `on that word in ${next}, or shown just before it`)),
+          : spreadsOverReading(item)
+            ? `on that word and every word it applies to in ${next}, or shown just before it`
+            : `on that word in ${next}, or shown just before it`)),
       el("div", { class: "tags" },
         el("span", { class: "tag" }, `modality: ${item.modality}`),
         el("span", { class: "tag" }, `delivery: ${item.delivery}`),
@@ -230,7 +232,9 @@ async function present(segment) {
     await showStandalone(item);
   }
   for (const item of new Set(delivered.onWord.values())) {
-    state.log.push({ number, item, how: `on "${item.word}"` });
+    const on = segment.tokens.filter((token) => token.word_index !== null
+      && delivered.onWord.get(token.word_index) === item).map((token) => `"${token.text}"`);
+    state.log.push({ number, item, how: `on ${on.join(", ")}` });
   }
   for (const item of delivered.flow.persistent) {
     if (!state.log.some((entry) => entry.item.intervention_id === item.intervention_id
@@ -307,6 +311,7 @@ async function readCurrent() {
 }
 
 // "Read it yourself": first press starts the mic, second press stops it and sends the take.
+// The take also stops and is sent by itself (audio.js: after a pause, or on the last word).
 async function recordOrSend() {
   if (!state.recorder) {
     if (state.take > 0) {
@@ -315,7 +320,17 @@ async function recordOrSend() {
       $("heard").hidden = true;
       await present(data.segments[state.index]);
     }
-    state.recorder = await startRecording();
+    const segment = data.segments[state.index];
+    const recorder = await startRecording({
+      sentenceWords: segment.tokens.filter((token) => token.word_index !== null)
+        .map((token) => token.text),
+      lastWord: !!speechRecognizer() && $("last-word").checked,
+      // Stopped by itself: the same as pressing stop, unless stop was already pressed.
+      onAutoStop: () => {
+        if (state.recorder === recorder && !state.busy) run(recordOrSend);
+      },
+    });
+    state.recorder = recorder;
     return;
   }
   const recorder = state.recorder;
@@ -385,6 +400,9 @@ function updateControls() {
 
   record.hidden = !(inStory() && mic);
   record.disabled = state.busy && !state.recorder;
+  // Opt-in, and only where the browser has a speech recognizer; fixed while a take records.
+  $("last-word-option").hidden = record.hidden || !speechRecognizer();
+  $("last-word").disabled = !!state.recorder;
   record.classList.toggle("recording", !!state.recorder);
   if (state.recorder) record.textContent = "■ Stop - I've finished reading";
   else record.textContent = state.take ? "\u{1F3A4} Read it again" : "\u{1F3A4} Read it aloud";

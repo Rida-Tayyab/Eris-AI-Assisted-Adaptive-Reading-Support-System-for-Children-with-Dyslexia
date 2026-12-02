@@ -24,11 +24,32 @@ export function splitForDisplay(word) {
   return parts.filter((p) => p.length > 0);
 }
 
-// Letters "Mark easily confused letters" marks: mirror-image pairs.
+// Whether a word gets "Highlight syllables" / "Highlight word parts" when that support is
+// spread over a reading (supports.js). Also a display device, not syllable detection: it
+// counts vowel groups, less one for a silent ending (time, played, makes - but not little,
+// wanted, boxes), and says yes for two or more. Known approximation (no syllable library in
+// the repo yet) - listed under limitations in the FYP report.
+export function isMultiSyllable(word) {
+  const w = (word ?? "").toLowerCase().replace(/[^a-z]/g, "");
+  let groups = (w.match(/[aeiouy]+/g) ?? []).length;
+  const silentEnding = (/[^aeiouy]e$/.test(w) && !/[^aeiouy]le$/.test(w))
+    || /[^aeioutd]ed$/.test(w)
+    || /[^aeiouysxzhcg]es$/.test(w);
+  if (groups > 1 && silentEnding) groups -= 1;
+  return groups > 1;
+}
+
+// Letters "Mark easily confused letters" marks: mirror-image pairs. The same letters as
+// VISUAL_REVERSAL_LETTER_PAIRS in eris/classifier.py (backend/tests/test_demo_web_page.py
+// checks that the two agree).
 const CONFUSABLE = new Set(["b", "d", "p", "q"]);
 
 export function confusableIndexes(word) {
   return [...word].flatMap((ch, i) => (CONFUSABLE.has(ch.toLowerCase()) ? [i] : []));
+}
+
+export function hasConfusableLetter(word) {
+  return confusableIndexes(word ?? "").length > 0;
 }
 
 // "Show shorter chunks of text": the sentence's tokens in groups of at most `size` words.

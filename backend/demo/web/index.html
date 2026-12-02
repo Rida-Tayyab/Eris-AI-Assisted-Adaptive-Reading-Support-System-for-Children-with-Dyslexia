@@ -58,6 +58,14 @@
         <button id="record" class="record" hidden>&#x1F3A4; Read it aloud</button>
         <button id="next" class="primary" disabled>Start reading</button>
       </div>
+      <!-- A take stops by itself after a pause (audio.js); this opts in to an earlier stop. -->
+      <label id="last-word-option" class="last-word" hidden>
+        <input type="checkbox" id="last-word"> Also stop as soon as the last word is heard
+        <span class="mic-note">(uses the browser's own speech recognition, which may send the
+          audio to the browser maker's service; what it hears is only used to stop
+          listening, and is never sent to ERIS or scored. Not approved for use with real
+          children without guardian consent - demo/dev only.)</span>
+      </label>
 
       <section id="summary" class="summary" hidden></section>
       <div id="error" class="error" hidden></div>

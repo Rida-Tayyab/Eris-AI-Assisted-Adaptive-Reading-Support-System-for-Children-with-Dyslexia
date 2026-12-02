@@ -175,6 +175,18 @@ def test_the_page_holds_no_copy_of_the_script():
 # --- the page's own logic, under node ---------------------------------------------------------
 
 
+def test_marked_letters_are_the_classifiers_reversal_letters():
+    """letter_anchoring marks, and is spread onto, words with these letters (display.js);
+    they must be the letters eris/classifier.py treats as visual reversals."""
+    from eris.classifier import VISUAL_REVERSAL_LETTER_PAIRS
+
+    source = (WEB_DIR / "display.js").read_text(encoding="utf-8")
+    found = re.search(r"const CONFUSABLE = new Set\(\[([^\]]*)\]\)", source)
+    assert found, "CONFUSABLE not found in display.js"
+    page_letters = set(re.findall(r'"(\w)"', found.group(1)))
+    assert page_letters == {letter for pair in VISUAL_REVERSAL_LETTER_PAIRS for letter in pair}
+
+
 def test_the_pages_session_logic_and_drawing_helpers():
     node = shutil.which("node")
     if node is None:

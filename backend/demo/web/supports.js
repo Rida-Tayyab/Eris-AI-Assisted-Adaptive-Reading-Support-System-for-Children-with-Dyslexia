@@ -6,10 +6,25 @@
 // with the next reading - sentence N+1, or in "Read it yourself" a retake of N, whichever
 // comes first - and never drawn on the reading that triggered it:
 //   - a word cue (delivery "transient") goes on that word wherever it appears in the next
-//     reading; if the word is not there, it is shown on its own just before that reading.
-//     It is never spread over the whole sentence, and never dropped;
+//     reading. syllable_highlight, morpheme_highlight and letter_anchoring also go on every
+//     other word in the next reading they apply to (SPREAD below): every multi-syllable
+//     word, or every word with a mirror-image letter (b, d, p, q). If no word in the next
+//     reading gets the cue, it is shown on its own just before that reading - never dropped;
 //   - a persistent support switches on from the next reading and stays on.
 // A support chosen after the last reading has nothing to be shown with: undelivered().
+
+import { hasConfusableLetter, isMultiSyllable } from "./display.js";
+
+// Word cues spread over the whole next reading, and which words each one applies to.
+const SPREAD = {
+  syllable_highlight: isMultiSyllable,
+  morpheme_highlight: isMultiSyllable,
+  letter_anchoring: hasConfusableLetter,
+};
+
+export function spreadsOverReading(item) {
+  return item.delivery !== "persistent" && item.intervention_id in SPREAD;
+}
 
 // The flow between readings: supports waiting for the next reading, and those switched on.
 export function emptyFlow() {
@@ -23,11 +38,15 @@ export function sameWord(a, b) {
 }
 
 // A reading is about to be shown: its supports are what was queued, and the queue is used up.
-// Returns the new flow, the word cues by word_index, and the cues to show on their own first.
+// Returns the new flow, the word cues by word_index (in reading order), and the cues to show
+// on their own first. A word gets one cue: a cue on its own word wins over one spread onto
+// it, and of two spread onto it, the first queued wins.
 export function deliver(flow, segment) {
-  const onWord = new Map();
+  const onOwnWord = new Map();
+  const spread = new Map();
   const standalone = [];
   const persistent = [...flow.persistent];
+  const words = segment.tokens.filter((token) => token.word_index !== null);
   for (const item of flow.queue) {
     if (item.delivery === "persistent") {
       if (!persistent.some((on) => on.intervention_id === item.intervention_id)) {
@@ -35,12 +54,20 @@ export function deliver(flow, segment) {
       }
       continue;
     }
-    const at = segment.tokens
-      .filter((token) => token.word_index !== null && sameWord(token.text, item.word))
-      .map((token) => token.word_index);
-    if (at.length) at.forEach((index) => onWord.set(index, item));
-    else standalone.push(item);
+    const applies = spreadsOverReading(item) ? SPREAD[item.intervention_id] : () => false;
+    const own = words.filter((token) => sameWord(token.text, item.word));
+    const others = words.filter((token) => !own.includes(token) && applies(token.text));
+    if (!own.length && !others.length) {
+      standalone.push(item);
+      continue;
+    }
+    own.forEach((token) => onOwnWord.set(token.word_index, item));
+    others.forEach((token) => {
+      if (!spread.has(token.word_index)) spread.set(token.word_index, item);
+    });
   }
+  // Stable sort: for a word in both maps, the own-word cue comes later and wins.
+  const onWord = new Map([...spread, ...onOwnWord].sort(([a], [b]) => a - b));
   return { flow: { queue: [], persistent }, onWord, standalone };
 }
 

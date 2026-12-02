@@ -2,6 +2,8 @@
 // a 16 kHz mono 16-bit PCM WAV. The conversion happens here, in the browser, so the server
 // needs no audio decoder. The audio only lives in memory until it is posted.
 
+import { sameWord } from "./supports.js";
+
 export const SAMPLE_RATE = 16000;
 
 // Float samples in [-1, 1] -> a 16-bit PCM WAV file (ArrayBuffer). Pure; tested under node.
@@ -47,8 +49,119 @@ async function toMono16k(blob) {
   }
 }
 
+// --- when to stop listening (capture only: none of this reaches the speech models) ----------
+
+// Silence auto-stop: levels are the RMS of the mic signal (floats in [-1, 1]) over one
+// short window. Speech has to reach SPEECH_LEVEL for SPEECH_MS in all (so a single click or
+// bump does not count as the child starting to read), then stay below QUIET_LEVEL for
+// QUIET_MS. Two levels, so a voice fading out is not mistaken for speech starting again.
+// These are capture settings - when the mic stops listening - NOT decision thresholds for
+// judging a child's reading, so they deliberately live here and not in
+// assessment_config.json (CLAUDE.md's rule covers assessment decisions only). Do not move
+// them there. They are untested estimates until tried with a real child's voice.
+export const SILENCE = { windowMs: 50, speechLevel: 0.03, quietLevel: 0.015, speechMs: 250,
+  quietMs: 1000 };
+
+export function rms(samples) {
+  if (!samples.length) return 0;
+  let sum = 0;
+  for (const sample of samples) sum += sample * sample;
+  return Math.sqrt(sum / samples.length);
+}
+
+// Feed it one window's level at a time (with its time in ms); it returns true once the
+// reading is over: speech was heard, and it has been quiet for quietMs since.
+export function createSilenceDetector(options = {}) {
+  const { speechLevel, quietLevel, speechMs, quietMs } = { ...SILENCE, ...options };
+  let lastAt = null;
+  let speech = 0; // ms of speech-level windows so far
+  let quietSince = null;
+  return function update(level, atMs) {
+    const elapsed = lastAt === null ? 0 : atMs - lastAt;
+    lastAt = atMs;
+    if (level >= speechLevel) speech += elapsed;
+    if (level >= quietLevel) {
+      quietSince = null;
+      return false;
+    }
+    if (quietSince === null) quietSince = atMs;
+    return speech >= speechMs && atMs - quietSince >= quietMs;
+  };
+}
+
+// Last-word auto-stop: true once the browser's recognizer has heard the sentence's last
+// word - as many times as the sentence says it, so "the dog saw the dog" does not stop at
+// the first "dog". Words are matched like the page's other word matching (sameWord).
+export function lastWordHeard(transcript, sentenceWords) {
+  const words = sentenceWords.filter((word) => sameWord(word, word));
+  if (!words.length) return false;
+  const last = words[words.length - 1];
+  const needed = words.filter((word) => sameWord(word, last)).length;
+  const heard = (transcript ?? "").split(/\s+/).filter((word) => sameWord(word, last)).length;
+  return heard >= needed;
+}
+
+// The browser's own speech recognizer, if it has one (Chrome: webkitSpeechRecognition).
+export function speechRecognizer() {
+  return globalThis.SpeechRecognition ?? globalThis.webkitSpeechRecognition ?? null;
+}
+
+// Watches the mic level and calls trigger() when the silence detector says the reading is
+// over. Returns a function that stops watching.
+function watchSilence(stream, trigger) {
+  const context = new AudioContext();
+  const analyser = context.createAnalyser();
+  analyser.fftSize = 2048;
+  context.createMediaStreamSource(stream).connect(analyser);
+  const frame = new Float32Array(analyser.fftSize);
+  const over = createSilenceDetector();
+  const timer = setInterval(() => {
+    analyser.getFloatTimeDomainData(frame);
+    if (over(rms(frame), performance.now())) trigger();
+  }, SILENCE.windowMs);
+  return () => {
+    clearInterval(timer);
+    context.close();
+  };
+}
+
+// Listens with the browser's recognizer purely to see the last word go by, then calls
+// trigger(). What it hears is thrown away: never shown, sent or scored. Returns a function
+// that stops it, or null when the browser has no recognizer.
+// NOT APPROVED FOR USE WITH REAL CHILDREN WITHOUT GUARDIAN CONSENT - DEMO/DEV ONLY. The
+// browser's recognizer may send the child's voice to the browser maker's speech service
+// (Chrome: Google). Off by default (the #last-word checkbox); keep it off for any session
+// with a real child, committee demo included, until there is a consent flow for this.
+function watchLastWord(sentenceWords, trigger) {
+  const Recognizer = speechRecognizer();
+  if (!Recognizer || !sentenceWords.length) return null;
+  try {
+    const recognizer = new Recognizer();
+    recognizer.continuous = true;
+    recognizer.interimResults = true;
+    recognizer.lang = "en-US";
+    recognizer.onresult = (event) => {
+      const transcript = Array.from(event.results, (result) => result[0].transcript).join(" ");
+      if (lastWordHeard(transcript, sentenceWords)) trigger();
+    };
+    recognizer.onerror = () => {}; // silence and the button still stop the take
+    recognizer.start();
+    return () => {
+      recognizer.onresult = null;
+      recognizer.abort();
+    };
+  } catch {
+    return null;
+  }
+}
+
 // start() begins recording; stop() resolves to the WAV. One recorder per sentence take.
-export async function startRecording() {
+// The operator's stop button calls stop(). It also stops by itself - after a silence once
+// the child has read something, or, with lastWord on, when the sentence's last word is
+// heard - and then calls onAutoStop(), which should stop it the same way the button does.
+// stop() can be called more than once; every call gets the same WAV.
+export async function startRecording({ sentenceWords = [], lastWord = false,
+  onAutoStop = () => {} } = {}) {
   if (!navigator.mediaDevices?.getUserMedia) {
     throw new Error("this browser cannot record from a microphone");
   }
@@ -58,13 +171,30 @@ export async function startRecording() {
   recorder.addEventListener("dataavailable", (event) => chunks.push(event.data));
   const stopped = new Promise((resolve) => recorder.addEventListener("stop", resolve));
   recorder.start();
+
+  let triggered = false;
+  const trigger = () => {
+    if (triggered) return;
+    triggered = true;
+    onAutoStop();
+  };
+  const unwatch = [watchSilence(stream, trigger)];
+  if (lastWord) unwatch.push(watchLastWord(sentenceWords, trigger));
+
+  let wav = null;
   return {
-    async stop() {
-      recorder.stop();
-      await stopped;
-      stream.getTracks().forEach((track) => track.stop()); // release the mic
-      const samples = await toMono16k(new Blob(chunks, { type: recorder.mimeType }));
-      return encodeWav(samples);
+    stop() {
+      if (wav) return wav;
+      triggered = true; // stopped: no auto-stop after this
+      unwatch.forEach((fn) => fn?.());
+      wav = (async () => {
+        recorder.stop();
+        await stopped;
+        stream.getTracks().forEach((track) => track.stop()); // release the mic
+        const samples = await toMono16k(new Blob(chunks, { type: recorder.mimeType }));
+        return encodeWav(samples);
+      })();
+      return wav;
     },
   };
 }

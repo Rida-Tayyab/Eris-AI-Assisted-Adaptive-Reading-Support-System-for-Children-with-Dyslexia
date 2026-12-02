@@ -3,8 +3,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { encodeWav, SAMPLE_RATE } from "./audio.js";
-import { chunkTokens, confusableIndexes, splitForDisplay } from "./display.js";
+import {
+  createSilenceDetector, encodeWav, lastWordHeard, rms, SAMPLE_RATE, SILENCE,
+} from "./audio.js";
+import {
+  chunkTokens, confusableIndexes, hasConfusableLetter, isMultiSyllable, splitForDisplay,
+} from "./display.js";
 import { ApiError, createClient, differsFromFreshRun, errorMessage } from "./session.js";
 import { afterReading, deliver, emptyFlow, sameWord, undelivered } from "./supports.js";
 
@@ -138,6 +142,65 @@ test("encodeWav writes a 16 kHz mono 16-bit PCM WAV the worker accepts", () => {
   assert.deepEqual(pcm, [0, 16383, -16384, 32767, -32768, 32767, -32768]); // clamped
 });
 
+// --- when a take stops by itself (audio.js) -----------------------------------------------------
+
+test("rms is the root mean square of a window", () => {
+  assert.equal(rms(new Float32Array(0)), 0);
+  assert.equal(rms(new Float32Array(8)), 0);
+  assert.equal(rms([0.5, -0.5, 0.5, -0.5]), 0.5);
+  assert.ok(Math.abs(rms([1, 0]) - Math.SQRT1_2) < 1e-12);
+});
+
+// Feeds one level per 50 ms window; returns the time (ms) the detector first says stop.
+function stopsAt(levels) {
+  const over = createSilenceDetector();
+  const at = levels.findIndex((level, i) => over(level, i * SILENCE.windowMs));
+  return at < 0 ? null : at * SILENCE.windowMs;
+}
+const run = (level, ms) => Array(ms / SILENCE.windowMs).fill(level);
+const SPEECH = 0.1;
+const QUIET = 0.001;
+
+test("silence before the child starts reading never stops the take", () => {
+  assert.equal(stopsAt(run(QUIET, 10000)), null);
+});
+
+test("speech, then a quiet second, stops the take", () => {
+  // Speech for 0-950 ms; quiet from 1000 ms -> stops 1000 ms later.
+  assert.equal(stopsAt([...run(SPEECH, 1000), ...run(QUIET, 2000)]), 2000);
+});
+
+test("a pause shorter than the quiet time does not stop it", () => {
+  const levels = [...run(SPEECH, 1000), ...run(QUIET, 900), ...run(SPEECH, 500),
+    ...run(QUIET, 1100)];
+  assert.equal(stopsAt(levels), 1000 + 900 + 500 + 1000);
+});
+
+test("a click is not speech, and a fading voice is not quiet", () => {
+  // One loud 50 ms window is under the speech time: still waiting for the child.
+  assert.equal(stopsAt([QUIET, SPEECH, ...run(QUIET, 3000)]), null);
+  // Between the two levels counts as neither speech nor quiet: no stop while it lasts.
+  const between = (SILENCE.speechLevel + SILENCE.quietLevel) / 2;
+  assert.equal(stopsAt([...run(SPEECH, 1000), ...run(between, 3000)]), null);
+});
+
+test("the last word stops the take, matched like the page's other words", () => {
+  const words = ["The", "cat", "ran", "fast."];
+  assert.equal(lastWordHeard("the cat ran", words), false);
+  assert.equal(lastWordHeard("the cat ran FAST", words), true);
+  assert.equal(lastWordHeard("the cat ran fast!", words), true);
+  assert.equal(lastWordHeard("the cat ran faster", words), false);
+  assert.equal(lastWordHeard("", words), false);
+  assert.equal(lastWordHeard(undefined, words), false);
+  assert.equal(lastWordHeard("anything", []), false);
+  assert.equal(lastWordHeard("anything", ["."]), false);
+});
+
+test("a last word the sentence says twice has to be heard twice", () => {
+  const words = ["The", "dog", "saw", "the", "dog."];
+  assert.equal(lastWordHeard("the dog saw", words), false);
+  assert.equal(lastWordHeard("the dog saw the dog", words), true);
+});
 
 // --- SCRUM-151: a support is shown with the next reading, never on the one that triggered it -
 // PASS_001's own sentences, and interventions shaped as the API returns them.
@@ -181,8 +244,56 @@ test("a word cue goes on that word in the next reading, every time it appears", 
   assert.deepEqual([...next.onWord.keys()], [5]);
   assert.equal(next.onWord.get(5).intervention_id, "phoneme_audio_cue");
   assert.deepEqual(next.standalone, []);
+  // A syllable cue on "the": both "The" and "the" (0, 4), and "after" (3) - see below.
   const twice = deliver({ queue: [syllables("the")], persistent: [] }, S03);
-  assert.deepEqual([...twice.onWord.keys()], [0, 4]); // "The" ... "the"
+  assert.deepEqual([...twice.onWord.keys()], [0, 3, 4]);
+});
+
+test("a syllable, word-part or letter cue spreads over the whole next reading", () => {
+  // s3's syllable cue on "cat": s6 "The rat went under a mat." has no "cat", and "under"
+  // is its one multi-syllable word.
+  const { next } = readThenPresent(emptyFlow(), S03, [syllables("cat")], S06);
+  assert.deepEqual([...next.onWord.keys()], [3]);
+  assert.deepEqual(next.standalone, []);
+  // Word parts: same words as syllables.
+  const parts = deliver({ queue: [support("morpheme_highlight", "cat")], persistent: [] }, S06);
+  assert.deepEqual([...parts.onWord.keys()], [3]);
+  // Letter marks: every word with b, d, p or q - "under" (d) only in s6.
+  const letters = deliver({ queue: [support("letter_anchoring", "But", "visual_reversal")],
+    persistent: [] }, S06);
+  assert.deepEqual([...letters.onWord.keys()], [3]);
+  // A cue that is not one of these three still goes on its own word only.
+  const sound = deliver({ queue: [soundCue("cat")], persistent: [] }, S06);
+  assert.equal(sound.onWord.size, 0);
+  assert.deepEqual(sound.standalone.map((item) => item.intervention_id), ["phoneme_audio_cue"]);
+});
+
+test("a second multi-syllable word in the same next reading also gets the cue", () => {
+  const S = sentence(20, "The rabbit played in the garden.");
+  const next = deliver({ queue: [syllables("rabbit")], persistent: [] }, S);
+  assert.deepEqual([...next.onWord.keys()], [1, 5]); // "rabbit" and "garden"; not "played"
+  assert.equal(next.onWord.get(5).intervention_id, "syllable_highlight");
+  assert.deepEqual(next.standalone, []);
+});
+
+test("a cue on its own word wins over one spread onto it", () => {
+  // Letter marks spread onto "under" (d); a sound cue queued for "under" keeps it.
+  const next = deliver({ queue: [support("letter_anchoring", "bed", "visual_reversal"),
+    soundCue("under")], persistent: [] }, S06);
+  assert.equal(next.onWord.get(3).intervention_id, "phoneme_audio_cue");
+});
+
+test("the multi-syllable and mirror-letter word tests", () => {
+  for (const word of ["after", "under", "faster", "garden", "little", "wanted", "boxes"]) {
+    assert.equal(isMultiSyllable(word), true, word);
+  }
+  for (const word of ["the", "cat", "fast", "time", "played", "makes", "RAN.", "", null]) {
+    assert.equal(isMultiSyllable(word), false, String(word));
+  }
+  assert.equal(hasConfusableLetter("Bed"), true);
+  assert.equal(hasConfusableLetter("quick"), true);
+  assert.equal(hasConfusableLetter("cat"), false);
+  assert.equal(hasConfusableLetter(null), false);
 });
 
 test("words match whatever their case or punctuation", () => {
@@ -194,20 +305,30 @@ test("words match whatever their case or punctuation", () => {
     .onWord.keys()], [6]); // "RAN."
 });
 
-test("a word cue whose word is not in the next reading is shown on its own first", () => {
-  // s4's cue on "fast": s5 says "faster", not "fast".
+test("a word cue with no word in the next reading to go on is shown on its own first", () => {
+  // s4's syllable cue on "fast": s5 says "faster", not "fast" - but "faster" is a
+  // multi-syllable word, so the cue spreads onto it instead of being shown alone.
   const { next } = readThenPresent(emptyFlow(), S04, [syllables("fast")], S05);
-  assert.deepEqual(next.standalone.map((item) => item.word), ["fast"]);
-  assert.equal(next.onWord.size, 0); // never spread over the next sentence's words
+  assert.deepEqual([...next.onWord.keys()], [4]);
+  assert.deepEqual(next.standalone, []);
+  // s2's syllable cue on "rat": s4 "The cat ran fast." has no "rat" and no multi-syllable
+  // word -> shown on its own before s4.
+  const alone = readThenPresent(emptyFlow(), S02, [syllables("rat")], S04).next;
+  assert.deepEqual(alone.standalone.map((item) => item.word), ["rat"]);
+  assert.equal(alone.onWord.size, 0);
   // s3's sound cue on "rat": s4 has no "rat" -> played on its own before s4.
   const sound = readThenPresent(emptyFlow(), S03, [soundCue("rat")], S04).next;
   assert.deepEqual(sound.standalone.map((item) => item.intervention_id), ["phoneme_audio_cue"]);
 });
 
-test("a word cue with no word is still shown on its own, never dropped", () => {
-  const next = deliver({ queue: [syllables(null)], persistent: [] }, S05);
-  assert.equal(next.standalone.length, 1);
-  assert.equal(next.onWord.size, 0);
+test("a word cue with no word is still shown, never dropped", () => {
+  // Spread onto "faster" in s5; on its own before s4, which has nothing to spread onto.
+  const spread = deliver({ queue: [syllables(null)], persistent: [] }, S05);
+  assert.deepEqual([...spread.onWord.keys()], [4]);
+  assert.deepEqual(spread.standalone, []);
+  const alone = deliver({ queue: [syllables(null)], persistent: [] }, S04);
+  assert.equal(alone.standalone.length, 1);
+  assert.equal(alone.onWord.size, 0);
 });
 
 test("nothing new is drawn on the reading that triggered it", () => {
@@ -252,8 +373,9 @@ test("a queued support is shown once, with the very next reading only", () => {
 
 test("a retake is the next reading: it gets what the last take queued", () => {
   // "Read it yourself": take 1 of s6 queues a cue; take 2 of s6 is shown with it.
+  // On "mat" (5), and spread onto "under" (3).
   const { next } = readThenPresent(emptyFlow(), S06, [syllables("mat")], S06);
-  assert.deepEqual([...next.onWord.keys()], [5]);
+  assert.deepEqual([...next.onWord.keys()], [3, 5]);
 });
 
 test("a replayed result replaces the queue instead of adding to it", () => {
