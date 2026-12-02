@@ -1,6 +1,7 @@
-import { reading_speech } from '../../backend/assessment_config.json';
+import { reading_speech, stage4 } from '../../backend/assessment_config.json';
 import * as api from '../src/api/client';
 import { API_URL, REQUEST_TIMEOUT_MS } from '../src/api/config';
+import { GRADES } from '../src/api/limits';
 
 const fetchMock = jest.fn();
 const realFetch = globalThis.fetch;
@@ -37,6 +38,7 @@ test.each<Case>([
   ['getResult', () => api.getResult(5), 'GET', '/sessions/5/result', undefined],
   ['listChildren', () => api.listChildren(), 'GET', '/children', undefined],
   ['createChild', () => api.createChild(child), 'POST', '/children', child],
+  ['getChild', () => api.getChild(7), 'GET', '/children/7', undefined],
   ['getLearnerProfile', () => api.getLearnerProfile(7), 'GET', '/children/7/learner-profile', undefined],
   [
     'startReadingSession',
@@ -113,4 +115,9 @@ test('listen waits for the longest recording plus model time, other calls do not
 
   await jest.advanceTimersByTimeAsync(api.LISTEN_TIMEOUT_MS);
   expect(slow).toHaveBeenCalledWith(expect.objectContaining({ code: 'timeout' }));
+});
+
+test('the grade list is the one in the backend config', () => {
+  // Fails when limits.ts is stale: run `npm run gen:api`.
+  expect(GRADES.map(String)).toEqual(Object.keys(stage4.wpm_benchmark_by_grade));
 });

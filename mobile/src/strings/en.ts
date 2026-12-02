@@ -14,6 +14,49 @@ export const en = {
   actions: {
     next: 'Next',
     ok: 'OK',
+    back: 'Back',
+    retry: 'Try again',
+  },
+  children: {
+    choose: 'Choose a reader',
+    title: 'Who is reading?',
+    loading: 'Getting the list…',
+    empty: 'No readers yet. Add a child to start.',
+    add: 'Add a child',
+    grade: (grade: number) => `Grade ${grade}`,
+    card: (name: string, grade: number) => `${name} · Grade ${grade}`,
+    problem: {
+      load: 'We could not get the list. Check the connection, then try again.',
+      open: 'We could not open that. Please try again.',
+    },
+  },
+  // The form a grown-up fills in.
+  childForm: {
+    title: 'Add a child',
+    name: 'Name',
+    birthDate: 'Birth date',
+    birthDatePlaceholder: 'Pick a date',
+    grade: 'Grade',
+    gradePlaceholder: 'Choose a grade',
+    consent: 'Allow voice recordings to be saved',
+    consentHint: 'When this is off, recordings are never saved.',
+    save: 'Save and start',
+    saving: 'Saving…',
+    saveProblem: 'We could not save. Please try again.',
+    errors: {
+      name: { required: 'Please enter a name.' },
+      birthDate: {
+        invalid: 'Please pick a birth date.',
+        future: 'The birth date cannot be in the future.',
+      },
+      grade: { required: 'Please pick a grade.' },
+    },
+  },
+  // Screens that are not built yet.
+  comingSoon: {
+    assessment: 'Reading activities',
+    result: 'Reading results',
+    message: 'This screen is coming soon.',
   },
   feedback: {
     neutral: "Nice, let's keep going!",
