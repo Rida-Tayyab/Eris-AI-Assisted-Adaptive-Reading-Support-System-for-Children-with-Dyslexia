@@ -1,5 +1,5 @@
 {
-  "config_version": "1.7.0",
+  "config_version": "1.8.0",
   "review_status": "draft_pending_therapist_review",
   "language": "en",
   "provisional": [
@@ -20,6 +20,11 @@
     "asr.min_audio_ms",
     "asr.filler_words",
     "asr.hesitation_onset_ms",
+    "technical_stop.stop_on_silent_mic_check",
+    "technical_stop.stop_on_stage_without_speech",
+    "reliability.min_word_confidence",
+    "reliability.max_unreliable_share",
+    "guessing.min_distinct_wrong_words",
     "error_signals.enable_flap_tolerance",
     "intervention.max_interventions_per_segment",
     "intervention.priority_weights",
@@ -110,6 +115,20 @@
     "silence_rms": 0.005,
     "filler_words": ["um", "uh", "er", "erm", "hmm", "mm", "ah"],
     "hesitation_onset_ms": 2000
+  },
+  "technical_stop": {
+    "note": "No speech at all is treated as a microphone problem, not as reading: a silent mic check, or a stage where not one spoken answer had any speech, ends the session as insufficient_data (no profile, learner profile unchanged).",
+    "stop_on_silent_mic_check": true,
+    "stop_on_stage_without_speech": true
+  },
+  "reliability": {
+    "note": "A spoken answer is unreliable when the recording was noisy or the recogniser's confidence in the judged word is below min_word_confidence. It is still scored, but when more than max_unreliable_share of a skill's answers are unreliable, that skill's confidence drops one step (high to medium, medium to low).",
+    "min_word_confidence": 0.5,
+    "max_unreliable_share": 0.25
+  },
+  "guessing": {
+    "note": "A spoken answer with at least min_distinct_wrong_words different real words that are not the target (and not pieces of it, as in sounding out) records a whole_word_guessing event, whatever the verdict. The event's confidence is the recogniser's mean confidence in those wrong words.",
+    "min_distinct_wrong_words": 2
   },
   "error_signals": {
     "reversal_groups": [["b", "d", "p", "q"]],

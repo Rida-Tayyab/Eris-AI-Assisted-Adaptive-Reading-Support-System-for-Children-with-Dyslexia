@@ -137,7 +137,13 @@ def test_a_borderline_stage1_takes_the_lower_level_without_extra_items(api, chil
     assert out["result"]["learner_profile"]["borderline_decision"] is True
 
 
-@pytest.mark.parametrize("scenario", [s for s in sim.SCENARIOS if s != "borderline"])
+# The no-speech scenarios stop the session (a technical stop); they have their own tests below.
+TECHNICAL_STOPS = {"no_response", "silent_reading", "silent_mic"}
+
+
+@pytest.mark.parametrize(
+    "scenario", [s for s in sim.SCENARIOS if s != "borderline" and s not in TECHNICAL_STOPS]
+)
 def test_every_stage_serves_exactly_its_planned_items(seeded, api, child, scenario):
     out = sim.run_session(api, child, sim.SCENARIOS[scenario])
     served = [s["item"] for s in out["steps"] if s["kind"] in ("item", "stage_transition")]
@@ -155,10 +161,10 @@ def test_every_stage_serves_exactly_its_planned_items(seeded, api, child, scenar
 
 
 def test_a_later_assessment_replaces_the_learner_profile(seeded, api, child):
-    """Every answer is scored, so every finished assessment places the child (no
-    insufficient_data): the learner profile follows the latest one."""
+    """Every finished assessment that heard speech places the child: the learner profile
+    follows the latest one."""
     first = sim.run_session(api, child, sim.SCENARIOS["stage4_fail"])
-    out = sim.run_session(api, child, sim.SCENARIOS["silent_reading"])
+    out = sim.run_session(api, child, sim.SCENARIOS["stage3_fail"])
     kinds = [s["kind"] for s in out["steps"]]
     assert (kinds.count("mic_check"), kinds.count("practice")) == (1, 1)
     result = out["result"]
@@ -241,21 +247,71 @@ def test_no_response_to_ladder_words_fails_the_level(api, child):
     assert result["learner_profile_updated"] is True
 
 
-def test_no_response_to_everything_still_places_the_child(api, child):
-    out = sim.run_session(api, child, sim.SCENARIOS["no_response"])
-    d = out["result"]["decision"]
-    assert d["reading_profile"] == "emerging_decoder"
-    assert d["assessment_outcome"] == "stopped_at_gate"
-    assert out["result"]["skill_profile"]["stage_outcomes"]["s1"]["score"] == 0.0
+# --- No speech at all: a microphone problem, not a placement -------------------------------------
 
 
-def test_a_silent_mic_check_is_not_offered_again(api, child):
-    out = sim.run_session(api, child, {**sim.SCENARIOS["stage1_fail"], "MIC": ["n"]})
-    assert [s["kind"] for s in out["steps"][:3]] == ["mic_check", "practice", "item"]
+def _assert_placed_nobody(seeded, result: dict, child: int, stop_reason: str) -> None:
+    d = result["decision"]
+    assert result["status"] == "finished"
+    assert (d["assessment_outcome"], d["reading_profile"], d["stop_reason"]) == (
+        "insufficient_data", None, stop_reason
+    )
+    assert result["learner_profile_updated"] is False
+    assert _rows(seeded, "SELECT * FROM learner_profiles WHERE child_id = :c", c=child) == []
+
+
+def test_a_silent_mic_check_stops_the_session_without_a_placement(seeded, api, child):
+    out = sim.run_session(api, child, sim.SCENARIOS["silent_mic"])
+    assert [s["kind"] for s in out["steps"]] == ["mic_check", "finished"]  # no practice, no item
     assert out["responses"][0]["stored"]["status"] == "scored"
-    # The mic check and practice item never enter a score.
-    assert out["result"]["skill_profile"]["n_unscorable_total"] == 0
+    _assert_placed_nobody(seeded, out["result"], child, "silent_mic_check")
+
+
+def test_a_silent_mic_check_keeps_the_previous_learner_profile(seeded, api, child):
+    sim.run_session(api, child, sim.SCENARIOS["stage4_fail"])
+    result = sim.run_session(api, child, sim.SCENARIOS["silent_mic"])["result"]
+    assert result["learner_profile_updated"] is False
+    assert result["learner_profile"]["reading_profile"] == "growing_fluency"
+
+
+def test_a_mic_check_that_heard_a_different_word_goes_on(api, child):
+    out = sim.run_session(api, child, {**sim.SCENARIOS["stage1_fail"], "MIC": ["w"]})
+    assert [s["kind"] for s in out["steps"][:3]] == ["mic_check", "practice", "item"]
     assert out["result"]["decision"]["reading_profile"] == "emerging_decoder"
+
+
+def test_no_speech_in_all_of_stage1_places_nobody(seeded, api, child):
+    out = sim.run_session(api, child, sim.SCENARIOS["no_response"])
+    _assert_placed_nobody(seeded, out["result"], child, "no_speech")
+    assert out["result"]["skill_profile"]["stage_outcomes"]["s1"]["outcome"] == "insufficient_data"
+
+
+def test_taps_answered_but_no_speech_in_stage1_places_nobody(seeded, api, child):
+    script = {**sim.SCENARIOS["stage1_fail"], "1A": "nn", "1D": "nnn"}
+    out = sim.run_session(api, child, script)
+    _assert_placed_nobody(seeded, out["result"], child, "no_speech")
+    skills = out["result"]["skill_profile"]["skills"]
+    # The spoken skills are left empty; the tapped answers were real and keep their scores.
+    assert (skills["blending"], skills["simple_decoding"]) == (None, None)
+    assert skills["segmenting"]["score"] == 0.5 and skills["letter_id"]["score"] == 0.5
+
+
+# --- Guessing ------------------------------------------------------------------------------------
+
+
+def test_trying_several_words_records_a_guessing_event(seeded, api, child):
+    # Both 1D answers land on the right word after two wrong tries: correct, but guessing.
+    script = {**sim.SCENARIOS["stage1_fail"], "1D": "gww"}
+    out = sim.run_session(api, child, script)
+    rows = [r for r in _item_rows(seeded, out["session_id"])
+            if (r["events_json"] or {}).get("error_events")]
+    assert len(rows) == 1 and rows[0]["correct"] is True
+    event = rows[0]["events_json"]["error_events"][0]
+    assert (event["error_type"], event["recognized"], event["confidence"]) == (
+        "whole_word_guessing", "qqq zzz", 0.95
+    )
+    counts = out["result"]["error_profile"]["counts_json"]
+    assert counts["whole_word_guessing"]["count"] == 1
 
 
 # --- Errors and idempotency --------------------------------------------------------------------
@@ -385,15 +441,14 @@ def test_an_unanswered_question_counts_as_wrong(api, child):
 )
 def test_a_silent_reading_gives_the_same_result_however_it_is_sent(seeded, api, child, reading,
                                                                    asr_stored):
+    """No speech in the only Stage 3 passage: a microphone problem, so nobody is placed."""
     out = sim.run_session(api, child, {**sim.SCENARIOS["independent_good"], "S3": [reading]})
     result = out["result"]
-    d = result["decision"]
-    assert (d["reading_profile"], d["failed_stage"]) == ("developing_reader", 3)
+    _assert_placed_nobody(seeded, result, child, "no_speech")
     s3 = result["skill_profile"]["stage_outcomes"]["s3"]
-    assert (s3["outcome"], s3["score"]) == ("fail", 0.0)
-    ct = result["skill_profile"]["skills"]["connected_text"]
-    assert (ct["score"], ct["words_correct"], ct["n_unscorable"]) == (0.0, 0, 0)
-    assert ct["words_read"] > 0  # every word of the passage counts as not read
+    assert (s3["outcome"], s3["score"]) == ("insufficient_data", None)
+    # Silence says nothing about reading: no connected-text score is stored.
+    assert result["skill_profile"]["skills"]["connected_text"] is None
     # One passage only: nothing replaces it.
     assert sum(1 for st in out["steps"] if st["item"] and st["item"]["target"] == "passage") == 1
     passage = next(r for r in _item_rows(seeded, out["session_id"]) if r["passage_id"])

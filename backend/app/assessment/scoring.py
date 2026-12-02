@@ -4,7 +4,9 @@ Pure logic: no database, no speech model, no network. The speech result arrives 
 `SpeechInput`, so everything here can be tested with scripted data.
 
 Every child response is scored: it is either correct or wrong. No response (no tap, or no
-speech after the move-closer prompt) counts as wrong, with reason `no_response`. Results stored
+speech heard) counts as wrong, with reason `no_response`. (When no speech is heard at all in the
+mic check or in a whole stage, the state machine treats it as a microphone problem and stops the
+session instead.) Results stored
 before this rule may still carry an older status; they load, but never enter a score or
 `n_scorable`. Thresholds are read from the config passed in (assessment_config.json); none are
 defined here.
@@ -29,6 +31,7 @@ __all__ = [
     "Summary",
     "Verdict",
     "counted_results",
+    "is_unreliable",
     "make_item_result",
     "score_speech_response",
     "score_tap_response",
@@ -51,7 +54,7 @@ class ItemPool(StrEnum):
 class ScoreReason(StrEnum):
     """Why a scored answer is wrong, when the answer itself does not show it (in events_json)."""
 
-    NO_RESPONSE = "no_response"  # no tap, or no speech after the move-closer prompt
+    NO_RESPONSE = "no_response"  # no tap, or no speech heard
 
 
 # Task code -> skill for the tasks outside Stage 1; Stage 1 names come from config
@@ -102,6 +105,10 @@ class Verdict:
     asr_confidence: float | None = None
     # Reliability notes, kept with the answer but never changing the verdict.
     noise_flag: bool = False
+    # Different real words tried that were not the target (see `score_speech_response`), and
+    # the recogniser's mean confidence in them. Set only when they show guessing.
+    guessed_words: tuple[str, ...] = ()
+    guess_confidence: float | None = None
 
 
 @dataclass(frozen=True)
@@ -185,7 +192,14 @@ def score_speech_response(
 
     No non-filler word heard at all is wrong with reason no_response. The recogniser's
     confidence in the judged word and the noise flag are kept with the result as reliability
-    notes; they never change the verdict.
+    notes; they never change the verdict (the profile builder lowers a skill's confidence when
+    too many of its answers are unreliable, see config reliability).
+
+    Trying several different words ("bat ... cat ... mat ... hat") is guessing, even when the
+    last one is right: with at least guessing.min_distinct_wrong_words different words that are
+    not an accepted answer and not a piece of one (sounding out: "c", "a", "ca"), the verdict
+    lists them in `guessed_words`, and the caller records a whole_word_guessing event. One wrong
+    word then the right one ("sin ... sun") is a self-correction, not guessing.
     """
     asr_cfg = config["asr"]
     accepted = {normalise_word(expected_word), *(normalise_word(v) for v in accepted_variants)}
@@ -193,6 +207,20 @@ def score_speech_response(
     heard = [(normalise_word(w.word), w.confidence) for w in speech_input.words]
     words = [(text, conf) for text, conf in heard if text and text not in fillers]
     said_word, confidence = words[-1] if words else (None, None)
+    tried: dict[str, list[float]] = {}
+    for text, conf in words:
+        if text not in accepted and not any(text in a for a in accepted):
+            tried.setdefault(text, []).append(conf)
+    guessing = len(tried) >= config["guessing"]["min_distinct_wrong_words"]
+    guess = {
+        "guessed_words": tuple(tried) if guessing else (),
+        "guess_confidence": (
+            round(sum(c for cs in tried.values() for c in cs)
+                  / sum(len(cs) for cs in tried.values()), 3)
+            if guessing
+            else None
+        ),
+    }
 
     if not words:
         return Verdict(
@@ -207,6 +235,7 @@ def score_speech_response(
         said_word=said_word,
         asr_confidence=confidence,
         noise_flag=speech_input.noise_flag,
+        **guess,
     )
 
 
@@ -240,6 +269,18 @@ def make_item_result(
         pool=pool,
         noise_flag=verdict.noise_flag,
     )
+
+
+def is_unreliable(result: ItemResult, config: Mapping[str, Any]) -> bool:
+    """A scored spoken answer the recogniser may have misheard: a noisy recording, or low
+    confidence in the judged word (config reliability.min_word_confidence). It stays scored;
+    the profile builder uses this to lower a skill's confidence."""
+    if result.status is not ResponseStatus.SCORED:
+        return False
+    low = result.asr_confidence is not None and (
+        result.asr_confidence < config["reliability"]["min_word_confidence"]
+    )
+    return result.noise_flag or low
 
 
 def skill_for_task(task_code: str, config: Mapping[str, Any]) -> str:

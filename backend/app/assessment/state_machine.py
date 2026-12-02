@@ -25,6 +25,15 @@ How the caller drives it
 * `StageComplete`: store the stage outcome in `state.stage_results`, then call again.
 * `Finish`: store the decision. Nothing more is served.
 
+No speech at all is a technical problem, not a reading result
+---------------------------------------------------------------
+A silent mic check, or a stage in which not one spoken answer had any speech (Stage 1 and 2
+words, Stage 3 passages), most likely means the microphone did not work: a muted tab, a denied
+permission, a broken device. Such a stage ends as `insufficient_data` with a `reason`
+(`StopReason`), so the session places nobody and the learner profile is left as it was. Each
+rule can be switched off in config (technical_stop). Tap answers are not speech, so they do not
+count either way.
+
 Results describe reading-support needs only; they are not a clinical assessment.
 """
 
@@ -34,7 +43,14 @@ from enum import StrEnum
 from fractions import Fraction
 from typing import Any
 
-from app.assessment.scoring import ItemPool, ItemResult, Summary, counted_results, summarize
+from app.assessment.scoring import (
+    ItemPool,
+    ItemResult,
+    ScoreReason,
+    Summary,
+    counted_results,
+    summarize,
+)
 from app.db.enums import ResponseStatus, StageOutcome
 
 STAGE_1, STAGE_2, STAGE_3, STAGE_4, STAGE_5 = 1, 2, 3, 4, 5
@@ -48,9 +64,16 @@ class AssessmentOutcome(StrEnum):
     STOPPED_AT_GATE = (
         "stopped_at_gate"  # a stage from 1 to 4 was not passed; later stages not served
     )
-    # No longer produced: every answer is scored and every stage is decided (ASM-2, ASM-3).
-    # Kept so sessions stored with it still load.
+    # Only when no speech was heard at all (a technical stop, see StopReason): every answer is
+    # scored and every stage with speech is decided.
     INSUFFICIENT_DATA = "insufficient_data"
+
+
+class StopReason(StrEnum):
+    """Why a stage ended without a result: the microphone most likely did not work."""
+
+    SILENT_MIC_CHECK = "silent_mic_check"  # no speech at all in the mic check
+    NO_SPEECH = "no_speech"  # no speech in any spoken answer of the stage
 
 
 # ---------------------------------------------------------------- state (input)
@@ -65,6 +88,7 @@ class PassageMetrics:
     wpm: float  # words read correctly per minute
     long_pauses: int
     status: ResponseStatus = ResponseStatus.SCORED
+    no_speech: bool = False  # nothing was heard (every word counts as not read)
 
     def __post_init__(self) -> None:
         if self.status is ResponseStatus.SCORED and not 0 <= self.words_correct <= self.words_total:
@@ -82,6 +106,7 @@ class StageResult:
     outcome: StageOutcome
     score: float | None = None
     borderline: bool = False  # the score was inside the band, so the lower level was taken
+    stop_reason: StopReason | None = None  # set only on insufficient_data from no speech
 
 
 @dataclass(frozen=True)
@@ -90,6 +115,9 @@ class AssessmentState:
     results: tuple[ItemResult, ...] = ()
     passages: tuple[PassageMetrics, ...] = ()
     stage_results: Mapping[int, StageResult] = field(default_factory=dict)
+    # The mic check before Stage 1: True = speech heard, False = nothing heard, None = no mic
+    # check answered yet (or none in this run).
+    mic_check_heard: bool | None = None
 
     @property
     def current_stage(self) -> int | None:
@@ -132,7 +160,7 @@ class StageComplete:
 class Decision:
     """Final result; field names match the learner profile."""
 
-    reading_profile: str | None  # always set; None only in sessions stored as insufficient_data
+    reading_profile: str | None  # None only when assessment_outcome is insufficient_data
     comprehension_status: str  # good, needs_support or not_assessed
     decoding_level: int  # 0 = no Stage 2 level passed or Stage 2 not reached
     passage_level: int  # at least the first level
@@ -140,6 +168,8 @@ class Decision:
     failed_stage: int | None
     assessment_outcome: AssessmentOutcome
     borderline_decision: bool  # a stage score was inside the band and took the lower level
+    # Why the session placed nobody when no speech was heard (insufficient_data only).
+    stop_reason: StopReason | None = None
 
 
 @dataclass(frozen=True)
@@ -200,11 +230,56 @@ def _done(
     )
 
 
+def _insufficient(stage: int, reason: StopReason) -> StageComplete:
+    """A stage ended by a technical stop: no score, no placement."""
+    detail = {"reason": reason.value}
+    return StageComplete(stage, StageOutcome.INSUFFICIENT_DATA, None, False, detail)
+
+
+# ------------------------------------------------------------------ technical stop
+
+
+def spoken_tasks(cfg: Mapping[str, Any]) -> set[str]:
+    """Item tasks answered by speech: Stage 1 per stage1.task_response_type, all of Stage 2."""
+    stage1 = {t for t, kind in cfg["stage1"]["task_response_type"].items() if kind == "speech"}
+    c2 = cfg["stage2"]
+    return stage1 | set(c2["level_task"].values()) | {c2["nonword_task"]}
+
+
+def _no_speech_in_stage(state: AssessmentState, stage: int, cfg: Mapping[str, Any]) -> bool:
+    """True when the stage had spoken answers and not one of them had any speech."""
+    if stage == STAGE_3:
+        return bool(state.passages) and all(p.no_speech for p in state.passages)
+    spoken = spoken_tasks(cfg)
+    answers = [
+        r
+        for r in state.results_for(stage)
+        if r.task_code in spoken and r.status is ResponseStatus.SCORED
+    ]
+    return bool(answers) and all(r.reason is ScoreReason.NO_RESPONSE for r in answers)
+
+
+def _technical_stop(
+    state: AssessmentState, stage: int, action: Action, cfg: Mapping[str, Any]
+) -> Action:
+    """Turn a stage outcome reached without any speech into insufficient_data (see the module
+    docstring). Anything else passes through unchanged."""
+    if not isinstance(action, StageComplete) or action.outcome is StageOutcome.INSUFFICIENT_DATA:
+        return action
+    if not cfg["technical_stop"]["stop_on_stage_without_speech"]:
+        return action
+    if not _no_speech_in_stage(state, stage, cfg):
+        return action
+    return _insufficient(stage, StopReason.NO_SPEECH)
+
+
 # ------------------------------------------------------------------------- stage 1
 
 
 def _stage1(state: AssessmentState, cfg: Mapping[str, Any]) -> Action:
     c = cfg["stage1"]
+    if state.mic_check_heard is False and cfg["technical_stop"]["stop_on_silent_mic_check"]:
+        return _insufficient(STAGE_1, StopReason.SILENT_MIC_CHECK)
     for task in c["task_order"]:
         missing = c["item_counts"][task] - len(state.results_for(STAGE_1, task))
         if missing > 0:
@@ -380,6 +455,7 @@ def _decide(state: AssessmentState, cfg: Mapping[str, Any]) -> Decision:
     )
     stage_reached = gate_stage or STAGE_5
     borderline = any(r.borderline for r in state.stage_results.values())
+    stop_reason = None
 
     if gate_stage == STAGE_1:
         decoding_level = cfg["stage1"]["decoding_level_on_fail"]
@@ -390,15 +466,19 @@ def _decide(state: AssessmentState, cfg: Mapping[str, Any]) -> Decision:
     c5 = cfg["stage5"]
     comprehension = c5["status_not_assessed"]
     failed_stage = None
+    profile = None
     if gate_stage is None:
         outcome = AssessmentOutcome.COMPLETED
         profile = cfg["stage4"]["reading_profile_on_pass"]
         passed5 = state.stage_results[STAGE_5].outcome is StageOutcome.PASS
         comprehension = c5["status_good"] if passed5 else c5["status_needs_support"]
-    else:
+    elif state.stage_results[gate_stage].outcome is StageOutcome.FAIL:
         outcome = AssessmentOutcome.STOPPED_AT_GATE
         profile = cfg[f"stage{gate_stage}"]["reading_profile_on_fail"]
         failed_stage = gate_stage
+    else:  # a technical stop: no speech heard
+        outcome = AssessmentOutcome.INSUFFICIENT_DATA
+        stop_reason = state.stage_results[gate_stage].stop_reason
 
     return Decision(
         reading_profile=profile,
@@ -409,6 +489,7 @@ def _decide(state: AssessmentState, cfg: Mapping[str, Any]) -> Decision:
         failed_stage=failed_stage,
         assessment_outcome=outcome,
         borderline_decision=borderline,
+        stop_reason=stop_reason,
     )
 
 
@@ -418,7 +499,7 @@ def next_action(state: AssessmentState, cfg: Mapping[str, Any]) -> Action:
     for stage in STAGES:
         stored = state.stage_results.get(stage)
         if stored is None:
-            return _EVALUATORS[stage](state, cfg)
+            return _technical_stop(state, stage, _EVALUATORS[stage](state, cfg), cfg)
         if stage != STAGE_5 and stored.outcome is not StageOutcome.PASS:
             return Finish(_decide(state, cfg))  # early exit: later stages are never served
     return Finish(_decide(state, cfg))

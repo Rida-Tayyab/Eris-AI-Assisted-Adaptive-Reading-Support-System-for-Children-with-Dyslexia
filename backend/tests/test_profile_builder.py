@@ -57,6 +57,7 @@ from app.assessment.state_machine import (
     ServeItems,
     StageComplete,
     StageResult,
+    StopReason,
     next_action,
 )
 from app.config import load_config
@@ -212,8 +213,12 @@ def drive(script: dict, extra_events: list[ErrorEvent] = (), cfg=None, grade=CHI
             case ServeItems():
                 serve(action.task_code, action.count, action.level, ItemPool.CORE)
             case StageComplete():
+                reason = action.detail.get("reason")
                 stage_results[action.stage] = StageResult(
-                    action.outcome, action.score, action.borderline
+                    action.outcome,
+                    action.score,
+                    action.borderline,
+                    StopReason(reason) if reason else None,
                 )
             case Finish():
                 durations = {s: 60_000 + 1_000 * s for s in stage_results if s != 4}
@@ -404,6 +409,7 @@ def test_emerging_decoder_values_by_hand():
         "n_unscorable": 0,
         "confidence": "low",
         "mean_response_time_ms": RESPONSE_MS,
+        "n_unreliable": 0,
     }
     assert s.skills.letter_sound.score == 0.333
     assert s.skills.letter_sound.confidence == "medium"
@@ -506,6 +512,90 @@ def test_skill_confidence_follows_item_counts():
     assert s.nonword.confidence == "medium"  # 4 items
     assert s.sight_word.confidence == "high"  # 12 items
     assert s.connected_text.confidence == "high"  # 100 words read
+
+
+# --- Reliability: misheard answers lower the confidence, never the score -----------------------
+
+
+@pytest.mark.parametrize(
+    ("n", "unreliable", "expected"),
+    [(12, 0, "high"), (12, 3, "high"), (12, 4, "medium"), (4, 2, "low"), (2, 2, "low")],
+)
+def test_too_many_unreliable_answers_lower_the_confidence_one_step(n, unreliable, expected):
+    # reliability.max_unreliable_share is 0.25: 3 of 12 is not more than that, 4 of 12 is.
+    assert confidence_for(n, 0.5, BASE, unreliable) == expected
+
+
+def test_the_reliability_share_comes_from_config():
+    cfg = make_cfg({"reliability.max_unreliable_share": 0.5})
+    assert confidence_for(12, 0.5, cfg, 4) == "high"
+
+
+def _misheard(session: Session, task_codes: set[str], **fields) -> Session:
+    results = tuple(
+        replace(r, **fields) if r.task_code in task_codes else r for r in session.evidence.results
+    )
+    return Session(session.decision, replace(session.evidence, results=results))
+
+
+@pytest.mark.parametrize(
+    "fields", [{"noise_flag": True}, {"asr_confidence": 0.2}], ids=["noisy", "low_confidence"]
+)
+def test_misheard_sight_words_lower_that_skill_confidence_only(fields):
+    script, events = SESSIONS["independent_reader_good"]
+    plain = build(drive(script, events))
+    misheard = build(_misheard(drive(script, events), {"2A", "2B"}, **fields))
+    validate_profiles(misheard, BASE)  # the validator recomputes the lowered confidence
+    before, after = plain.skill_profile.skills, misheard.skill_profile.skills
+    assert (before.sight_word.confidence, after.sight_word.confidence) == ("high", "medium")
+    assert after.sight_word.n_unreliable == 6
+    assert after.sight_word.score == before.sight_word.score  # the verdicts are unchanged
+    assert after.nonword == before.nonword
+    assert misheard.learner_profile.reading_profile == plain.learner_profile.reading_profile
+
+
+def test_a_snapshot_with_a_confidence_that_ignores_unreliable_answers_is_rejected():
+    script, events = SESSIONS["independent_reader_good"]
+    p = build(_misheard(drive(script, events), {"2A", "2B"}, noise_flag=True))
+    word = p.skill_profile.skills.sight_word.model_copy(update={"confidence": "high"})
+    skills = p.skill_profile.skills.model_copy(update={"sight_word": word})
+    broken = p.model_copy(
+        update={"skill_profile": p.skill_profile.model_copy(update={"skills": skills})}
+    )
+    with pytest.raises(ProfileConsistencyError):
+        validate_profiles(broken, BASE)
+
+
+# --- No speech at all: no placement, and no scores built from the silence ----------------------
+
+
+def test_no_speech_in_stage1_leaves_spoken_skills_empty_and_keeps_tap_skills():
+    script = {"1A": "nn", "1B": "cw", "1C": "ccw", "1D": "nnn", "1E": "cc"}
+    p = build(drive(script))
+    validate_profiles(p, BASE)
+    skills = p.skill_profile.skills
+    assert (skills.blending, skills.simple_decoding) == (None, None)
+    assert (skills.segmenting.score, skills.letter_sound.score, skills.letter_id.score) == (
+        0.5, 0.667, 1.0
+    )
+    assert p.skill_profile.stage_outcomes.s1.outcome == "insufficient_data"
+    assert p.learner_profile_updated is False
+
+
+def test_no_speech_in_stage2_leaves_the_word_skills_empty():
+    p = build(drive({**S1_PASS, "2A": "nnn"}))
+    validate_profiles(p, BASE)
+    assert (p.skill_profile.skills.sight_word, p.skill_profile.skills.nonword) == (None, None)
+    assert p.skill_profile.skills.blending.score == 1.0
+
+
+def test_a_silent_passage_gives_no_connected_text_score():
+    silent = passage("p-silent", 0, 100, 0)
+    silent = replace(silent, metrics=replace(silent.metrics, no_speech=True))
+    p = build(drive({**S1_PASS, **S2_PASS, "S3": [silent]}))
+    validate_profiles(p, BASE)
+    assert p.skill_profile.skills.connected_text is None
+    assert p.skill_profile.skills.sight_word.score == 1.0
 
 
 # --- Exclusions ----------------------------------------------------------------------------------

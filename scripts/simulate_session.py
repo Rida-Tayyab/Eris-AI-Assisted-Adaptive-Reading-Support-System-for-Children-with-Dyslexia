@@ -6,9 +6,11 @@ The API never sends answers, so the scripted child looks them up in the seed con
 A script maps a task code to the answers the child gives, in the order the items are served:
 
     "c" correct, "w" wrong,
-    "n" no response (no speech after the move-closer prompt, no tap, no reading): scored wrong
+    "n" no response (no speech heard, no tap, no reading): scored wrong. When nothing at all is
+        heard in the mic check or in a whole stage, the session stops instead (no placement).
     "w:x" a wrong tap that picked "x"
     "w@hesitation" a spoken answer that carries a classified error event (confidence 0.9)
+    "g" a spoken answer that tries several wrong words before the right one ("bat mat <answer>")
 
 Passage tasks ("S3") take passage_result dicts (the Day 3 speech pipeline stand-in) or "n". The
 mic check ("MIC") and the practice item ("PRACTICE") are answered correctly unless the script
@@ -74,7 +76,8 @@ def passage(correct: int, total: int, wpm: float, pauses: int = 0, **extra: Any)
 
 
 def _speech(word: str | None) -> dict:
-    words = [] if word is None else [{"word": word, "start": 0.2, "end": 0.7, "confidence": 0.95}]
+    said = [] if word is None else word.split(" ")
+    words = [{"word": w, "start": 0.2, "end": 0.7, "confidence": 0.95} for w in said]
     return {"words": words, "speech_duration_ms": 0 if word is None else 600, **ASR}
 
 
@@ -99,7 +102,7 @@ def _answer(token: Any, item: Mapping[str, Any], key: AnswerKey) -> dict:
     else:
         answer = str(key.item(item)["expected_json"]["answer"])
     if kind == "speech":
-        word = {"c": answer, "w": "zzz", "n": None}[mark]
+        word = {"c": answer, "w": "zzz", "n": None, "g": f"qqq zzz {answer}"}[mark]
         speech = _speech(word)  # "n": the recogniser heard nothing
         if event:
             speech["error_events"] = [{"error_type": event, "confidence": 0.9}]
@@ -195,11 +198,14 @@ SCENARIOS: dict[str, dict] = {
     # 9 of 12 (75%) is inside the band around the 70% pass mark: the lower level is taken, with
     # borderline_decision, and no extra item is served.
     "borderline": {"1A": "cc", "1B": "cc", "1C": "ccc", "1D": "cww", "1E": "cw"},
-    # No response to anything: every answer counts as wrong, so Stage 1 is failed.
+    # No response to anything: no speech at all in Stage 1 most likely means the microphone did
+    # not work, so the session places nobody (insufficient_data, stop_reason no_speech).
     "no_response": {"1A": "nn", "1B": "nn", "1C": "nnn", "1D": "nnn", "1E": "nn"},
-    # The speech pipeline heard nothing in the passage (words_total=0): treated exactly like no
-    # reading, so none of the passage's words were read and Stage 3 is failed.
+    # The speech pipeline heard nothing in the passage (words_total=0): no speech in Stage 3, so
+    # the session places nobody either.
     "silent_reading": {**S1_PASS, **S2_PASS, "S3": [passage(0, 0, 0)]},
+    # Nothing heard in the mic check: the session stops before any item.
+    "silent_mic": {"MIC": "n"},
 }
 
 EXPECTED = {
@@ -210,8 +216,9 @@ EXPECTED = {
     "independent_good": "independent_reader",
     "independent_needs_support": "independent_reader",
     "borderline": "emerging_decoder",
-    "no_response": "emerging_decoder",
-    "silent_reading": "developing_reader",
+    "no_response": None,
+    "silent_reading": None,
+    "silent_mic": None,
 }
 
 

@@ -10,6 +10,8 @@ session, because nothing lives in memory between calls.
 Stage 1 starts with the preamble from config (stage1.preamble: mic check, then the practice
 item). Those answers are stored but never enter a score. Every answer is scored (correct or
 wrong): no answer counts as wrong with reason no_response, and no item is ever offered again.
+A silent mic check, or a stage with no speech in any spoken answer, is a technical problem: the
+state machine ends the session as insufficient_data and the learner profile is left unchanged.
 
 Only word-level results and metrics are stored, never audio.
 """
@@ -51,6 +53,7 @@ from app.assessment.state_machine import (
     ServeItems,
     StageComplete,
     StageResult,
+    StopReason,
     next_action,
 )
 from app.config import get_config
@@ -79,6 +82,7 @@ _STAGE1_POOL = "core"
 _STAGE2_POOLS = {"ladder": "ladder", "nonword": "nonword"}
 
 ITEM, PASSAGE, QUESTION = "item", "passage", "question"
+MIC_CHECK = "mic_check"  # the preamble pool of the mic check item
 
 # Prompt fields a client may show. Anything else in prompt_json (for example 1C's `grapheme`,
 # which is the answer) is never sent. Spoken cues go under prompt["audio"]: they are played,
@@ -383,6 +387,7 @@ def _passage_reading(row: _Row) -> PassageReading:
             wpm=m.get("wpm", 0),
             long_pauses=m.get("long_pauses", 0),
             status=status,
+            no_speech=no_response,
         ),
         passage_id=str(r.passage_id),
         passage_level=row.passage.level,
@@ -418,8 +423,24 @@ def _stage_results(loaded: _Loaded) -> dict[int, StageResult]:
             StageOutcome(run.outcome),
             s.get("score"),
             s.get("borderline", False),
+            _stop_reason((s.get("detail") or {}).get("reason")),
         )
     return out
+
+
+def _stop_reason(value: Any) -> StopReason | None:
+    try:
+        return StopReason(value) if value else None
+    except ValueError:  # a detail "reason" that is not a technical stop
+        return None
+
+
+def _mic_check_heard(loaded: _Loaded) -> bool | None:
+    """Speech heard in the (latest) mic check answer; None before it is answered."""
+    rows = [row for row in loaded.rows if row.item is not None and row.item.pool == MIC_CHECK]
+    if not rows:
+        return None
+    return rows[-1].events.get("reason") != ScoreReason.NO_RESPONSE
 
 
 def _state(loaded: _Loaded) -> AssessmentState:
@@ -428,6 +449,7 @@ def _state(loaded: _Loaded) -> AssessmentState:
         results=tuple(_results(loaded)),
         passages=tuple(_passage_reading(row).metrics for row in _passage_rows(loaded)),
         stage_results=_stage_results(loaded),
+        mic_check_heard=_mic_check_heard(loaded),
     )
 
 
@@ -617,10 +639,14 @@ def _step_for(loaded: _Loaded, served: ServedItem) -> Step:
 
 
 def _preamble_step(db: Session, loaded: _Loaded) -> Step | None:
-    """Mic check, then the practice item, before the Stage 1 items. Each is served once."""
+    """Mic check, then the practice item, before the Stage 1 items. Each is served once. After
+    a silent mic check nothing more is served here: the state machine ends the session."""
     run = loaded.open_run(1)
     # Only the first Stage 1 run has a preamble (older sessions may hold a repeated run).
     if run is None or run.id != loaded.runs_of(1)[0].id:
+        return None
+    stop_on_silence = loaded.cfg["technical_stop"]["stop_on_silent_mic_check"]
+    if stop_on_silence and _mic_check_heard(loaded) is False:
         return None
     done = {row.item.pool for row in loaded.rows_in(run) if loaded.is_preamble(row)}
     for pool in loaded.cfg["stage1"]["preamble"]:
@@ -750,6 +776,23 @@ def _error_events(raw: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
     ]
 
 
+def _guessing_event(verdict, expected: Mapping[str, Any], sr: SpeechResultIn) -> list[dict]:
+    """A whole_word_guessing event when scoring saw several different words tried (see
+    `score_speech_response`), unless the speech pipeline already reported one."""
+    if not verdict.guessed_words:
+        return []
+    if any(e.get("error_type") == ErrorType.WHOLE_WORD_GUESSING for e in sr.error_events):
+        return []
+    return [
+        {
+            "error_type": ErrorType.WHOLE_WORD_GUESSING.value,
+            "expected": str(expected.get("answer", "")),
+            "recognized": " ".join(verdict.guessed_words),
+            "confidence": verdict.guess_confidence,
+        }
+    ]
+
+
 def _store_response(db: Session, loaded: _Loaded, served: ServedItem, body: ResponseIn) -> _Row:
     cfg = loaded.cfg
     run = next(r for r in loaded.runs if r.id == served.stage_run_id)
@@ -789,7 +832,7 @@ def _store_response(db: Session, loaded: _Loaded, served: ServedItem, body: Resp
         if body.chosen_option or body.passage_result:
             raise InvalidResponse("A spoken item takes speech_result.")
         sr = body.speech_result
-        if sr is None:  # nothing heard after the move-closer prompt
+        if sr is None:  # nothing heard: no response
             verdict = score_speech_response("", [], SpeechInput([], 0), cfg)
         else:
             speech = SpeechInput(list(sr.words), sr.speech_duration_ms, sr.noise_flag)
@@ -797,8 +840,9 @@ def _store_response(db: Session, loaded: _Loaded, served: ServedItem, body: Resp
                 str(expected.get("answer", "")), expected.get("accepted_variants", []), speech, cfg
             )
             asr_provenance = {"asr_model": sr.asr_model, "pipeline_version": sr.pipeline_version}
-            if sr.error_events:
-                extra_events["error_events"] = _error_events(sr.error_events)
+            events = _error_events(sr.error_events) + _guessing_event(verdict, expected, sr)
+            if events:
+                extra_events["error_events"] = events
             if sr.self_corrected:
                 extra_events["self_corrected"] = True
     else:
