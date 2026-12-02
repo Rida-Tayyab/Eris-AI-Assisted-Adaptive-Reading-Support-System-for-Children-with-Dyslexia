@@ -24,6 +24,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session
 
+from app.config import get_settings
 from app.db.session import get_db
 from app.main import create_app
 from demo.reading_session import (
@@ -158,7 +159,7 @@ def test_the_production_app_is_untouched():
     assert not [p for p in app.openapi()["paths"] if p.startswith("/demo")]
     assert TestClient(app).get("/demo/").status_code == 404
     cors = [m for m in app.user_middleware if m.cls is CORSMiddleware]
-    assert [m.kwargs["allow_origins"] for m in cors] == [["http://localhost:8081"]]
+    assert [m.kwargs["allow_origins"] for m in cors] == [list(get_settings().app_origins)]
     assert "demo" not in Path(create_app.__code__.co_filename).read_text(encoding="utf-8")
 
 

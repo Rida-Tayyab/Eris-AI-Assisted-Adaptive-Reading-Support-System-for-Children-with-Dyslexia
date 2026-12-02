@@ -1,0 +1,28 @@
+// PROVISIONAL: routes the app needs that the backend does not serve yet (ASM-9). The paths and
+// shapes here are placeholders. When the routes exist, run `npm run gen:api`, move client.ts and
+// fake.ts to the types in schema.ts, and delete this file.
+
+/** POST /sessions/{session_id}/mic-check */
+export type MicCheckBody = { wav_base64: string };
+export type MicCheckResult = { heard: boolean };
+
+/** POST /sessions/{session_id}/listen: one recorded answer (a word or a passage). */
+export type ListenBody = {
+  item_id: number;
+  target: 'item' | 'passage' | 'question';
+  attempt_no: number;
+  response_time_ms?: number;
+  /** base64 of a 16 kHz mono 16-bit PCM WAV, as /reading-sessions/.../listen takes. */
+  wav_base64: string;
+};
+
+/** POST /children */
+export type NewChild = {
+  display_name: string;
+  birth_date: string; // YYYY-MM-DD
+  grade: number;
+  consent_audio: boolean;
+};
+
+/** GET /children and the reply to POST /children */
+export type Child = NewChild & { id: number };

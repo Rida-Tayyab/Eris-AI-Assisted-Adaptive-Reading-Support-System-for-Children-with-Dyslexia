@@ -22,6 +22,12 @@ def test_app_origin_may_call_the_api(client):
     assert preflight.headers["access-control-allow-origin"] == origin
 
 
+def test_loopback_address_may_call_the_api(client):
+    origin = "http://127.0.0.1:8081"
+    response = client.get("/health", headers={"Origin": origin})
+    assert response.headers["access-control-allow-origin"] == origin
+
+
 def test_other_origins_are_not_allowed(client):
     response = client.get("/health", headers={"Origin": "http://example.com"})
     assert "access-control-allow-origin" not in response.headers

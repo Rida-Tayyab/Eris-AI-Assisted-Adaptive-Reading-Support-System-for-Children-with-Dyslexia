@@ -1,0 +1,115 @@
+// One function per backend route. Every failure is thrown as an ApiError.
+import { API_URL, FAKE_API, REQUEST_TIMEOUT_MS } from './config';
+import { fakeFetch } from './fake';
+import { MAX_RECORDING_S, MODEL_TIMEOUT_S } from './limits';
+import type { Child, ListenBody, MicCheckBody, MicCheckResult, NewChild } from './provisional';
+import type { components } from './schema';
+
+type Schemas = components['schemas'];
+export type Step = Schemas['StepOut'];
+export type SessionStarted = Schemas['SessionStarted'];
+export type ResponseStored = Schemas['ResponseStored'];
+export type SessionResult = Schemas['SessionResultOut'];
+export type LearnerProfile = Schemas['LearnerProfile'];
+export type ReadingSessionStarted = Schemas['ReadingSessionStarted'];
+export type TapBody = Pick<
+  Schemas['ResponseBody'],
+  'item_id' | 'target' | 'attempt_no' | 'chosen_option' | 'response_time_ms'
+>;
+
+/** A recording can be a whole passage, and the speech models then need time to read it. */
+export const LISTEN_TIMEOUT_MS = (MAX_RECORDING_S + MODEL_TIMEOUT_S) * 1000;
+
+export type ApiErrorCode =
+  | 'assessment_done'
+  | 'item_not_served'
+  | 'speech_unavailable'
+  | 'network_error' // the server could not be reached
+  | 'timeout' // no answer in time
+  | 'http_error' // an error reply without a code
+  | (string & {}); // any other code the backend sends
+
+export class ApiError extends Error {
+  constructor(
+    /** HTTP status; 0 when there was no reply. */
+    readonly status: number,
+    readonly code: ApiErrorCode,
+    message: string,
+    /** The whole error object, for extra fields such as served_item_id. */
+    readonly details: Record<string, unknown> = {},
+  ) {
+    super(message);
+    this.name = 'ApiError';
+  }
+}
+
+function toApiError(status: number, body: unknown): ApiError {
+  // FastAPI wraps errors as {detail: ...}; a bare {code, message} is accepted too.
+  const detail = (body as { detail?: unknown } | null)?.detail ?? body;
+  const fields = (typeof detail === 'object' && detail ? detail : {}) as Record<string, unknown>;
+  const code = typeof fields.code === 'string' ? fields.code : 'http_error';
+  const text = typeof detail === 'string' ? detail : fields.message;
+  return new ApiError(status, code, typeof text === 'string' ? text : `HTTP ${status}`, fields);
+}
+
+/** GET without a body, POST with one (null: a POST that sends nothing). */
+async function request<T>(path: string, body?: object | null, timeoutMs = REQUEST_TIMEOUT_MS) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const send = FAKE_API ? fakeFetch : fetch;
+    const response = await send(`${API_URL}${path}`, {
+      method: body === undefined ? 'GET' : 'POST',
+      headers: body ? { 'Content-Type': 'application/json' } : undefined,
+      body: body ? JSON.stringify(body) : undefined,
+      signal: controller.signal,
+    });
+    // An error page that is not JSON still has a status worth reporting.
+    const reply: unknown = await response.json().catch((error) => {
+      if (response.ok) throw error;
+      return null;
+    });
+    if (!response.ok) throw toApiError(response.status, reply);
+    return reply as T;
+  } catch (error) {
+    if (error instanceof ApiError) throw error;
+    if (controller.signal.aborted) throw new ApiError(0, 'timeout', 'The server took too long.');
+    throw new ApiError(0, 'network_error', 'Cannot reach the server.');
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+// --- Assessment --------------------------------------------------------------------------------
+
+export const startSession = (childId: number) =>
+  request<SessionStarted>('/sessions', { child_id: childId });
+
+export const getNextItem = (sessionId: number) => request<Step>(`/sessions/${sessionId}/next-item`);
+
+export const micCheck = (sessionId: number, body: MicCheckBody) =>
+  request<MicCheckResult>(`/sessions/${sessionId}/mic-check`, body, LISTEN_TIMEOUT_MS);
+
+export const listen = (sessionId: number, body: ListenBody) =>
+  request<ResponseStored>(`/sessions/${sessionId}/listen`, body, LISTEN_TIMEOUT_MS);
+
+export const submitTap = (sessionId: number, body: TapBody) =>
+  request<ResponseStored>(`/sessions/${sessionId}/responses`, body);
+
+export const finish = (sessionId: number) =>
+  request<SessionResult>(`/sessions/${sessionId}/finish`, null);
+
+export const getResult = (sessionId: number) =>
+  request<SessionResult>(`/sessions/${sessionId}/result`);
+
+// --- Children and reading ----------------------------------------------------------------------
+
+export const listChildren = () => request<Child[]>('/children');
+
+export const createChild = (child: NewChild) => request<Child>('/children', child);
+
+export const getLearnerProfile = (childId: number) =>
+  request<LearnerProfile>(`/children/${childId}/learner-profile`);
+
+export const startReadingSession = (childId: number) =>
+  request<ReadingSessionStarted>('/reading-sessions', { child_id: childId });

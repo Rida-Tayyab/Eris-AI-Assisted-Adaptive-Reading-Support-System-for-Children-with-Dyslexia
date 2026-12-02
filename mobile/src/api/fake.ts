@@ -1,0 +1,213 @@
+// A stand-in backend (EXPO_PUBLIC_FAKE_API=1): it answers client.ts with scripted steps, one for
+// every screen type, so screens can be built without the server or the speech worker. It scores
+// nothing and decides nothing.
+import type { Child } from './provisional';
+import type { components } from './schema';
+
+type Schemas = components['schemas'];
+type Item = Schemas['ItemOut'];
+type Step = Schemas['StepOut'];
+
+const SESSION_ID = 1;
+const NOW = '2026-01-01T00:00:00Z';
+
+function step(
+  kind: Step['kind'],
+  stage: number,
+  target: Item['target'],
+  responseType: Item['response_type'],
+  prompt: Item['prompt'],
+  options: Item['options'] = null,
+) {
+  const item: Item = {
+    item_id: 0, // numbered below
+    target,
+    task_code: 'FAKE',
+    stage_no: stage,
+    response_type: responseType,
+    attempt_no: 1,
+    prompt,
+    options,
+  };
+  const progress = { stage, item_number: 1, items_in_stage: 1 };
+  return { session_id: SESSION_ID, kind, item, progress };
+}
+
+export const FAKE_STEPS = [
+  step('mic_check', 1, 'item', 'speech', { instruction: 'Say hello!' }),
+  step('practice', 1, 'item', 'speech', { instruction: 'Read this word out loud.', word: 'pan' }),
+  step('item', 1, 'item', 'tap', {
+    instruction: 'How many sounds can you hear in this word? Tap the number.',
+    word: 'cat',
+    picture: 'cat',
+    audio: { tts_text: 'How many sounds are in the word cat?' },
+  }),
+  step(
+    'item',
+    1,
+    'item',
+    'choice',
+    { instruction: 'Listen to the sound. Tap the letters.', audio: { tts_text: 'mmm' } },
+    ['m', 'n', 's'],
+  ),
+  step('stage_transition', 2, 'item', 'speech', {
+    instruction: 'Read this made-up word out loud.',
+    nonword: 'zib',
+  }),
+  step('stage_transition', 3, 'passage', 'passage', {
+    title: 'The Red Hen',
+    text: 'The red hen sat on a log. She saw a bug.',
+    word_count: 11,
+  }),
+  step(
+    'stage_transition',
+    5,
+    'question',
+    'choice',
+    { question: 'Where did the hen sit?', type: 'literal' },
+    [
+      { id: 'a', text: 'On a log' },
+      { id: 'b', text: 'On a bed' },
+    ],
+  ),
+].map((s, i) => ({ ...s, item: { ...s.item, item_id: i + 1 } }));
+
+const FINISHED: Step = { session_id: SESSION_ID, kind: 'finished', item: null, progress: null };
+
+const CHILD: Child = {
+  id: 1,
+  display_name: 'Sam',
+  birth_date: '2018-05-01',
+  grade: 2,
+  consent_audio: false,
+};
+
+const PROFILE: Schemas['LearnerProfile'] = {
+  child_id: '1',
+  last_session_id: '1',
+  last_assessed_at: NOW,
+  assessments_completed: 1,
+  config_version: 'fake',
+  grade_at_assessment: 2,
+  age_months_at_assessment: 92,
+  reading_profile: 'developing_reader',
+  comprehension_status: 'not_assessed',
+  decoding_level: 3,
+  passage_level: 3,
+  stage_reached: 3,
+  failed_stage: 3,
+  assessment_outcome: 'stopped_at_gate',
+  borderline_decision: false,
+  instructional_focus: ['accuracy_fewer_substitutions_omissions'],
+  reading_environment: {
+    text_complexity: 3,
+    reading_unit_size: 'sentence',
+    max_sentence_words: 8,
+    illustration_density: 'medium',
+    font_size_pt: 24,
+    letter_spacing: 'wide',
+    activity_type: 'short_text_reading',
+  },
+  skill_profile_snapshot_id: '1',
+  error_profile_snapshot_id: '1',
+  error_evidence_level: 'low',
+  top_error_types: [],
+  previous_reading_profile: null,
+  reading_profile_since: NOW,
+  updated_at: NOW,
+};
+
+const RESULT: Schemas['SessionResultOut'] = {
+  session_id: SESSION_ID,
+  child_id: CHILD.id,
+  status: 'finished',
+  ended_at: NOW,
+  decision: null,
+  skill_profile: null,
+  error_profile: null,
+  learner_profile: PROFILE,
+  learner_profile_updated: true,
+};
+
+let position = 0;
+let children = [CHILD];
+
+function reply(body: unknown, status = 200) {
+  return { ok: status < 300, status, json: async () => body } as Response;
+}
+
+function refuse(code: string, message: string) {
+  return reply({ detail: { code, message } }, 409);
+}
+
+/** Moves to the next step when the answer is for the step being shown. */
+function answer(isMicCheck: boolean, itemId?: number) {
+  const current = FAKE_STEPS[position];
+  if (!current) return refuse('assessment_done', 'This assessment has no more items.');
+  const served = isMicCheck ? current.kind === 'mic_check' : current.item.item_id === itemId;
+  if (!served) return refuse('item_not_served', 'This is not the item that was served.');
+  position += 1;
+  if (isMicCheck) return reply({ heard: true });
+  const stored: Schemas['ResponseStored'] = {
+    response_id: position,
+    status: 'scored',
+    retry_needed: false,
+    duplicate: false,
+  };
+  return reply(stored);
+}
+
+export async function fakeFetch(url: string, init: RequestInit = {}): Promise<Response> {
+  // "http://host/sessions/12/finish" -> "/sessions/:id/finish"
+  const path = url.replace(/^[a-z]+:\/\/[^/]+/i, '').replace(/\/\d+(?=\/|$)/g, '/:id');
+  const body = init.body ? JSON.parse(String(init.body)) : {};
+
+  switch (`${init.method ?? 'GET'} ${path}`) {
+    case 'GET /health':
+      return reply({ status: 'ok' });
+    case 'POST /sessions': {
+      position = 0;
+      const started: Schemas['SessionStarted'] = {
+        session_id: SESSION_ID,
+        child_id: body.child_id,
+        status: 'in_progress',
+        config_version: 'fake',
+        started_at: NOW,
+        step: FAKE_STEPS[0],
+      };
+      return reply(started, 201);
+    }
+    case 'GET /sessions/:id/next-item':
+      return reply(FAKE_STEPS[position] ?? FINISHED);
+    case 'POST /sessions/:id/mic-check':
+      return answer(true);
+    case 'POST /sessions/:id/listen':
+    case 'POST /sessions/:id/responses':
+      return answer(false, body.item_id);
+    case 'POST /sessions/:id/finish':
+    case 'GET /sessions/:id/result':
+      return reply(RESULT);
+    case 'GET /children':
+      return reply(children);
+    case 'POST /children': {
+      const child: Child = { ...body, id: children.length + 1 };
+      children = [...children, child];
+      return reply(child, 201);
+    }
+    case 'GET /children/:id/learner-profile':
+      return reply(PROFILE);
+    case 'POST /reading-sessions': {
+      const reading: Schemas['ReadingSessionStarted'] = {
+        reading_session_id: 1,
+        child_id: body.child_id,
+        status: 'in_progress',
+        started_at: NOW,
+        config_version: 'fake',
+        learner_state_source: 'assessment',
+      };
+      return reply(reading, 201);
+    }
+    default:
+      return reply({ detail: 'Not Found' }, 404);
+  }
+}
