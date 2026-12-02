@@ -1,0 +1,116 @@
+import { reading_speech } from '../../backend/assessment_config.json';
+import * as api from '../src/api/client';
+import { API_URL, REQUEST_TIMEOUT_MS } from '../src/api/config';
+
+const fetchMock = jest.fn();
+const realFetch = globalThis.fetch;
+
+beforeEach(() => {
+  fetchMock.mockReset();
+  globalThis.fetch = fetchMock;
+});
+
+afterEach(() => jest.useRealTimers());
+
+afterAll(() => {
+  globalThis.fetch = realFetch;
+});
+
+function reply(status: number, body: unknown) {
+  return { ok: status < 300, status, json: async () => body };
+}
+
+const wav = { wav_base64: 'AAAA' };
+const spoken = { item_id: 3, target: 'item' as const, attempt_no: 1, ...wav };
+const tap = { item_id: 3, target: 'item' as const, attempt_no: 1, chosen_option: 'm' };
+const child = { display_name: 'Sam', birth_date: '2018-05-01', grade: 2, consent_audio: false };
+
+type Case = [string, () => Promise<unknown>, 'GET' | 'POST', string, object | undefined];
+
+test.each<Case>([
+  ['startSession', () => api.startSession(7), 'POST', '/sessions', { child_id: 7 }],
+  ['getNextItem', () => api.getNextItem(5), 'GET', '/sessions/5/next-item', undefined],
+  ['micCheck', () => api.micCheck(5, wav), 'POST', '/sessions/5/mic-check', wav],
+  ['listen', () => api.listen(5, spoken), 'POST', '/sessions/5/listen', spoken],
+  ['submitTap', () => api.submitTap(5, tap), 'POST', '/sessions/5/responses', tap],
+  ['finish', () => api.finish(5), 'POST', '/sessions/5/finish', undefined],
+  ['getResult', () => api.getResult(5), 'GET', '/sessions/5/result', undefined],
+  ['listChildren', () => api.listChildren(), 'GET', '/children', undefined],
+  ['createChild', () => api.createChild(child), 'POST', '/children', child],
+  ['getLearnerProfile', () => api.getLearnerProfile(7), 'GET', '/children/7/learner-profile', undefined],
+  [
+    'startReadingSession',
+    () => api.startReadingSession(7),
+    'POST',
+    '/reading-sessions',
+    { child_id: 7 },
+  ],
+])('%s calls its route and returns the reply', async (_name, call, method, path, body) => {
+  fetchMock.mockResolvedValue(reply(200, { some: 'reply' }));
+
+  await expect(call()).resolves.toEqual({ some: 'reply' });
+
+  const [url, init] = fetchMock.mock.calls[0];
+  expect(url).toBe(`${API_URL}${path}`);
+  expect(init.method).toBe(method);
+  expect(init.body && JSON.parse(init.body)).toEqual(body);
+});
+
+// Every function goes through the same request(), so each error is checked once.
+test.each([
+  [409, 'assessment_done'],
+  [409, 'item_not_served'],
+  [503, 'speech_unavailable'],
+])('%i %s becomes an ApiError', async (status, code) => {
+  const detail = { code, message: 'why', served_item_id: 4 };
+  fetchMock.mockResolvedValue(reply(status, { detail }));
+
+  const error = await api.getNextItem(1).catch((e) => e);
+
+  expect(error).toBeInstanceOf(api.ApiError);
+  expect(error).toMatchObject({ status, code, message: 'why', details: detail });
+});
+
+test.each([
+  ['a bare {code, message}', { code: 'item_not_served', message: 'why' }, 'item_not_served', 'why'],
+  ['a text detail', { detail: 'Child not found.' }, 'http_error', 'Child not found.'],
+])('reads %s', async (_case, body, code, message) => {
+  fetchMock.mockResolvedValue(reply(409, body));
+
+  await expect(api.listChildren()).rejects.toMatchObject({ code, message });
+});
+
+test('an error page that is not JSON keeps its status', async () => {
+  fetchMock.mockResolvedValue({ ok: false, status: 502, json: () => Promise.reject(new Error()) });
+
+  await expect(api.listChildren()).rejects.toMatchObject({ status: 502, code: 'http_error' });
+});
+
+test('a failed connection is a network_error', async () => {
+  fetchMock.mockRejectedValue(new TypeError('Network request failed'));
+
+  await expect(api.listChildren()).rejects.toMatchObject({ status: 0, code: 'network_error' });
+});
+
+test('listen waits for the longest recording plus model time, other calls do not', async () => {
+  const { max_recording_s, worker_timeout_s } = reading_speech;
+  // Fails when limits.ts is stale: run `npm run gen:api`.
+  expect(api.LISTEN_TIMEOUT_MS).toBe((max_recording_s + worker_timeout_s) * 1000);
+
+  jest.useFakeTimers();
+  fetchMock.mockImplementation(
+    (_url, { signal }) =>
+      new Promise((_resolve, reject) => signal.addEventListener('abort', () => reject(new Error()))),
+  );
+  const slow = jest.fn();
+  const quick = jest.fn();
+  api.listen(1, spoken).catch(slow);
+  api.getNextItem(1).catch(quick);
+
+  await jest.advanceTimersByTimeAsync(REQUEST_TIMEOUT_MS);
+  expect(quick).toHaveBeenCalledWith(expect.objectContaining({ code: 'timeout' }));
+  expect(slow).not.toHaveBeenCalled();
+
+  await jest.advanceTimersByTimeAsync(api.LISTEN_TIMEOUT_MS);
+  expect(slow).toHaveBeenCalledWith(expect.objectContaining({ code: 'timeout' }));
+});

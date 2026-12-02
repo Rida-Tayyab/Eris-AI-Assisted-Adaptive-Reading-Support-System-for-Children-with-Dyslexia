@@ -29,10 +29,21 @@ def get_config() -> dict[str, Any]:
 class Settings:
     database_url: str
     debug_store_audio: bool
+    # Browser origins allowed to call the API (CORS): the Expo web dev server by default.
+    app_origins: tuple[str, ...]
 
 
 def _flag(name: str) -> bool:
     return os.environ.get(name, "").strip().lower() in {"1", "true", "yes"}
+
+
+DEFAULT_APP_ORIGINS = "http://localhost:8081,http://127.0.0.1:8081"
+
+
+def _origins(name: str, default: str) -> tuple[str, ...]:
+    """A comma-separated list; spaces and a trailing slash are ignored."""
+    raw = os.environ.get(name) or default
+    return tuple(o.strip().rstrip("/") for o in raw.split(",") if o.strip())
 
 
 def get_settings() -> Settings:
@@ -42,4 +53,5 @@ def get_settings() -> Settings:
         ),
         # Raw audio is never stored unless this is true AND the child's consent_audio is true.
         debug_store_audio=_flag("DEBUG_STORE_AUDIO"),
+        app_origins=_origins("ERIS_APP_ORIGINS", DEFAULT_APP_ORIGINS),
     )

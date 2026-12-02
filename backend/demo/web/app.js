@@ -11,9 +11,14 @@ import {
 } from "./display.js";
 import { startRecording } from "./audio.js";
 import { createClient, differsFromFreshRun, errorMessage } from "./session.js";
+import { afterReading, deliver, emptyFlow, undelivered } from "./supports.js";
 
 const $ = (id) => document.getElementById(id);
 const LISTEN_MS = 700; // pacing for the "Listening..." moment; the call itself is real
+// A word cue whose word is not in the next reading is shown on its own first (SCRUM-151):
+// at least this long, and for a sound, until it has finished playing.
+const CUE_MS = 2500;
+const CUE_AUDIO_MAX_MS = 20000; // only if the browser never reports the end of playback
 const MODALITY_ICON = { audio: "\u{1F50A}", visual_cue: "\u{1F50D}", text_layout: "\u{1F520}",
   pacing: "\u{23F1}\u{FE0F}" };
 const PERSISTENT_LAYOUT = { spacing: "layout-spacing", font_size_increase: "layout-big",
@@ -34,14 +39,22 @@ function el(tag, attrs = {}, ...children) {
   return node;
 }
 
+// Resolves when the word has been spoken (or at once, if the browser cannot speak).
 function speak(text, rate) {
-  if (!("speechSynthesis" in window)) return;
-  const utterance = new SpeechSynthesisUtterance(text);
-  utterance.lang = "en-US";
-  utterance.rate = rate;
-  window.speechSynthesis.cancel();
-  window.speechSynthesis.speak(utterance);
+  if (!("speechSynthesis" in window)) return Promise.resolve();
+  return new Promise((resolve) => {
+    const utterance = new SpeechSynthesisUtterance(text);
+    utterance.lang = "en-US";
+    utterance.rate = rate;
+    utterance.onend = resolve;
+    utterance.onerror = resolve;
+    window.speechSynthesis.cancel();
+    window.speechSynthesis.speak(utterance);
+  });
 }
+
+const wait = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
+const AUDIO_RATE = { phoneme_audio_cue: 0.5, pronunciation_playback: 0.9 };
 
 // --- the page's own illustration (SCRUM-145) -----------------------------------------------
 
@@ -63,7 +76,9 @@ function updateIllustration(segment) {
 
 // --- the sentence ------------------------------------------------------------------------------
 
-function renderWord(token, flagged, intervention) {
+// autoplay: an audio cue speaks its word when drawn - not when a reading is redrawn to show
+// its result, which would replay a cue the child already heard.
+function renderWord(token, flagged, intervention, autoplay = true) {
   const word = el("span", { class: flagged ? "word flagged" : "word", "data-index": token.word_index });
   const id = intervention?.intervention_id;
   if (id === "syllable_highlight" || id === "morpheme_highlight") {
@@ -79,37 +94,41 @@ function renderWord(token, flagged, intervention) {
   } else {
     word.append(token.text);
   }
-  if (id === "phoneme_audio_cue" || id === "pronunciation_playback") {
+  if (id in AUDIO_RATE) {
     // Browser speech stands in for the app's audio: slowed for the target sound, normal
     // pace for the whole word.
-    const rate = id === "phoneme_audio_cue" ? 0.5 : 0.9;
+    const rate = AUDIO_RATE[id];
     const button = el("button", { class: "speaker", title: intervention.label,
       onclick: () => speak(token.text, rate) }, "\u{1F50A}");
     word.append(button);
-    setTimeout(() => speak(token.text, rate), 250);
+    if (autoplay) setTimeout(() => speak(token.text, rate), 250);
   }
   return word;
 }
 
-function renderSentence(segment, flagged = new Set(), onWord = new Map()) {
+function persistentOn(id) {
+  return state.flow.persistent.some((item) => item.intervention_id === id);
+}
+
+function renderSentence(segment, flagged = new Set(), onWord = new Map(), autoplay = true) {
   const sentence = $("sentence");
   clearInterval(state.pacer);
   sentence.replaceChildren();
   sentence.className = "sentence";
   for (const [id, cls] of Object.entries(PERSISTENT_LAYOUT)) {
-    if (state.persistent.has(id)) sentence.classList.add(cls);
+    if (persistentOn(id)) sentence.classList.add(cls);
   }
   const draw = (token) => (token.word_index === null
     ? document.createTextNode(token.text)
-    : renderWord(token, flagged.has(token.word_index), onWord.get(token.word_index)));
-  if (state.persistent.has("sentence_shortening")) {
+    : renderWord(token, flagged.has(token.word_index), onWord.get(token.word_index), autoplay));
+  if (persistentOn("sentence_shortening")) {
     for (const chunk of chunkTokens(segment.tokens)) {
       sentence.append(el("span", { class: "chunk" }, ...chunk.map(draw)));
     }
   } else {
     sentence.append(...segment.tokens.map(draw));
   }
-  if (state.persistent.has("paced_word_highlight")) {
+  if (persistentOn("paced_word_highlight")) {
     const words = [...sentence.querySelectorAll(".word")];
     let at = 0;
     state.pacer = setInterval(() => {
@@ -126,14 +145,19 @@ function errorLine(error) {
   return `${ERROR_NAMES[error.type] ?? error.type} on "${errorWord(error)}"${heard}`;
 }
 
-function supportCard(item, error) {
+// A support chosen after this reading: shown with the next one (SCRUM-151), not on this one.
+function comingUpCard(item, error) {
   const persistent = item.delivery === "persistent";
+  const next = state.mode === "mic" ? "your next reading (this sentence again, or the next one)"
+    : "the next sentence";
+  const target = error ? errorLine(error) : `"${item.word}"`;
   return el("div", { class: "card support" },
     el("div", { class: "icon" }, MODALITY_ICON[item.modality] ?? "✨"),
     el("div", {},
-      el("div", { class: "what" }, item.label),
-      el("div", { class: "why" }, `Support for ${error ? errorLine(error) : `"${item.word}"`}`
-        + (persistent ? " - stays on for the rest of the story" : " - just for this word")),
+      el("div", { class: "what" }, `Coming up: ${item.label}`),
+      el("div", { class: "why" }, `Support for ${target} - `
+        + (persistent ? `switches on from ${next} and stays on`
+          : `on that word in ${next}, or shown just before it`)),
       el("div", { class: "tags" },
         el("span", { class: "tag" }, `modality: ${item.modality}`),
         el("span", { class: "tag" }, `delivery: ${item.delivery}`),
@@ -152,42 +176,68 @@ function quietCard(error, reason) {
         el("span", { class: "tag" }, `reliability: ${error.reliability}`))));
 }
 
+// A reading's result: the sentence as it was read (the supports it was shown with, plus the
+// words flagged), and cards for what was noticed. Supports chosen now are queued, not drawn.
 function showResult(segment, interventions) {
+  const result = afterReading(state.flow, segment, interventions, errorWord);
+  state.flow = result.flow;
   const flagged = new Set(segment.candidate_errors.map(errorIndex));
-  const onWord = new Map();
-  const cards = [];
-  const handled = new Set();
-  for (const item of interventions) {
-    const i = segment.candidate_errors.findIndex((e, n) => !handled.has(n)
-      && e.type === item.error_type && errorWord(e) === item.word);
-    if (i >= 0) handled.add(i);
-    const error = segment.candidate_errors[i];
-    if (item.delivery === "persistent") state.persistent.set(item.intervention_id, item.label);
-    else if (error) onWord.set(errorIndex(error), item);
-    cards.push(supportCard(item, error));
-    state.log.push({ number: segment.number, item });
-  }
-  segment.candidate_errors.forEach((error, n) => {
-    if (handled.has(n)) return;
-    const reason = segment.not_acted_on[n]
-      ?? (interventions.length ? "the engine chose to support another error in this sentence first"
-        : "no support was chosen this time");
-    cards.push(quietCard(error, reason));
-  });
-  if (!segment.candidate_errors.length) {
-    cards.push(el("div", { class: "card clean" }, el("div", { class: "icon" }, "✔️"),
-      el("div", {}, el("div", { class: "what" }, "Read smoothly - no support needed"))));
-  }
-  renderSentence(segment, flagged, onWord);
-  $("feedback").replaceChildren(...cards);
+  renderSentence(segment, flagged, state.onWord, false);
+  $("feedback").replaceChildren(...result.cards.map((card) => {
+    if (card.kind === "coming_up") return comingUpCard(card.item, card.error);
+    if (card.kind === "quiet") return quietCard(card.error, card.reason);
+    return el("div", { class: "card clean" }, el("div", { class: "icon" }, "✔️"),
+      el("div", {}, el("div", { class: "what" }, "Read smoothly - no support needed")));
+  }));
   renderSupports();
 }
 
 function renderSupports() {
   const box = $("supports");
-  box.hidden = state.persistent.size === 0;
+  box.hidden = state.flow.persistent.length === 0;
   box.replaceChildren("Supports switched on:",
-    ...[...state.persistent.values()].map((label) => el("span", { class: "tag" }, label)));
+    ...state.flow.persistent.map((item) => el("span", { class: "tag" }, item.label)));
+}
+
+// A word cue whose word is not in the coming reading, shown on its own just before it.
+async function showStandalone(item) {
+  const cue = $("cue");
+  const word = item.word
+    ? renderWord({ text: item.word, word_index: null }, false, item, false) : null;
+  cue.replaceChildren(el("div", { class: "cue-label" }, `Before you read: ${item.label}`),
+    ...(word ? [el("div", { class: "cue-word" }, word)] : []));
+  cue.hidden = false;
+  const shown = [wait(CUE_MS)];
+  if (word && item.intervention_id in AUDIO_RATE) {
+    // Never cut the sound off: stay until it has played (capped, should the browser never
+    // report the end).
+    shown.push(Promise.race([speak(item.word, AUDIO_RATE[item.intervention_id]),
+      wait(CUE_AUDIO_MAX_MS)]));
+  }
+  await Promise.all(shown);
+  cue.hidden = true;
+}
+
+// A reading is about to be shown: deliver what the last reading queued for it.
+async function present(segment) {
+  const delivered = deliver(state.flow, segment);
+  state.flow = delivered.flow;
+  state.onWord = delivered.onWord;
+  const number = segment.number;
+  for (const item of delivered.standalone) {
+    state.log.push({ number, item, how: "shown just before it" });
+    $("sentence").replaceChildren();
+    await showStandalone(item);
+  }
+  for (const item of new Set(delivered.onWord.values())) {
+    state.log.push({ number, item, how: `on "${item.word}"` });
+  }
+  for (const item of delivered.flow.persistent) {
+    if (!state.log.some((entry) => entry.item.intervention_id === item.intervention_id
+      && entry.how === "switched on")) state.log.push({ number, item, how: "switched on" });
+  }
+  renderSentence(segment, new Set(), delivered.onWord);
+  renderSupports();
 }
 
 function renderProgress() {
@@ -199,8 +249,10 @@ function renderProgress() {
 // --- the flow ----------------------------------------------------------------------------------
 
 function freshState(mode = "scripted") {
-  return { session: null, index: -1, read: false, persistent: new Map(), log: [], pacer: null,
-    mode, take: 0, recorder: null, busy: false };
+  // flow: supports queued for the next reading and those switched on (supports.js);
+  // onWord: the word cues the current reading is shown with; log: where each was shown.
+  return { session: null, index: -1, read: false, flow: emptyFlow(), onWord: new Map(),
+    log: [], pacer: null, mode, take: 0, recorder: null, busy: false };
 }
 
 function chosenMode() {
@@ -235,10 +287,10 @@ async function nextSentence() {
   state.take = 0;
   const segment = data.segments[state.index];
   renderProgress();
-  updateIllustration(segment);
-  renderSentence(segment);
+  updateIllustration(segment); // SCRUM-145: this page's picture
   $("feedback").replaceChildren();
   $("heard").hidden = true;
+  await present(segment); // SCRUM-151: any cue first, then the sentence with its supports
   if (state.mode === "scripted") await readCurrent();
 }
 
@@ -257,6 +309,12 @@ async function readCurrent() {
 // "Read it yourself": first press starts the mic, second press stops it and sends the take.
 async function recordOrSend() {
   if (!state.recorder) {
+    if (state.take > 0) {
+      // A retake is the engine's next segment, so it is shown with what the last take queued.
+      $("feedback").replaceChildren();
+      $("heard").hidden = true;
+      await present(data.segments[state.index]);
+    }
     state.recorder = await startRecording();
     return;
   }
@@ -285,16 +343,24 @@ async function finish() {
   const closed = await client.close(state.session);
   const stat = (value, label) => el("div", { class: "stat" }, el("b", {}, String(value)),
     el("span", {}, label));
-  const list = el("ol", {}, ...state.log.map(({ number, item }) =>
-    el("li", {}, `Sentence ${number}: "${item.word}" - ${item.label}`)));
+  const list = el("ol", {}, ...state.log.map(({ number, item, how }) =>
+    el("li", {}, `Sentence ${number}: ${item.label} - ${how}`)));
+  // Chosen after the last reading, so never shown (the engine closed them as session_ended).
+  const left = undelivered(state.flow);
+  const notShown = left.length ? el("p", { class: "why" }, "Chosen after the last sentence, "
+    + "so not shown - there was no next sentence: "
+    + left.map((item) => `${item.label}${item.word ? ` (for "${item.word}")` : ""}`).join("; ")
+    + ".") : "";
   $("summary").replaceChildren(
     el("h2", {}, "Story finished"),
     el("div", { class: "stats" },
       stat(closed.segments, state.mode === "mic" ? "readings sent" : "sentences read"),
-      stat(closed.interventions_shown, "supports shown"),
+      // The engine's count of supports chosen; one chosen after the last sentence is never shown.
+      stat(closed.interventions_shown, "supports chosen"),
       stat(closed.unresolved_counts.session_ended ?? 0, "still waiting at the end"),
       stat(closed.unresolved_counts.inconclusive ?? 0, "unclear outcome")),
     list,
+    notShown,
     el("p", { class: "why" }, `Reading session #${closed.reading_session_id} is ${closed.status};`
       + " the learner's progress is saved for next time."));
   $("summary").hidden = false;
