@@ -4,7 +4,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import {
-  createSilenceDetector, encodeWav, lastWordHeard, rms, SAMPLE_RATE, SILENCE,
+  createSilenceDetector, createWordFollower, encodeWav, FOLLOW, lastWordHeard, rms, SAMPLE_RATE,
+  SILENCE,
 } from "./audio.js";
 import { HANDS_FREE, handsFree, START } from "./handsfree.js";
 import {
@@ -456,6 +457,35 @@ test("the sound fallback is for the visual cues only; a sound cue still plays on
   const next = deliver(queuedFor("cat", "t", soundCue("cat")), S08);
   assert.equal(next.onWord.size, 0);
   assert.equal(next.standalone.length, 1);
+});
+
+// --- the moving highlight follows the reader's voice ----------------------------------------
+
+// Mic levels, one per 50 ms window: "s" speech, "q" quiet, "m" in between (neither).
+function follow(pattern, wordCount = 5, windowMs = 50) {
+  const update = createWordFollower(wordCount);
+  const level = { s: SILENCE.speechLevel * 2, q: 0, m: (SILENCE.speechLevel + SILENCE.quietLevel) / 2 };
+  return [...pattern].map((ch, i) => update(level[ch], i * windowMs));
+}
+
+test("the highlight starts on the first word and moves one word per new burst of voice", () => {
+  const gap = "q".repeat(Math.ceil(FOLLOW.gapMs / 50) + 1);
+  const seen = follow(`qq${"sss" + gap}${"ss" + gap}${"ssss" + gap}s`);
+  assert.equal(seen[0], 0); // before the child starts
+  assert.deepEqual([...new Set(seen)], [0, 1, 2, 3]);
+});
+
+test("a short dip inside a word does not move it, a long pause holds it", () => {
+  assert.deepEqual([...new Set(follow("sssqsss"))], [0]); // 50 ms dip < gapMs
+  const paused = follow(`ss${"q".repeat(40)}`); // two seconds of quiet after one word
+  assert.equal(paused.at(-1), 0);
+  assert.equal(follow(`ss${"q".repeat(40)}ss`).at(-1), 1); // and the next burst is one step
+});
+
+test("in-between levels neither start nor end a word, and it never passes the last word", () => {
+  assert.deepEqual([...new Set(follow("ssmmmmmmss"))], [0]);
+  const gap = "q".repeat(Math.ceil(FOLLOW.gapMs / 50) + 1);
+  assert.equal(follow(`s${gap}`.repeat(10), 3).at(-1), 2);
 });
 
 // --- hands-free reading aloud ----------------------------------------------------------------

@@ -89,6 +89,39 @@ export function createSilenceDetector(options = {}) {
   };
 }
 
+// Following the reader: the moving highlight sits on the word the child is reading. Each
+// time the voice starts again after a gap of at least gapMs (below quietLevel), the reader
+// is taken to be on the next word. Same mic level as the silence auto-stop, measured in the
+// browser; nothing leaves the device. Approximate by nature: words run together are one
+// step, a pause holds the highlight, and it never goes past the last word. A capture/display
+// setting like SILENCE, not an assessment threshold.
+export const FOLLOW = { gapMs: 120 };
+
+// Feed it one window's level at a time (with its time in ms); it returns the index (0-based)
+// of the word to highlight, among wordCount words.
+export function createWordFollower(wordCount, options = {}) {
+  const { speechLevel, quietLevel, gapMs } = { ...SILENCE, ...FOLLOW, ...options };
+  const last = Math.max(0, wordCount - 1);
+  let index = 0;
+  let started = false;
+  let inWord = false;
+  let quietSince = null;
+  return function update(level, atMs) {
+    if (level >= speechLevel) {
+      if (!inWord) {
+        if (started) index = Math.min(index + 1, last);
+        started = true;
+        inWord = true;
+      }
+      quietSince = null;
+    } else if (level < quietLevel) {
+      if (quietSince === null) quietSince = atMs;
+      if (inWord && atMs - quietSince >= gapMs) inWord = false;
+    }
+    return index;
+  };
+}
+
 // Last-word auto-stop: true once the browser's recognizer has heard the sentence's last
 // word - as many times as the sentence says it, so "the dog saw the dog" does not stop at
 // the first "dog". Words are matched like the page's other word matching (sameWord).
@@ -164,7 +197,7 @@ function watchLastWord(sentenceWords, trigger) {
 // the child has read something, or, with lastWord on, when the sentence's last word is
 // heard - and then calls onAutoStop(), which should stop it the same way the button does.
 // onLevel(level, atMs) gets the mic level of every window while it records (the page uses
-// it to notice the child has started). stop() can be called more
+// it to follow the reader and to notice the child has started). stop() can be called more
 // than once; every call gets the same WAV. cancel() ends the take and throws it away.
 export async function startRecording({ sentenceWords = [], lastWord = false,
   onAutoStop = () => {}, onLevel = () => {} } = {}) {

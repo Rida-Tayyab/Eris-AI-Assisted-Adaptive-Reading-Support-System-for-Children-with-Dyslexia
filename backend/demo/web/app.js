@@ -9,7 +9,7 @@ import {
   errorWord,
   splitForDisplay,
 } from "./display.js";
-import { SILENCE, speechRecognizer, startRecording } from "./audio.js";
+import { createWordFollower, SILENCE, speechRecognizer, startRecording } from "./audio.js";
 import { HANDS_FREE, handsFree, START } from "./handsfree.js";
 import { ApiError, createClient, differsFromFreshRun, errorMessage } from "./session.js";
 import { afterReading, deliver, emptyFlow, spreadsOverReading, undelivered } from "./supports.js";
@@ -117,6 +117,8 @@ function renderSentence(segment, flagged = new Set(), onWord = new Map(), autopl
   sentence.replaceChildren();
   sentence.className = "sentence";
   for (const [id, cls] of Object.entries(PERSISTENT_LAYOUT)) {
+    // Reading aloud, the moving highlight follows the child's voice instead (startListening).
+    if (id === "moving_word_highlight" && state.mode === "mic") continue;
     if (persistentOn(id)) sentence.classList.add(cls);
   }
   const draw = (token) => (token.word_index === null
@@ -345,11 +347,13 @@ function stopListening() {
   $("prompt").hidden = true;
 }
 
-// Open a take: the sentence is already on screen. The mic level tells whether the child has
-// started; the take ends by itself after the child's pause (audio.js), or on the last word
-// with that option on.
+// Open a take: the sentence is already on screen. The mic level drives the moving highlight
+// (when it is on) and tells whether the child has started; the take ends by itself after the
+// child's pause (audio.js), or on the last word with that option on.
 async function startListening() {
   const segment = data.segments[state.index];
+  const words = [...$("sentence").querySelectorAll(".word")];
+  const follow = persistentOn("moving_word_highlight") ? createWordFollower(words.length) : null;
   let spoke = false;
   const recorder = await startRecording({
     sentenceWords: segment.tokens.filter((token) => token.word_index !== null)
@@ -358,11 +362,15 @@ async function startListening() {
     onAutoStop: () => {
       if (state.recorder === recorder) dispatch({ type: "take-ended" });
     },
-    onLevel: (level) => {
+    onLevel: (level, at) => {
       if (state.recorder !== recorder) return;
       if (level >= SILENCE.speechLevel && !spoke) {
         spoke = true;
         $("prompt").hidden = true;
+      }
+      if (follow) {
+        const current = follow(level, at);
+        words.forEach((word, n) => word.classList.toggle("following", n === current));
       }
     },
   });
@@ -381,6 +389,7 @@ async function sendTake() {
   const recorder = state.recorder;
   state.recorder = null;
   $("prompt").hidden = true;
+  $("sentence").querySelectorAll(".following").forEach((word) => word.classList.remove("following"));
   const wav = await recorder.stop();
   const segment = data.segments[state.index];
   state.take += 1;
