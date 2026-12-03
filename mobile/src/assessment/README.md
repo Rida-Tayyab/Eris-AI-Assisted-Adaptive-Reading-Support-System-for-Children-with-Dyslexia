@@ -33,6 +33,7 @@ Replace the placeholder file. An item screen gets `ItemScreenProps` (`screens/It
 | `item_not_served`, `session_finished` on an answer | Asks for the next item |
 | `config_changed` | Closes the old session and starts a new one |
 | `content_exhausted` | Closes the session and shows the result screen |
-| anything else (network, timeout) | "Let's try that again" with a retry button |
+| `child_not_found`, `session_not_found`, `content_exhausted` on start | "Let's ask a grown-up" with a button back home (a retry would get the same answer) |
+| anything else (network, timeout, a reply the app cannot read) | "Let's try that again" with a retry button |
 
 Retry never sends an answer again by itself: it asks the server for the current item.

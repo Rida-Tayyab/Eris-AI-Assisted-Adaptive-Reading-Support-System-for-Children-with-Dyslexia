@@ -5,15 +5,30 @@ import { useCallback, useEffect, useMemo, useReducer, useRef } from 'react';
 import * as api from '../api/client';
 import { initialState, type Reply, reducer, type Request, viewOf } from './runner';
 
+function badReply() {
+  return new api.ApiError(0, 'http_error', 'The reply is missing what the app needs.');
+}
+
+/** A step the runner can act on: it is the end, or it has an item to show. */
+function usableStep(step: api.Step | null | undefined): api.Step {
+  if (step?.kind === 'finished' || (step?.kind && step.item)) return step;
+  throw badReply();
+}
+
+function usableResult(result: api.SessionResult | null): api.SessionResult {
+  if (result?.status) return result;
+  throw badReply();
+}
+
 /** Makes the call. Never throws: a call that does not go through is a reply too. */
 export async function send(request: Request): Promise<Reply> {
   const { id } = request;
   try {
     switch (request.type) {
       case 'start':
-        return { id, type: 'step', step: (await api.startSession(request.childId)).step };
+        return { id, type: 'step', step: usableStep((await api.startSession(request.childId)).step) };
       case 'next':
-        return { id, type: 'step', step: await api.getNextItem(request.sessionId) };
+        return { id, type: 'step', step: usableStep(await api.getNextItem(request.sessionId)) };
       case 'micCheck': {
         const { heard } = await api.micCheck(request.sessionId, request.body);
         return { id, type: heard ? 'stored' : 'notHeard' };
@@ -26,13 +41,14 @@ export async function send(request: Request): Promise<Reply> {
         await api.submitTap(request.sessionId, request.body);
         return { id, type: 'stored' };
       case 'finish':
-        return { id, type: 'result', result: await api.finish(request.sessionId) };
+        return { id, type: 'result', result: usableResult(await api.finish(request.sessionId)) };
       case 'result':
-        return { id, type: 'result', result: await api.getResult(request.sessionId) };
+        return { id, type: 'result', result: usableResult(await api.getResult(request.sessionId)) };
     }
   } catch (error) {
-    // client.ts throws nothing but ApiError.
-    return { id, type: 'failed', error: error as api.ApiError };
+    // Reading an unexpected reply can throw too (a TypeError on an empty one, for example).
+    const known = error instanceof api.ApiError ? error : badReply();
+    return { id, type: 'failed', error: known };
   }
 }
 

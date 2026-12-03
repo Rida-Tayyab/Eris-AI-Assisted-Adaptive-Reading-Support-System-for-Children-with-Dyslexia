@@ -60,7 +60,21 @@ export type View =
   | { screen: 'loading' }
   | { screen: 'waiting' } // the speech models are not ready
   | { screen: 'problem' } // any other call that did not go through
+  | { screen: 'stuck' } // a refusal that a retry cannot change: the only way is back
   | { screen: 'result'; result: SessionResult };
+
+type Problem = NonNullable<State['problem']>;
+
+/** A refusal that would only come back again, however often the call was repeated. */
+function isFinal({ call, error: { code } }: Problem) {
+  if (code === 'child_not_found' || code === 'session_not_found') return true;
+  return call.type === 'start' && code === 'content_exhausted';
+}
+
+function problemScreen(problem: Problem): 'waiting' | 'stuck' | 'problem' {
+  if (problem.error.code === 'speech_unavailable') return 'waiting';
+  return isFinal(problem) ? 'stuck' : 'problem';
+}
 
 /** Which screen shows a step that has an item. */
 export function itemScreen({ kind, item }: ItemStep): ItemScreenName {
@@ -79,9 +93,7 @@ export function itemScreen({ kind, item }: ItemStep): ItemScreenName {
 
 export function viewOf({ result, problem, step }: State): View {
   if (result) return { screen: 'result', result };
-  if (problem) {
-    return { screen: problem.error.code === 'speech_unavailable' ? 'waiting' : 'problem' };
-  }
+  if (problem) return { screen: problemScreen(problem) };
   if (!step?.item) return { screen: 'loading' };
   const shown = step as ItemStep;
   return { screen: itemScreen(shown), step: shown };
@@ -187,7 +199,7 @@ export function reducer(state: State, event: Event): State {
     case 'tap':
       return answer(state, event);
     case 'retry': {
-      if (!state.problem) return state;
+      if (!state.problem || isFinal(state.problem)) return state;
       const { call } = state.problem;
       // An answer is never sent again by itself: the server is asked what to show, and the child
       // answers when they are ready. If it did arrive, the server serves the next item.

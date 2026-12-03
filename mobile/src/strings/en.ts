@@ -10,6 +10,8 @@ export const en = {
     waiting: 'Please wait, getting ready',
     problem: "Let's try that again",
     retry: 'Try again',
+    stuck: "Let's ask a grown-up",
+    back: 'Go back',
     start: 'Start',
     readStory: 'Read the story out loud.',
     done: 'You did it!',

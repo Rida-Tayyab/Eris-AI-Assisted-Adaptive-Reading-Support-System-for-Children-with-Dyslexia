@@ -11,6 +11,7 @@ import { PassageScreen } from './screens/PassageScreen';
 import { QuestionScreen } from './screens/QuestionScreen';
 import { ResultScreen } from './screens/ResultScreen';
 import { SpeechScreen } from './screens/SpeechScreen';
+import { StuckScreen } from './screens/StuckScreen';
 import { TapScreen } from './screens/TapScreen';
 import { useAssessment } from './useAssessment';
 
@@ -26,13 +27,17 @@ const ITEM_SCREENS: Record<ItemScreenName, ComponentType<ItemScreenProps>> = {
 export function Assessment({ childId }: { childId: number }) {
   const { view, stepNo, busy, notHeard, actions, retry } = useAssessment(childId);
 
+  const tryAgain = { label: strings.assessment.retry, onPress: retry };
+
   switch (view.screen) {
     case 'loading':
       return <MessageScreen message={strings.assessment.loading} />;
     case 'waiting':
-      return <MessageScreen message={strings.assessment.waiting} onRetry={retry} />;
+      return <MessageScreen message={strings.assessment.waiting} action={tryAgain} />;
     case 'problem':
-      return <MessageScreen message={strings.assessment.problem} onRetry={retry} />;
+      return <MessageScreen message={strings.assessment.problem} action={tryAgain} />;
+    case 'stuck':
+      return <StuckScreen />;
     case 'result':
       return <ResultScreen result={view.result} />;
     default: {

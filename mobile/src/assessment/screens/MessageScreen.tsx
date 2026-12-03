@@ -4,15 +4,14 @@ import { useEffect } from 'react';
 import { View } from 'react-native';
 
 import { AppText, BigButton, Pip, ScreenBackground } from '../../components';
-import { strings } from '../../strings';
 
 type Props = {
   message: string;
-  /** Shows a "Try again" button. */
-  onRetry?: () => void;
+  /** The one thing to do from here, if there is any. */
+  action?: { label: string; onPress: () => void };
 };
 
-export function MessageScreen({ message, onRetry }: Props) {
+export function MessageScreen({ message, action }: Props) {
   useEffect(() => {
     Speech.speak(message, { language: 'en' });
     return () => {
@@ -30,7 +29,7 @@ export function MessageScreen({ message, onRetry }: Props) {
         <AppText variant="title" center accessibilityRole="header">
           {message}
         </AppText>
-        {onRetry ? <BigButton label={strings.assessment.retry} onPress={onRetry} /> : null}
+        {action ? <BigButton {...action} /> : null}
       </View>
     </ScreenBackground>
   );
