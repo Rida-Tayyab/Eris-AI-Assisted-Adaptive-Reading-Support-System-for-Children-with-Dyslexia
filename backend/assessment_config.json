@@ -1,20 +1,17 @@
 {
-  "config_version": "1.5.0",
+  "config_version": "1.7.0",
   "review_status": "draft_pending_therapist_review",
   "language": "en",
   "provisional": [
     "borderline.resolve_by",
     "stage1.pass_threshold",
     "stage1.borderline_margin",
-    "stage1.min_scorable_items",
     "stage1.item_counts",
     "stage1.extra_items_on_borderline",
-    "stage1.max_stage_repeats_on_insufficient_data",
     "stage2.level_pass_min_correct",
     "stage2.pass_requires_level",
     "stage2.nonword_pass_threshold",
     "stage2.nonwords_after_failed_ladder",
-    "stage2.min_scorable_nonwords",
     "stage3.accuracy_pass_threshold",
     "stage3.extra_passages_on_borderline",
     "stage3.spare_passages",
@@ -25,12 +22,14 @@
     "stage4.spare_passages",
     "stage4.wpm_benchmark_by_grade",
     "stage5.good_min_correct",
-    "stage5.spare_questions",
     "asr.min_audio_ms",
-    "asr.min_confidence",
-    "asr.max_transcript_words",
     "asr.filler_words",
     "asr.hesitation_onset_ms",
+    "technical_stop.stop_on_silent_mic_check",
+    "technical_stop.stop_on_stage_without_speech",
+    "reliability.min_word_confidence",
+    "reliability.max_unreliable_share",
+    "guessing.min_distinct_wrong_words",
     "error_signals.enable_flap_tolerance",
     "intervention.max_interventions_per_segment",
     "intervention.priority_weights",
@@ -64,11 +63,8 @@
     },
     "pass_threshold": 0.70,
     "borderline_margin": 0.05,
-    "min_scorable_items": 3,
     "extra_items_on_borderline": 2,
     "extra_item_task": "1D",
-    "max_retries_per_item": 1,
-    "max_stage_repeats_on_insufficient_data": 2,
     "reading_profile_on_fail": "emerging_decoder",
     "decoding_level_on_fail": 0,
     "evidence_level": {
@@ -88,7 +84,6 @@
     "pass_requires_level": 3,
     "nonword_items": 4,
     "spare_nonword_items": 2,
-    "min_scorable_nonwords": 3,
     "nonword_pass_threshold": 0.50,
     "borderline_margin": 0.05,
     "extra_items_on_borderline": 2,
@@ -126,8 +121,6 @@
     "questions": 4,
     "question_types": ["literal", "sequencing", "inference", "vocabulary_or_main_idea"],
     "good_min_correct": 3,
-    "spare_questions": 0,
-    "spare_questions_note": "0 until the content bank holds spare questions: each passage has exactly `questions`. A question that cannot be scored is then not replaced, and comprehension may stay not_assessed.",
     "status_good": "good",
     "status_needs_support": "needs_support",
     "status_not_assessed": "not_assessed"
@@ -135,10 +128,22 @@
   "asr": {
     "min_audio_ms": 300,
     "silence_rms": 0.005,
-    "min_confidence": 0.5,
-    "max_transcript_words": 3,
     "filler_words": ["um", "uh", "er", "erm", "hmm", "mm", "ah"],
     "hesitation_onset_ms": 2000
+  },
+  "technical_stop": {
+    "note": "No speech at all is treated as a microphone problem, not as reading: a silent mic check, or a stage where not one spoken answer had any speech, ends the session as insufficient_data (no profile, learner profile unchanged).",
+    "stop_on_silent_mic_check": true,
+    "stop_on_stage_without_speech": true
+  },
+  "reliability": {
+    "note": "A spoken answer is unreliable when the recording was noisy or the recogniser's confidence in the judged word is below min_word_confidence. It is still scored, but when more than max_unreliable_share of a skill's answers are unreliable, that skill's confidence drops one step (high to medium, medium to low).",
+    "min_word_confidence": 0.5,
+    "max_unreliable_share": 0.25
+  },
+  "guessing": {
+    "note": "A spoken answer with at least min_distinct_wrong_words different real words that are not the target (and not pieces of it, as in sounding out) records a whole_word_guessing event, whatever the verdict. The event's confidence is the recogniser's mean confidence in those wrong words.",
+    "min_distinct_wrong_words": 2
   },
   "error_signals": {
     "reversal_groups": [["b", "d", "p", "q"]],

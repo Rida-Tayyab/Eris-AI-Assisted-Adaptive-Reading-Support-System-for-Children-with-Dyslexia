@@ -2,7 +2,8 @@
 
 A scripted child answers whatever the machine serves: `script` maps a task code to the answers
 the child gives to that task's items in the order they are served (core items first, then
-extras). `c` correct, `w` wrong, `u` unscorable, `s` skipped. Passage tasks (S3) take
+extras). `c` correct, `w` wrong, `n` no response (scored wrong, reason no_response). Every
+answer is scored, so an item is never served twice. Passage tasks (S3) take
 `PassageMetrics`. If the machine serves something the script does not hold, the test fails, which
 is how the early-exit rule is checked.
 """
@@ -15,18 +16,18 @@ from pathlib import Path
 import pytest
 
 from app.assessment import state_machine as sm
-from app.assessment.scoring import ItemPool, ItemResult, UnscorableReason
+from app.assessment.scoring import ItemPool, ItemResult, ScoreReason
 from app.assessment.state_machine import (
     AssessmentOutcome,
     AssessmentState,
     ExtraReason,
     Finish,
     PassageMetrics,
-    RepeatMicCheck,
     ServeExtraItems,
     ServeItems,
     StageComplete,
     StageResult,
+    StopReason,
     next_action,
 )
 from app.config import load_config
@@ -34,11 +35,11 @@ from app.db.enums import ResponseStatus, StageOutcome
 
 BASE = load_config()
 ANSWERS = {
-    "c": (ResponseStatus.SCORED, True),
-    "w": (ResponseStatus.SCORED, False),
-    "u": (ResponseStatus.UNSCORABLE, None),
-    "s": (ResponseStatus.SKIPPED, None),
+    "c": (ResponseStatus.SCORED, True, None),
+    "w": (ResponseStatus.SCORED, False, None),
+    "n": (ResponseStatus.SCORED, False, ScoreReason.NO_RESPONSE),
 }
+LEGACY_UNSCORABLE = ResponseStatus("unscorable")  # only in rows stored before ASM-2
 
 
 def make_cfg(overrides: dict | None = None) -> dict:
@@ -90,8 +91,8 @@ def item(
     level: int | None = None,
     run_id: int | None = None,
     attempt: int = 1,
+    reason: ScoreReason | None = None,
 ) -> ItemResult:
-    reason = UnscorableReason.NO_SPEECH if status is ResponseStatus.UNSCORABLE else None
     return ItemResult(
         item_id=item_id,
         stage_run_id=run_id or stage * 10,
@@ -102,7 +103,7 @@ def item(
         correct=correct,
         response_time_ms=None,
         attempt_no=attempt,
-        unscorable_reason=reason,
+        reason=reason,
         pool=pool,
     )
 
@@ -140,13 +141,13 @@ def run(
     grade: int = 3,
     stop_at=None,
     until_stage: int | None = None,
+    mic_check_heard: bool | None = True,
 ) -> Run:
     cfg = cfg or BASE
     queues = {task: list(answers) for task, answers in script.items()}
     results: list[ItemResult] = []
     passages: list[PassageMetrics] = []
     stage_results: dict[int, StageResult] = {}
-    repeats = 0
     actions: list = []
 
     def serve(
@@ -165,18 +166,17 @@ def run(
                     replace(answer, extra_for_stage=extra_for, is_replacement=replacement)
                 )
             else:
-                status, correct = ANSWERS[answer]
-                stage = stage_of(task)
+                status, correct, reason = ANSWERS[answer]
                 results.append(
                     item(
-                        stage,
+                        stage_of(task),
                         task,
                         status,
                         correct,
                         pool,
                         item_id=len(results) + 1,
                         level=level,
-                        run_id=stage * 10 + (repeats if stage == 1 else 0),
+                        reason=reason,
                     )
                 )
 
@@ -186,7 +186,7 @@ def run(
             results=tuple(results),
             passages=tuple(passages),
             stage_results=dict(stage_results),
-            stage1_repeats=repeats,
+            mic_check_heard=mic_check_heard,
         )
         action = next_action(state, cfg)
         actions.append(action)
@@ -206,11 +206,13 @@ def run(
                     action.stage,
                     replacement,
                 )
-            case RepeatMicCheck():
-                repeats += 1  # earlier results are kept; new ones get a higher stage_run_id
             case StageComplete():
+                reason = action.detail.get("reason")
                 stage_results[action.stage] = StageResult(
-                    action.outcome, action.score, action.borderline
+                    action.outcome,
+                    action.score,
+                    action.borderline,
+                    stop_reason=StopReason(reason) if reason else None,
                 )
                 if until_stage == action.stage:
                     return Run(actions, state)
@@ -341,12 +343,6 @@ PATHS = [
         ),
         id="scenario_G_borderline_stage1_then_pass",
     ),
-    pytest.param(
-        "insufficient",
-        {"1A": "uu" * 3, "1B": "uu" * 3, "1C": "uuu" * 3, "1D": "uuu" * 3, "1E": "uu" * 3},
-        dict(profile=None, comp="not_assessed", dec=0, passage=1, reached=1, failed=None),
-        id="insufficient_data_after_repeats",
-    ),
 ]
 
 
@@ -413,35 +409,90 @@ def test_stage1_zone_edges_both_sides(n_correct, extras_asked):
         assert r.last == ServeExtraItems(1, "1D", 2)
 
 
-def test_stage1_unscorable_is_left_out_of_the_score():
-    # 8 right, 1 wrong, 3 unscorable: 8/9 = 89% passes; counting the 3 as wrong (8/12) would not.
-    script = {"1A": "uu", "1B": "cc", "1C": "ccc", "1D": "cuc", "1E": "cw"}
+def test_stage1_no_response_counts_as_wrong():
+    # 10 right, 2 with no response: 10/12 = 83%. Leaving the 2 out (10/10) would be 100%.
+    script = {"1A": "nn", "1B": "cc", "1C": "ccc", "1D": "ccc", "1E": "cc"}
     first = run(script, until_stage=1).stage_completes[0]
     assert first.outcome is StageOutcome.PASS
-    assert first.score == pytest.approx(8 / 9)
+    assert first.score == pytest.approx(10 / 12)
 
 
-def test_stage1_skipped_is_left_out_of_the_score():
-    script = {"1A": "ss", "1B": "cc", "1C": "ccc", "1D": "ccw", "1E": "cc"}
-    first = run(script, until_stage=1).stage_completes[0]
-    assert first.score == pytest.approx(9 / 10)
-
-
-def test_stage1_fewer_than_three_scorable_repeats_mic_check_and_assigns_no_level():
-    script = {"1A": "uu", "1B": "uu", "1C": "ccu", "1D": "uuu", "1E": "uu"}
-    r = run(script, stop_at=RepeatMicCheck)
-    assert isinstance(r.last, RepeatMicCheck)
-    assert not any(isinstance(a, Finish) for a in r.actions)
-
-
-def test_stage1_insufficient_after_the_allowed_repeats_stops_without_a_profile():
-    repeats = BASE["stage1"]["max_stage_repeats_on_insufficient_data"]
-    script = {t: "u" * n * (repeats + 1) for t, n in BASE["stage1"]["item_counts"].items()}
+def test_stage1_no_response_can_fail_the_stage():
+    # 6 right, 6 with no response: 50%, below the check-again zone.
+    script = {"1A": "nn", "1B": "nn", "1C": "ccn", "1D": "ccc", "1E": "cn"}
     r = run(script)
-    assert sum(isinstance(a, RepeatMicCheck) for a in r.actions) == repeats
-    assert r.decision.assessment_outcome is AssessmentOutcome.INSUFFICIENT_DATA
-    assert r.decision.reading_profile is None
-    assert r.decision.decoding_level == 0  # read together with stage_reached
+    assert r.stage_completes[0] == StageComplete(1, StageOutcome.FAIL, 0.5, False, False, {})
+    assert r.decision.reading_profile == "emerging_decoder"
+
+
+# ------------------------------------------- no speech at all: a technical stop, not a result
+
+
+def _stopped(r: Run, stage: int, reason: StopReason) -> None:
+    d = r.decision
+    assert d.assessment_outcome is AssessmentOutcome.INSUFFICIENT_DATA
+    assert (d.reading_profile, d.failed_stage, d.stop_reason) == (None, None, reason)
+    assert r.stage_completes[-1].stage == stage
+    assert r.stage_completes[-1].outcome is StageOutcome.INSUFFICIENT_DATA
+
+
+def test_a_silent_mic_check_stops_before_any_item_is_served():
+    r = run({}, mic_check_heard=False)
+    assert not r.served_tasks
+    _stopped(r, 1, StopReason.SILENT_MIC_CHECK)
+
+
+def test_a_mic_check_that_heard_anything_lets_stage1_run():
+    r = run(S1_PASS, mic_check_heard=True, until_stage=1)
+    assert r.stage_completes[0].outcome is StageOutcome.PASS
+    assert run(S1_PASS, mic_check_heard=None, until_stage=1).stage_completes[0].outcome is (
+        StageOutcome.PASS
+    )
+
+
+def test_the_silent_mic_check_rule_can_be_switched_off():
+    cfg = make_cfg({"technical_stop.stop_on_silent_mic_check": False})
+    r = run(S1_PASS, cfg, mic_check_heard=False, until_stage=1)
+    assert r.stage_completes[0].outcome is StageOutcome.PASS
+
+
+def test_stage1_with_no_response_at_all_is_a_technical_stop_not_a_placement():
+    script = {t: "n" * n for t, n in BASE["stage1"]["item_counts"].items()}
+    _stopped(run(script), 1, StopReason.NO_SPEECH)
+
+
+def test_stage1_with_taps_answered_but_no_speech_is_a_technical_stop():
+    # A dead microphone: every tap is answered, every spoken answer (1A, 1D) is silent.
+    script = {"1A": "nn", "1B": "cc", "1C": "ccc", "1D": "nnn", "1E": "cc"}
+    _stopped(run(script), 1, StopReason.NO_SPEECH)
+
+
+def test_one_spoken_answer_with_speech_is_enough_to_place_the_child():
+    # Wrong, but heard: the microphone works, so silence elsewhere is the child's answer.
+    script = {"1A": "wn", "1B": "nn", "1C": "nnn", "1D": "nnn", "1E": "nn"}
+    r = run(script)
+    assert r.decision.assessment_outcome is AssessmentOutcome.STOPPED_AT_GATE
+    assert (r.decision.reading_profile, r.decision.stop_reason) == ("emerging_decoder", None)
+
+
+def test_stage2_with_no_speech_is_a_technical_stop():
+    r = run({**S1_PASS, "2A": "nnn"})
+    _stopped(r, 2, StopReason.NO_SPEECH)
+    assert r.state.stage_results[1].outcome is StageOutcome.PASS
+
+
+def test_stage3_with_a_silent_passage_is_a_technical_stop():
+    silent = replace(passage(0), no_speech=True)
+    _stopped(run({**S1_PASS, **S2_PASS, "S3": [silent]}), 3, StopReason.NO_SPEECH)
+
+
+def test_the_no_speech_rule_can_be_switched_off():
+    cfg = make_cfg({"technical_stop.stop_on_stage_without_speech": False})
+    script = {t: "n" * n for t, n in BASE["stage1"]["item_counts"].items()}
+    r = run(script, cfg)
+    assert r.decision.assessment_outcome is AssessmentOutcome.STOPPED_AT_GATE
+    assert (r.decision.reading_profile, r.decision.decoding_level) == ("emerging_decoder", 0)
+    assert r.stage_completes[0].score == 0.0
 
 
 def test_stage1_serves_core_items_task_by_task_in_config_order():
@@ -490,11 +541,12 @@ def test_unresolved_borderline_takes_the_lower_profile_and_flags_the_decision():
     assert r.decision.borderline_decision is True
 
 
-def test_extras_are_served_once_even_if_extras_are_unscorable():
-    r = run(s1(9, extras="uu"), make_cfg(LOWER))
+def test_extras_with_no_response_are_served_once_and_count_as_wrong():
+    r = run(s1(9, extras="nn"), make_cfg(LOWER))
     extra_actions = [a for a in r.actions if isinstance(a, ServeExtraItems)]
     assert len(extra_actions) == 1
-    assert r.decision.borderline_decision is True
+    assert r.stage_completes[0].score == pytest.approx(9 / 14)  # below the zone: a plain fail
+    assert (r.decision.failed_stage, r.decision.borderline_decision) == (1, False)
 
 
 def test_a_partly_answered_extra_round_only_asks_for_what_is_left():
@@ -589,34 +641,23 @@ def test_stage2_nonword_extras_are_capped_by_the_reserve():
     assert extras == [ServeExtraItems(2, "2E", 2)]
 
 
-def test_stage2_unscorable_word_is_replaced_from_the_spare_not_counted_wrong():
-    r = run(
-        {
-            **S1_PASS,
-            "2A": "cwu" + "c",
-            "2B": "ccc",
-            "2C": "ccc",
-            "2D": "ccc",
-            "2E": "cccc",
-            "S3": GOOD_PASSAGE,
-            "S5": S5_GOOD,
-        }
-    )
-    spares = [a for a in r.actions if isinstance(a, ServeExtraItems)]
-    assert spares == [ServeExtraItems(2, "2A", 1, 1, ExtraReason.REPLACEMENT)]
+def test_stage2_no_response_to_a_ladder_word_counts_as_wrong():
+    r = run({**S1_PASS, "2A": "cnw"})
+    assert (r.decision.failed_stage, r.decision.decoding_level) == (2, 0)
+    assert not any(isinstance(a, ServeExtraItems) for a in r.actions)  # nothing is replaced
+
+
+def test_stage2_a_level_is_still_passed_with_one_no_response():
+    r = run({**S1_PASS, **S2_PASS, "2A": "cnc", "S3": GOOD_PASSAGE, "S5": S5_GOOD})
     assert r.decision.decoding_level == 4
-
-
-def test_stage2_level_left_open_by_unscorable_words_is_insufficient_data_not_a_fail():
-    r = run({**S1_PASS, "2A": "cuu" + "u"})
-    assert r.decision.assessment_outcome is AssessmentOutcome.INSUFFICIENT_DATA
-    assert r.decision.failed_stage is None
-
-
-def test_stage2_two_wrong_words_fail_the_level_even_with_one_unscorable():
-    r = run({**S1_PASS, "2A": "wwu"})
-    assert r.decision.failed_stage == 2
     assert not any(isinstance(a, ServeExtraItems) for a in r.actions)
+
+
+def test_stage2_every_level_is_decided_once_its_words_are_served():
+    for words in ("ccc", "ccw", "cwc", "cww", "cnn", "ncn"):  # "nnn": see the technical stop
+        r = run({**S1_PASS, "2A": words, **{t: "ccc" for t in ("2B", "2C", "2D")},
+                 "2E": "cccc", "S3": GOOD_PASSAGE, "S5": S5_GOOD})
+        assert r.decision.assessment_outcome is not AssessmentOutcome.INSUFFICIENT_DATA
 
 
 def test_stage2_nonwords_can_still_be_served_after_a_failed_ladder_when_configured():
@@ -677,7 +718,9 @@ def test_stage3_passage_level_follows_decoding_level():
     assert r.decision.passage_level == 3
 
 
-BAD_PASSAGE = PassageMetrics(100, 0, 0, 0, status=ResponseStatus.UNSCORABLE)
+# A passage with no words to measure. (A passage with no reading is scored as 0 of its words
+# read, so it is usable; see the service.)
+BAD_PASSAGE = PassageMetrics(0, 0, 0, 0)
 
 
 def passage_requests(r: Run) -> list[tuple[int, ExtraReason]]:
@@ -803,46 +846,18 @@ def test_stage4_uses_the_childs_grade():
         ("cccw", "good"),
         ("ccww", "needs_support"),
         ("cwww", "needs_support"),
-        ("cccs", "good"),  # a skipped question is not wrong
-        ("cwwu", "needs_support"),  # 2 wrong already rules out 3 of 4
-        ("ccuu" + "cu", "good"),  # unscorable questions are replaced from the spares
-        ("ccuu" + "ww", "needs_support"),
-        ("ccuu" + "uu", "not_assessed"),  # 2 right, none wrong: cannot be settled
-        ("ssss" + "ss", "not_assessed"),  # nothing answered
-        ("uuuu" + "uu", "not_assessed"),  # nothing usable
+        ("cccn", "good"),  # no response is wrong; 3 of 4 is still good
+        ("ccnn", "needs_support"),  # 2 right, 2 with no response
+        ("nnnn", "needs_support"),  # no response at all
     ],
 )
 def test_stage5_comprehension_status(answers, status):
-    # Two spare questions, so the replacement rule is exercised whatever the shipped config says.
-    r = run({**stage4_script(100), "S5": answers}, SPARE_QUESTIONS)
+    r = run({**stage4_script(100), "S5": answers})
     d = r.decision
     assert d.reading_profile == "independent_reader"  # stage 5 never changes the level
     assert d.comprehension_status == status
     assert d.failed_stage is None
-
-
-SPARE_QUESTIONS = make_cfg({"stage5.spare_questions": 2})
-
-
-@pytest.mark.parametrize(
-    ("answers", "status"),
-    [
-        ("cccs", "good"),
-        ("ccws", "not_assessed"),  # 2 right, 1 wrong, 1 skipped: no spare to settle it
-        ("cwws", "needs_support"),
-    ],
-)
-def test_stage5_without_spare_questions_settles_what_it_can(answers, status):
-    cfg = make_cfg({"stage5.spare_questions": 0})
-    r = run({**stage4_script(100), "S5": answers}, cfg)
     assert not [a for a in r.actions if isinstance(a, ServeExtraItems) and a.stage == 5]
-    assert r.decision.comprehension_status == status
-
-
-def test_stage5_replacement_questions_are_capped_by_the_spares():
-    r = run({**stage4_script(100), "S5": "uuuu" + "uu" + "cc"}, SPARE_QUESTIONS)  # last 2 unasked
-    spares = [a for a in r.actions if isinstance(a, ServeExtraItems) and a.stage == 5]
-    assert spares == [ServeExtraItems(5, "S5", 2, 4, ExtraReason.REPLACEMENT)]
 
 
 def test_stage5_serves_the_configured_number_of_questions_at_the_passage_level():
@@ -878,10 +893,11 @@ def test_no_threshold_is_hard_coded_in_the_state_machine():
     assert set(numbers) <= {0, 1, 2, 3, 4, 5}  # stage numbers and zero only
 
 
-def test_stage2_nonwords_all_unscorable_is_insufficient_data_not_a_fail():
-    r = run({**S1_PASS, **L_PASS, "2E": "uuuu" + "uu"})
-    assert r.decision.assessment_outcome is AssessmentOutcome.INSUFFICIENT_DATA
-    assert (r.decision.stage_reached, r.decision.failed_stage) == (2, None)
+def test_stage2_no_response_to_every_nonword_fails_the_stage():
+    r = run({**S1_PASS, **L_PASS, "2E": "nnnn"})
+    assert r.decision.assessment_outcome is AssessmentOutcome.STOPPED_AT_GATE
+    assert (r.decision.stage_reached, r.decision.failed_stage) == (2, 2)
+    assert r.decision.decoding_level == 4  # the ladder result stands
 
 
 # ------------------------------------------------- stage scores as the blueprint defines them
@@ -914,44 +930,47 @@ def test_comprehension_is_not_assessed_for_every_level_below_independent_reader(
             assert d.comprehension_status == "not_assessed"
 
 
-# -------------------------------------------------------- minimum nonwords, retries, repeats
+# ------------------------------------------- every answer scored; rows stored before ASM-2
 
 
 @pytest.mark.parametrize(
     ("nonwords", "outcome"),
-    [
-        ("cuuu" + "uu", StageOutcome.INSUFFICIENT_DATA),  # 1 scorable: 1/1 must not pass
-        ("ccuu" + "uu", StageOutcome.INSUFFICIENT_DATA),  # 2 scorable
-        ("cccu" + "u", StageOutcome.PASS),  # 3 scorable: the minimum
-    ],
-    ids=["one_scorable", "two_scorable", "three_scorable"],
+    [("cnnn", StageOutcome.FAIL), ("ccnn", StageOutcome.FAIL), ("cccn", StageOutcome.PASS)],
+    ids=["one_right", "two_right_extras_wrong", "three_right"],
 )
-def test_stage2_needs_a_minimum_number_of_scorable_nonwords(nonwords, outcome):
-    # The last "u" in the third case is the second spare.
-    answers = nonwords + "u" if outcome is StageOutcome.PASS else nonwords
-    r = run({**S1_PASS, **L_PASS, "2E": answers}, until_stage=2)
+def test_stage2_nonwords_with_no_response_count_as_wrong(nonwords, outcome):
+    r = run({**S1_PASS, **L_PASS, "2E": nonwords + "ww"}, until_stage=2)
     assert r.stage_completes[1].outcome is outcome
 
 
-def test_a_failed_ladder_stays_a_fail_when_too_few_nonwords_are_scorable():
+def test_a_failed_ladder_stays_a_fail_when_no_nonword_is_answered():
     cfg = make_cfg({"stage2.nonwords_after_failed_ladder": True})
-    r = run({**S1_PASS, "2A": "www", "2E": "uuuu" + "uu"}, cfg)
+    r = run({**S1_PASS, "2A": "www", "2E": "nnnn"}, cfg)
     assert r.decision.failed_stage == 2
 
 
-def test_a_retried_item_counts_once():
-    first = item(1, "1A", ResponseStatus.UNSCORABLE, item_id=1)
+@pytest.mark.parametrize(("name", "script", "expected"), PATHS)
+def test_no_item_is_ever_served_twice(name, script, expected):
+    r = run(script)
+    ids = [x.item_id for x in r.state.results]
+    assert len(ids) == len(set(ids))
+    assert {x.attempt_no for x in r.state.results} <= {1}
+    assert {x.status for x in r.state.results} <= {ResponseStatus.SCORED}
+
+
+def test_an_old_unscored_row_and_its_retry_count_once():
+    first = item(1, "1A", LEGACY_UNSCORABLE, item_id=1)
     second = item(1, "1A", ResponseStatus.SCORED, True, item_id=1, attempt=2)
     state = AssessmentState(grade=3, results=(first, second))
     assert state.results_for(1) == [second]
     assert next_action(state, BASE) == ServeItems("1A", 1)
 
 
-def test_a_repeated_stage1_is_served_again_and_keeps_the_earlier_results():
-    counts = BASE["stage1"]["item_counts"]
-    script = {t: "u" * n + "c" * n for t, n in counts.items()}
-    script["1A"] = "cc" + "cc"  # 2 scorable in the first run: below the minimum of 3
-    r = run(script, until_stage=1)
-    assert sum(isinstance(a, RepeatMicCheck) for a in r.actions) == 1
-    assert r.stage_completes[0].outcome is StageOutcome.PASS
-    assert len({x.stage_run_id for x in r.state.results}) == 2
+def test_a_stage1_of_only_old_unscored_rows_is_insufficient_data():
+    rows = [
+        item(1, t, LEGACY_UNSCORABLE, item_id=10 * i + k)
+        for i, (t, n) in enumerate(BASE["stage1"]["item_counts"].items())
+        for k in range(n)
+    ]
+    action = next_action(AssessmentState(grade=3, results=tuple(rows)), BASE)
+    assert action == StageComplete(1, StageOutcome.INSUFFICIENT_DATA)

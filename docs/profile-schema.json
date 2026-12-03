@@ -55,6 +55,12 @@
           ],
           "title": "Mean Response Time Ms"
         },
+        "n_unreliable": {
+          "default": 0,
+          "minimum": 0,
+          "title": "N Unreliable",
+          "type": "integer"
+        },
         "status": {
           "enum": [
             "good",
@@ -135,6 +141,12 @@
             }
           ],
           "title": "Mean Response Time Ms"
+        },
+        "n_unreliable": {
+          "default": 0,
+          "minimum": 0,
+          "title": "N Unreliable",
+          "type": "integer"
         },
         "words_read": {
           "minimum": 0,
@@ -377,6 +389,12 @@
             }
           ],
           "title": "Mean Response Time Ms"
+        },
+        "n_unreliable": {
+          "default": 0,
+          "minimum": 0,
+          "title": "N Unreliable",
+          "type": "integer"
         },
         "wpm": {
           "minimum": 0.0,
@@ -713,6 +731,12 @@
           ],
           "title": "Mean Response Time Ms"
         },
+        "n_unreliable": {
+          "default": 0,
+          "minimum": 0,
+          "title": "N Unreliable",
+          "type": "integer"
+        },
         "wrong_taps": {
           "items": {
             "$ref": "#/$defs/TargetChoice"
@@ -785,6 +809,12 @@
             }
           ],
           "title": "Mean Response Time Ms"
+        },
+        "n_unreliable": {
+          "default": 0,
+          "minimum": 0,
+          "title": "N Unreliable",
+          "type": "integer"
         },
         "wrong_choices": {
           "items": {
@@ -989,6 +1019,12 @@
           ],
           "title": "Mean Response Time Ms"
         },
+        "n_unreliable": {
+          "default": 0,
+          "minimum": 0,
+          "title": "N Unreliable",
+          "type": "integer"
+        },
         "by_level": {
           "$ref": "#/$defs/SightWordByLevel"
         },
@@ -1135,6 +1171,12 @@
             }
           ],
           "title": "Mean Response Time Ms"
+        },
+        "n_unreliable": {
+          "default": 0,
+          "minimum": 0,
+          "title": "N Unreliable",
+          "type": "integer"
         }
       },
       "required": [

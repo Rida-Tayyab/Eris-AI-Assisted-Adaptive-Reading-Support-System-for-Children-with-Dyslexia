@@ -9,9 +9,11 @@ from enum import StrEnum
 
 
 class ResponseStatus(StrEnum):
-    """Whether a child's answer could be scored. Unscorable never counts as wrong."""
+    """Status of a child's answer. Every answer is now scored (correct or wrong); no response
+    counts as wrong (reason=no_response, in events_json)."""
 
     SCORED = "scored"
+    # No longer written. Kept so rows stored before every answer was scored still load.
     UNSCORABLE = "unscorable"
     SKIPPED = "skipped"
 

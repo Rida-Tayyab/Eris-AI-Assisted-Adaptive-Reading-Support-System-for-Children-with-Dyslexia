@@ -7,7 +7,7 @@ Stack: Python 3.11, FastAPI, SQLAlchemy 2, Alembic, PostgreSQL 16 (Docker), pyte
 Rules:
 - All decision thresholds live in assessment_config.json; never hard-code them.
 - The stage state machine must be pure logic (no DB or ASR calls) so it is unit-testable.
-- Response status is scored | unscorable | skipped; unscorable never counts as wrong.
+- Every response is scored (correct or wrong). No response counts as wrong (reason=no_response). Exception: no speech at all in the mic check or in a whole stage is treated as a microphone problem: the session ends as insufficient_data and the learner profile is not changed.
 - Do not store raw audio unless the DEBUG_STORE_AUDIO flag is set and child.consent_audio is true.
 - The assessment outputs three things: reading profile (5 levels), skill profile, error profile.
 - Error types: phonological_substitution, visual_reversal, whole_word_guessing, hesitation, repetition, omission.
