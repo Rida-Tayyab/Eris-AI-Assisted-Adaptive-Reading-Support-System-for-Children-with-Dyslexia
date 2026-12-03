@@ -10,7 +10,9 @@ import {
   chunkTokens, confusableIndexes, hasConfusableLetter, isMultiSyllable, splitForDisplay,
 } from "./display.js";
 import { ApiError, createClient, differsFromFreshRun, errorMessage } from "./session.js";
-import { afterReading, deliver, emptyFlow, sameWord, undelivered } from "./supports.js";
+import {
+  afterReading, deliver, emptyFlow, hasSound, sameWord, undelivered,
+} from "./supports.js";
 
 // A fake fetch that answers from a queue and records every call.
 function fakeFetch(answers) {
@@ -400,4 +402,57 @@ test("errors with no support still get a card saying why", () => {
   [syllables("mat")], errorWord);
   assert.deepEqual(after.cards.map((card) => card.kind), ["coming_up", "quiet"]);
   assert.equal(after.cards[1].reason, "interventions for this type are currently paused");
+});
+
+// --- a word cue with nothing to spread to goes on the words with the same sound -------------
+// Phones are what segments.json carries: the speech pipeline's own (eSpeak NG, refined), as
+// eris/phone_branch.py makes them. Values below are its real output for these words.
+const PHONES = {
+  the: ["ð", "ə"], rat: ["r", "æ", "t"], hid: ["h", "ɪ", "d"], cat: ["k", "æ", "t"],
+  ran: ["r", "æ", "n"], after: ["æ", "f", "t", "ɚ"], fast: ["f", "æ", "s", "t"],
+};
+const withPhones = (segment) => ({ ...segment, tokens: segment.tokens.map((token) => (
+  token.word_index === null ? token : { ...token, phones: PHONES[token.text.toLowerCase()] ?? null })) });
+const S08 = withPhones(sentence(8, "The rat hid."));
+const slipOn = (word, expected) => ({ type: "phonological_substitution", word, word_index: 0,
+  expected, observed: "d", reliability: "medium" });
+// The queue after a reading whose error on `word` was about `expected`.
+const queuedFor = (word, expected, item = syllables(word)) => afterReading(emptyFlow(),
+  { ...S07, candidate_errors: [slipOn(word, expected)], not_acted_on: [null] }, [item],
+  errorWord).flow;
+const S07 = sentence(7, "The cat jumped over it and MISSED!");
+
+test("a queued cue keeps the sound its error was about", () => {
+  assert.equal(queuedFor("cat", "t").queue[0].sound, "t");
+  const noSound = afterReading(emptyFlow(), { ...S07, candidate_errors: [
+    { type: "omission", word: "cat", word_index: 1, reliability: "medium" }],
+  not_acted_on: [null] }, [support("syllable_highlight", "cat", "omission")], errorWord);
+  assert.equal(noSound.flow.queue[0].sound, null);
+});
+
+test("with no long word in the next sentence, the cue goes on the words with that sound", () => {
+  // Sentence 8 "The rat hid." has no multi-syllable word; a /t/ slip on "cat" puts the cue on
+  // "rat" (r æ t) - not on "The" (ð ə, a 't' only in its spelling), nor "hid" (h ɪ d).
+  const next = deliver(queuedFor("cat", "t"), S08);
+  assert.deepEqual([...next.onWord.keys()], [1]);
+  assert.deepEqual(next.standalone, []);
+  assert.equal(hasSound(S08.tokens[0], "t"), false);
+});
+
+test("words with the sound are only the fallback: long words still come first", () => {
+  // Sentence 3 has "after": the cue goes there (and the misread word, if present), not on
+  // every /t/ word.
+  const next = deliver(queuedFor("mat", "t"), withPhones(S03));
+  assert.deepEqual([...next.onWord.keys()], [3]);
+});
+
+test("no word with the sound, or words without phones: the cue is shown on its own", () => {
+  assert.equal(deliver(queuedFor("cat", "z"), S08).standalone.length, 1);
+  assert.equal(deliver(queuedFor("cat", "t"), sentence(8, "The rat hid.")).standalone.length, 1);
+});
+
+test("the sound fallback is for the visual cues only; a sound cue still plays on its own", () => {
+  const next = deliver(queuedFor("cat", "t", soundCue("cat")), S08);
+  assert.equal(next.onWord.size, 0);
+  assert.equal(next.standalone.length, 1);
 });

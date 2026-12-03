@@ -158,7 +158,8 @@ function comingUpCard(item, error) {
       el("div", { class: "why" }, `Support for ${target} - `
         + (persistent ? `switches on from ${next} and stays on`
           : spreadsOverReading(item)
-            ? `on that word and every word it applies to in ${next}, or shown just before it`
+            ? `on that word and every word it applies to in ${next} (else on the words with `
+              + "the same sound), or shown just before it"
             : `on that word in ${next}, or shown just before it`)),
       el("div", { class: "tags" },
         el("span", { class: "tag" }, `modality: ${item.modality}`),

@@ -8,8 +8,11 @@
 //   - a word cue (delivery "transient") goes on that word wherever it appears in the next
 //     reading. syllable_highlight, morpheme_highlight and letter_anchoring also go on every
 //     other word in the next reading they apply to (SPREAD below): every multi-syllable
-//     word, or every word with a mirror-image letter (b, d, p, q). If no word in the next
-//     reading gets the cue, it is shown on its own just before that reading - never dropped;
+//     word, or every word with a mirror-image letter (b, d, p, q). If none of those is in
+//     the next reading, those cues go on the words that hold the sound the child got wrong
+//     (the error's `expected` phone, matched against each word's phones from segments.json).
+//     If still no word gets the cue, it is shown on its own just before that reading - never
+//     dropped;
 //   - a persistent support switches on from the next reading and stays on.
 // A support chosen after the last reading has nothing to be shown with: undelivered().
 
@@ -29,6 +32,12 @@ export function spreadsOverReading(item) {
 // The flow between readings: supports waiting for the next reading, and those switched on.
 export function emptyFlow() {
   return { queue: [], persistent: [] };
+}
+
+// A word holds the sound when its phones (segments.json, the speech pipeline's own phones for
+// that word) include it. Words without phones (eSpeak NG not installed) never match.
+export function hasSound(token, sound) {
+  return Array.isArray(token.phones) && token.phones.includes(sound);
 }
 
 // Words match whatever their case or surrounding punctuation ("RAN" is "ran").
@@ -56,7 +65,10 @@ export function deliver(flow, segment) {
     }
     const applies = spreadsOverReading(item) ? SPREAD[item.intervention_id] : () => false;
     const own = words.filter((token) => sameWord(token.text, item.word));
-    const others = words.filter((token) => !own.includes(token) && applies(token.text));
+    let others = words.filter((token) => !own.includes(token) && applies(token.text));
+    if (!own.length && !others.length && spreadsOverReading(item) && item.sound) {
+      others = words.filter((token) => hasSound(token, item.sound));
+    }
     if (!own.length && !others.length) {
       standalone.push(item);
       continue;
@@ -102,7 +114,15 @@ export function afterReading(flow, segment, interventions, errorWord) {
     cards.push({ kind: "quiet", error, reason });
   });
   if (!errors.length) cards.push({ kind: "clean" });
-  return { flow: { ...flow, queue: interventions.map((item) => ({ ...item })) }, cards };
+  // Each queued support keeps the sound its error was about (a phonological error's expected
+  // phone), so deliver() can find the words that hold it.
+  const soundOf = (item) => {
+    const n = [...handled].find(([, chosen]) => chosen === item)?.[0];
+    const expected = n === undefined ? null : errors[n].expected;
+    return typeof expected === "string" && expected ? expected : null;
+  };
+  const queue = interventions.map((item) => ({ ...item, sound: soundOf(item) }));
+  return { flow: { ...flow, queue }, cards };
 }
 
 // Supports chosen after the last reading: queued, never shown (the engine closes them as
