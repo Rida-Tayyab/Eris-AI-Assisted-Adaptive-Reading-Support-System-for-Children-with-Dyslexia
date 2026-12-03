@@ -1,4 +1,4 @@
-import { GRADES } from '../src/api/limits';
+import { GRADES, MAX_CHILD_AGE_YEARS } from '../src/api/limits';
 import { type ChildDraft, checkChild } from '../src/children/form';
 
 const today = new Date(2026, 4, 10); // 10 May 2026, local time
@@ -29,6 +29,16 @@ test.each(['2026-05-11', '2027-01-01'])('%s is in the future', (birthDate) => {
 
 test('today is not in the future', () => {
   expect(check({ birthDate: '2026-05-10' }).child).toBeDefined();
+});
+
+const oldestYear = today.getFullYear() - MAX_CHILD_AGE_YEARS;
+
+test.each(['0001-01-01', '1900-01-01', `${oldestYear}-05-09`])('%s is too long ago', (birthDate) => {
+  expect(check({ birthDate })).toEqual({ errors: { birthDate: 'tooOld' } });
+});
+
+test('the earliest allowed day is accepted', () => {
+  expect(check({ birthDate: `${oldestYear}-05-10` }).child).toBeDefined();
 });
 
 test('a leap day is a real date', () => {

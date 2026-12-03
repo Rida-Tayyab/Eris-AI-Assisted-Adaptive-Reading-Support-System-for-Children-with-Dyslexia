@@ -1,7 +1,7 @@
-import { reading_speech, stage4 } from '../../backend/assessment_config.json';
+import { child_setup, reading_speech, stage4 } from '../../backend/assessment_config.json';
 import * as api from '../src/api/client';
 import { API_URL, REQUEST_TIMEOUT_MS } from '../src/api/config';
-import { GRADES } from '../src/api/limits';
+import { GRADES, MAX_CHILD_AGE_YEARS } from '../src/api/limits';
 
 const fetchMock = jest.fn();
 const realFetch = globalThis.fetch;
@@ -117,7 +117,8 @@ test('listen waits for the longest recording plus model time, other calls do not
   expect(slow).toHaveBeenCalledWith(expect.objectContaining({ code: 'timeout' }));
 });
 
-test('the grade list is the one in the backend config', () => {
+test('the grade list and oldest age are the ones in the backend config', () => {
   // Fails when limits.ts is stale: run `npm run gen:api`.
   expect(GRADES.map(String)).toEqual(Object.keys(stage4.wpm_benchmark_by_grade));
+  expect(MAX_CHILD_AGE_YEARS).toBe(child_setup.max_age_years);
 });

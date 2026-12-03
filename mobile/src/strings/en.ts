@@ -16,6 +16,7 @@ export const en = {
     ok: 'OK',
     back: 'Back',
     retry: 'Try again',
+    done: 'Done',
   },
   children: {
     choose: 'Choose a reader',
@@ -48,6 +49,7 @@ export const en = {
       birthDate: {
         invalid: 'Please pick a birth date.',
         future: 'The birth date cannot be in the future.',
+        tooOld: 'That birth date is too long ago. Please check the year.',
       },
       grade: { required: 'Please pick a grade.' },
     },

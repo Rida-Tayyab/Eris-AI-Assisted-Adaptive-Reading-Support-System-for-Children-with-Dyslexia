@@ -8,7 +8,7 @@ import { useTheme } from '../theme';
 import { AppText } from './AppText';
 import { useFieldStyle } from './useFieldStyle';
 
-export function DateField({ label, value, onChange }: DateFieldProps) {
+export function DateField({ label, value, earliest, onChange }: DateFieldProps) {
   const { colors, spacing, textStyles } = useTheme();
   const box = useFieldStyle();
   const { size, font } = textStyles.instruction;
@@ -20,6 +20,7 @@ export function DateField({ label, value, onChange }: DateFieldProps) {
         type: 'date',
         'aria-label': label,
         value,
+        min: earliest,
         max: isoDay(new Date()),
         onChange: (event: { target: { value: string } }) => onChange(event.target.value),
         style: {

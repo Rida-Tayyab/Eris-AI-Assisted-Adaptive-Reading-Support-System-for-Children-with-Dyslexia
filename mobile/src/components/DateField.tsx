@@ -5,14 +5,17 @@ import { useState } from 'react';
 import { Platform, Pressable, View } from 'react-native';
 
 import { type DateFieldProps, fromIsoDay, isoDay } from '../children/date';
+import { strings } from '../strings';
 import { useTheme } from '../theme';
 import { AppText } from './AppText';
+import { BigButton } from './BigButton';
 import { useFieldStyle } from './useFieldStyle';
 
-export function DateField({ label, value, placeholder, onChange }: DateFieldProps) {
+export function DateField({ label, value, earliest, placeholder, onChange }: DateFieldProps) {
   const { spacing } = useTheme();
   const box = useFieldStyle();
   const [open, setOpen] = useState(false);
+  const ios = Platform.OS === 'ios';
   const shown = value ? fromIsoDay(value).toLocaleDateString() : placeholder;
 
   return (
@@ -35,15 +38,21 @@ export function DateField({ label, value, placeholder, onChange }: DateFieldProp
           testID="date-picker"
           mode="date"
           // Android shows a dialog; iOS shows the calendar here on the page.
-          display={Platform.OS === 'ios' ? 'inline' : 'default'}
+          display={ios ? 'inline' : 'default'}
           value={value ? fromIsoDay(value) : new Date()}
+          minimumDate={fromIsoDay(earliest)}
           maximumDate={new Date()}
           onValueChange={(_event, date) => {
-            setOpen(false);
+            // The Android dialog reports a confirmed day. The iOS calendar also reports a
+            // change of month or year, so it stays open until "Done".
+            if (!ios) setOpen(false);
             onChange(isoDay(date));
           }}
           onDismiss={() => setOpen(false)}
         />
+      )}
+      {open && ios && (
+        <BigButton variant="secondary" label={strings.actions.done} onPress={() => setOpen(false)} />
       )}
     </View>
   );

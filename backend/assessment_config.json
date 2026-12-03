@@ -148,6 +148,10 @@
     "max_recording_s": 60,
     "worker_timeout_s": 30
   },
+  "child_setup": {
+    "max_age_years": 18,
+    "note": "A birth date more than this many years ago is refused, to catch typing mistakes. It plays no part in assessment decisions."
+  },
   "reading_profiles": {
     "emerging_decoder": "Emerging Decoder",
     "developing_decoder": "Developing Decoder",

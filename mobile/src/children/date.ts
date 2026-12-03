@@ -16,6 +16,8 @@ export type DateFieldProps = {
   label: string;
   /** YYYY-MM-DD, or '' while nothing is picked. */
   value: string;
+  /** The first day on offer, YYYY-MM-DD. The last is today. */
+  earliest: string;
   /** Shown while nothing is picked; the web's date input has its own. */
   placeholder: string;
   onChange: (day: string) => void;

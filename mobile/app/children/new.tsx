@@ -6,7 +6,13 @@ import { StyleSheet, Switch, TextInput, type TextInputProps, View } from 'react-
 
 import { createChild } from '../../src/api/client';
 import { GRADES } from '../../src/api/limits';
-import { type ChildDraft, type ChildErrors, checkChild, EMPTY_DRAFT } from '../../src/children/form';
+import {
+  type ChildDraft,
+  type ChildErrors,
+  checkChild,
+  earliestBirthDay,
+  EMPTY_DRAFT,
+} from '../../src/children/form';
 import { AppText, BigButton } from '../../src/components';
 import { DateField } from '../../src/components/DateField';
 import { Page } from '../../src/components/Page';
@@ -121,6 +127,7 @@ export default function NewChildScreen() {
           label={text.birthDate}
           placeholder={text.birthDatePlaceholder}
           value={draft.birthDate}
+          earliest={earliestBirthDay()}
           onChange={(birthDate) => change('birthDate', { birthDate })}
         />
         {errors.birthDate && <Problem message={text.errors.birthDate[errors.birthDate]} />}

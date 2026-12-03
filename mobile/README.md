@@ -81,7 +81,7 @@ network address and start the backend with `--host 0.0.0.0`.
 ## API client
 
 `src/api/client.ts` has one function per route and throws `ApiError` (`status`, `code`,
-`message`). After a backend route, a time limit or the grade table changes, start the backend and run:
+`message`). After a backend route, a time limit, the grade table or the oldest age changes, start the backend and run:
 
 ```bash
 npm run gen:api     # rewrites src/api/schema.ts and src/api/limits.ts; commit both
