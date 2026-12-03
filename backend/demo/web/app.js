@@ -9,8 +9,9 @@ import {
   errorWord,
   splitForDisplay,
 } from "./display.js";
-import { speechRecognizer, startRecording } from "./audio.js";
-import { createClient, differsFromFreshRun, errorMessage } from "./session.js";
+import { SILENCE, speechRecognizer, startRecording } from "./audio.js";
+import { HANDS_FREE, handsFree, START } from "./handsfree.js";
+import { ApiError, createClient, differsFromFreshRun, errorMessage } from "./session.js";
 import { afterReading, deliver, emptyFlow, spreadsOverReading, undelivered } from "./supports.js";
 
 const $ = (id) => document.getElementById(id);
@@ -256,8 +257,11 @@ function renderProgress() {
 function freshState(mode = "scripted") {
   // flow: supports queued for the next reading and those switched on (supports.js);
   // onWord: the word cues the current reading is shown with; log: where each was shown.
+  // hf: where the hands-free reading is (handsfree.js); the timers are its silence prompt
+  // and its pause on a result.
   return { session: null, index: -1, read: false, flow: emptyFlow(), onWord: new Map(),
-    log: [], pacer: null, mode, take: 0, recorder: null, busy: false };
+    log: [], pacer: null, mode, take: 0, recorder: null, busy: false, hf: START,
+    silenceTimer: null, resultTimer: null };
 }
 
 function chosenMode() {
@@ -297,6 +301,7 @@ async function nextSentence() {
   $("heard").hidden = true;
   await present(segment); // SCRUM-151: any cue first, then the sentence with its supports
   if (state.mode === "scripted") await readCurrent();
+  else await dispatch({ type: "presented" }); // hands-free: listen right away
 }
 
 async function readCurrent() {
@@ -311,51 +316,130 @@ async function readCurrent() {
   showResult(segment, body.interventions);
 }
 
-// "Read it yourself": first press starts the mic, second press stops it and sends the take.
-// The take also stops and is sent by itself (audio.js: after a pause, or on the last word).
-async function recordOrSend() {
-  if (!state.recorder) {
-    if (state.take > 0) {
-      // A retake is the engine's next segment, so it is shown with what the last take queued.
-      $("feedback").replaceChildren();
-      $("heard").hidden = true;
-      await present(data.segments[state.index]);
-    }
-    const segment = data.segments[state.index];
-    const recorder = await startRecording({
-      sentenceWords: segment.tokens.filter((token) => token.word_index !== null)
-        .map((token) => token.text),
-      lastWord: !!speechRecognizer() && $("last-word").checked,
-      // Stopped by itself: the same as pressing stop, unless stop was already pressed.
-      onAutoStop: () => {
-        if (state.recorder === recorder && !state.busy) run(recordOrSend);
-      },
-    });
-    state.recorder = recorder;
-    return;
+// --- "Read it yourself", hands-free (handsfree.js) ------------------------------------------
+
+// Feed one event to the hands-free flow and carry out what it says, in order. A failure stops
+// hands-free reading with the error shown.
+async function dispatch(event) {
+  if (state.mode !== "mic") return;
+  const step = handsFree(state.hf, event, { isLast: state.index === data.segments.length - 1 });
+  state.hf = step.state;
+  updateControls();
+  try {
+    for (const effect of step.effects) await EFFECTS[effect](event);
+  } catch (error) {
+    stopListening();
+    state.hf = { phase: "stopped" };
+    $("listening").hidden = true;
+    $("error").textContent = `Something went wrong: ${errorMessage(error)}`;
+    $("error").hidden = false;
+    updateControls();
   }
+}
+
+function stopListening() {
+  clearTimeout(state.silenceTimer);
+  clearTimeout(state.resultTimer);
+  state.recorder?.cancel();
+  state.recorder = null;
+  $("prompt").hidden = true;
+}
+
+// Open a take: the sentence is already on screen. The mic level tells whether the child has
+// started; the take ends by itself after the child's pause (audio.js), or on the last word
+// with that option on.
+async function startListening() {
+  const segment = data.segments[state.index];
+  let spoke = false;
+  const recorder = await startRecording({
+    sentenceWords: segment.tokens.filter((token) => token.word_index !== null)
+      .map((token) => token.text),
+    lastWord: !!speechRecognizer() && $("last-word").checked,
+    onAutoStop: () => {
+      if (state.recorder === recorder) dispatch({ type: "take-ended" });
+    },
+    onLevel: (level) => {
+      if (state.recorder !== recorder) return;
+      if (level >= SILENCE.speechLevel && !spoke) {
+        spoke = true;
+        $("prompt").hidden = true;
+      }
+    },
+  });
+  state.recorder = recorder;
+  $("listening").hidden = false;
+  clearTimeout(state.silenceTimer);
+  state.silenceTimer = setTimeout(() => {
+    if (state.recorder === recorder && !spoke) dispatch({ type: "silence" });
+  }, HANDS_FREE.silenceMs);
+}
+
+// The take is over: send it. A reading the models could not analyse submitted nothing, so it
+// is listened to again; anything else that fails stops hands-free reading.
+async function sendTake() {
+  clearTimeout(state.silenceTimer);
   const recorder = state.recorder;
   state.recorder = null;
+  $("prompt").hidden = true;
   const wav = await recorder.stop();
   const segment = data.segments[state.index];
   state.take += 1;
-  $("listening").hidden = false;
+  let result;
   try {
-    const result = await client.listen(state.session, segment.segment_id, state.take, wav);
-    state.read = true;
-    // Rendered exactly like a scripted sentence, with what the models heard as its errors.
-    showResult({ ...segment, candidate_errors: result.candidate_errors,
-      not_acted_on: result.not_acted_on }, result.segment.interventions);
-    $("heard").textContent = result.transcript
-      ? `Heard: "${result.transcript}"` : "Heard: (no words recognised)";
-    $("heard").hidden = false;
-  } finally {
+    result = await client.listen(state.session, segment.segment_id, state.take, wav);
+  } catch (error) {
     $("listening").hidden = true;
+    // 413/415/422: too long, unreadable, or not analysable - read it again.
+    const retry = error instanceof ApiError && [413, 415, 422].includes(error.status);
+    if (!retry) throw error;
+    await dispatch({ type: "sent", ok: false, retry: true });
+    return;
   }
+  $("listening").hidden = true;
+  state.read = true;
+  // Rendered exactly like a scripted sentence, with what the models heard as its errors.
+  showResult({ ...segment, candidate_errors: result.candidate_errors,
+    not_acted_on: result.not_acted_on }, result.segment.interventions);
+  $("heard").textContent = result.transcript
+    ? `Heard: "${result.transcript}"` : "Heard: (no words recognised)";
+  $("heard").hidden = false;
+  await dispatch({ type: "sent", ok: true });
+}
+
+const EFFECTS = {
+  listen: () => startListening(),
+  prompt: () => { $("prompt").hidden = false; },
+  restart: () => {
+    state.recorder?.cancel();
+    state.recorder = null;
+    return startListening();
+  },
+  send: () => sendTake(),
+  wait: () => {
+    clearTimeout(state.resultTimer);
+    state.resultTimer = setTimeout(() => dispatch({ type: "result-shown" }), HANDS_FREE.resultMs);
+  },
+  next: () => nextSentence(),
+  finish: () => finish(),
+  // A retake is the engine's next segment, so it is shown with what the last take queued.
+  retake: async () => {
+    clearTimeout(state.resultTimer);
+    $("feedback").replaceChildren();
+    $("heard").hidden = true;
+    await present(data.segments[state.index]);
+    await startListening();
+  },
+  stop: () => stopListening(),
+};
+
+function onReadAgain(event) {
+  event.preventDefault();
+  dispatch({ type: "read-again" });
 }
 
 async function finish() {
   clearInterval(state.pacer);
+  stopListening();
   const closed = await client.close(state.session);
   const stat = (value, label) => el("div", { class: "stat" }, el("b", {}, String(value)),
     el("span", {}, label));
@@ -390,23 +474,21 @@ function inStory() {
 
 function updateControls() {
   const next = $("next");
-  const record = $("record");
   const mic = state?.mode === "mic";
   if (!inStory()) next.textContent = state?.index >= 0 ? "Read again" : "Start reading";
-  else if (!state.read) next.textContent = mic ? "Next sentence →" : "Try again";
+  else if (!state.read) next.textContent = "Try again";
   else if (state.index === data.segments.length - 1) next.textContent = "Finish reading";
   else next.textContent = "Next sentence →";
-  // In mic mode a sentence has to be read (at least once) before moving on.
-  next.disabled = state.busy || !!state.recorder || (inStory() && mic && !state.read);
+  next.disabled = state.busy;
+  // Reading aloud is hands-free (handsfree.js): after "Start reading", no button until the
+  // story ends; only "Read again" while a reading's result is on screen.
+  next.hidden = mic && inStory();
+  $("retake").hidden = !(mic && inStory() && state.hf.phase === "result");
 
-  record.hidden = !(inStory() && mic);
-  record.disabled = state.busy && !state.recorder;
   // Opt-in, and only where the browser has a speech recognizer; fixed while a take records.
-  $("last-word-option").hidden = record.hidden || !speechRecognizer();
+  const micChosen = mic || (!inStory() && chosenMode() === "mic");
+  $("last-word-option").hidden = !micChosen || !speechRecognizer();
   $("last-word").disabled = !!state.recorder;
-  record.classList.toggle("recording", !!state.recorder);
-  if (state.recorder) record.textContent = "■ Stop - I've finished reading";
-  else record.textContent = state.take ? "\u{1F3A4} Read it again" : "\u{1F3A4} Read it aloud";
 
   // The mode can only change between sessions.
   for (const input of document.querySelectorAll('input[name="mode"]')) {
@@ -440,14 +522,6 @@ function onNext() {
   });
 }
 
-function onRecord() {
-  if (state.busy) return undefined; // a take is being sent
-  if (state.recorder) return run(recordOrSend); // stop + send
-  return run(async () => {
-    await recordOrSend(); // start
-    state.busy = false; // stays clickable to stop
-  });
-}
 
 async function init() {
   const response = await fetch("segments.json");
@@ -466,7 +540,10 @@ async function init() {
     : "(start the reading session with --web --mic to use the microphone)";
   renderProgress();
   $("next").addEventListener("click", onNext);
-  $("record").addEventListener("click", onRecord);
+  $("retake").addEventListener("click", onReadAgain);
+  for (const input of document.querySelectorAll('input[name="mode"]')) {
+    input.addEventListener("change", updateControls);
+  }
   updateControls();
 }
 

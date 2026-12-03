@@ -49,16 +49,20 @@
       <div id="cue" class="cue" hidden></div>
       <p id="sentence" class="sentence"></p>
       <div id="listening" class="listening" hidden><span class="dot"></span> Listening...</div>
+      <!-- Hands-free reading (handsfree.js): shown when nothing has been heard for a while. -->
+      <div id="prompt" class="prompt" hidden>Try reading the sentence out loud.</div>
       <div id="heard" class="heard" hidden></div>
       <div id="feedback" class="feedback"></div>
 
       <div id="supports" class="supports" hidden></div>
 
       <div class="actions">
-        <button id="record" class="record" hidden>&#x1F3A4; Read it aloud</button>
         <button id="next" class="primary" disabled>Start reading</button>
+        <!-- For the adult: while a reading's result shows, listen to the sentence again. -->
+        <a id="retake" class="retake" href="#" hidden>Read again</a>
       </div>
-      <!-- A take stops by itself after a pause (audio.js); this opts in to an earlier stop. -->
+      <!-- Reading aloud is hands-free: a take starts when the sentence appears and stops by
+           itself after a pause (audio.js); this opts in to an earlier stop. -->
       <label id="last-word-option" class="last-word" hidden>
         <input type="checkbox" id="last-word"> Also stop as soon as the last word is heard
         <span class="mic-note">(uses the browser's own speech recognition, which may send the

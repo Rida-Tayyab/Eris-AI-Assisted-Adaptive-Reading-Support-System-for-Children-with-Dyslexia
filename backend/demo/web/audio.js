@@ -107,8 +107,9 @@ export function speechRecognizer() {
 }
 
 // Watches the mic level and calls trigger() when the silence detector says the reading is
-// over. Returns a function that stops watching.
-function watchSilence(stream, trigger) {
+// over; every window's level also goes to onLevel(level, atMs). Returns a function that
+// stops watching.
+function watchSilence(stream, trigger, onLevel = () => {}) {
   const context = new AudioContext();
   const analyser = context.createAnalyser();
   analyser.fftSize = 2048;
@@ -117,7 +118,10 @@ function watchSilence(stream, trigger) {
   const over = createSilenceDetector();
   const timer = setInterval(() => {
     analyser.getFloatTimeDomainData(frame);
-    if (over(rms(frame), performance.now())) trigger();
+    const level = rms(frame);
+    const at = performance.now();
+    onLevel(level, at);
+    if (over(level, at)) trigger();
   }, SILENCE.windowMs);
   return () => {
     clearInterval(timer);
@@ -159,9 +163,11 @@ function watchLastWord(sentenceWords, trigger) {
 // The operator's stop button calls stop(). It also stops by itself - after a silence once
 // the child has read something, or, with lastWord on, when the sentence's last word is
 // heard - and then calls onAutoStop(), which should stop it the same way the button does.
-// stop() can be called more than once; every call gets the same WAV.
+// onLevel(level, atMs) gets the mic level of every window while it records (the page uses
+// it to notice the child has started). stop() can be called more
+// than once; every call gets the same WAV. cancel() ends the take and throws it away.
 export async function startRecording({ sentenceWords = [], lastWord = false,
-  onAutoStop = () => {} } = {}) {
+  onAutoStop = () => {}, onLevel = () => {} } = {}) {
   if (!navigator.mediaDevices?.getUserMedia) {
     throw new Error("this browser cannot record from a microphone");
   }
@@ -178,11 +184,19 @@ export async function startRecording({ sentenceWords = [], lastWord = false,
     triggered = true;
     onAutoStop();
   };
-  const unwatch = [watchSilence(stream, trigger)];
+  const unwatch = [watchSilence(stream, trigger, onLevel)];
   if (lastWord) unwatch.push(watchLastWord(sentenceWords, trigger));
 
   let wav = null;
   return {
+    cancel() {
+      if (wav) return;
+      triggered = true;
+      wav = Promise.resolve(null);
+      unwatch.forEach((fn) => fn?.());
+      recorder.stop();
+      stream.getTracks().forEach((track) => track.stop()); // release the mic
+    },
     stop() {
       if (wav) return wav;
       triggered = true; // stopped: no auto-stop after this

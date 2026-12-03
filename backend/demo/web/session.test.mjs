@@ -6,6 +6,7 @@ import { test } from "node:test";
 import {
   createSilenceDetector, encodeWav, lastWordHeard, rms, SAMPLE_RATE, SILENCE,
 } from "./audio.js";
+import { HANDS_FREE, handsFree, START } from "./handsfree.js";
 import {
   chunkTokens, confusableIndexes, hasConfusableLetter, isMultiSyllable, splitForDisplay,
 } from "./display.js";
@@ -455,4 +456,63 @@ test("the sound fallback is for the visual cues only; a sound cue still plays on
   const next = deliver(queuedFor("cat", "t", soundCue("cat")), S08);
   assert.equal(next.onWord.size, 0);
   assert.equal(next.standalone.length, 1);
+});
+
+// --- hands-free reading aloud ----------------------------------------------------------------
+
+function drive(events, isLast = false) {
+  let state = START;
+  const log = [];
+  for (const event of events) {
+    const step = handsFree(state, typeof event === "string" ? { type: event } : event, { isLast });
+    state = step.state;
+    log.push(step.effects);
+  }
+  return { state, log };
+}
+
+test("a sentence is listened to, sent and shown, then the next follows with no button", () => {
+  const { state, log } = drive(["presented", "take-ended", { type: "sent", ok: true },
+    "result-shown"]);
+  assert.deepEqual(log, [["listen"], ["send"], ["wait"], ["next"]]);
+  assert.equal(state.phase, "presenting");
+  assert.deepEqual(drive(["presented", "take-ended", { type: "sent", ok: true },
+    "result-shown"], true).log.at(-1), ["finish"]); // after the last sentence: the summary
+});
+
+test("silence brings a prompt and a fresh take, never an empty send", () => {
+  const { state, log } = drive(["presented", "silence", "silence"]);
+  assert.deepEqual(log.slice(1), [["prompt", "restart"], ["prompt", "restart"]]);
+  assert.equal(state.phase, "listening");
+});
+
+test("a reading the models could not analyse is listened to again; other failures stop", () => {
+  const retried = drive(["presented", "take-ended", { type: "sent", ok: false, retry: true }]);
+  assert.deepEqual(retried.log.at(-1), ["prompt", "listen"]);
+  assert.equal(retried.state.phase, "listening");
+  const failed = drive(["presented", "take-ended", { type: "sent", ok: false, retry: false }]);
+  assert.deepEqual(failed.log.at(-1), ["stop"]);
+});
+
+test("Read again listens to the same sentence, and the old result timer then does nothing", () => {
+  const { state, log } = drive(["presented", "take-ended", { type: "sent", ok: true },
+    "read-again", "result-shown"]);
+  assert.deepEqual(log.slice(3), [["retake"], []]);
+  assert.equal(state.phase, "listening");
+});
+
+test("events that do not fit the moment are ignored", () => {
+  for (const [events, phase] of [
+    [["take-ended"], "presenting"], // nothing is being listened to yet
+    [["presented", "read-again"], "listening"], // no result on screen
+    [["presented", "result-shown"], "listening"],
+  ]) {
+    const { state, log } = drive(events);
+    assert.deepEqual(log.at(-1), []);
+    assert.equal(state.phase, phase);
+  }
+});
+
+test("the hands-free pauses are page timings", () => {
+  assert.deepEqual(HANDS_FREE, { resultMs: 3000, silenceMs: 15000 });
 });
