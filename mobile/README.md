@@ -106,14 +106,19 @@ npm test                      # Jest + React Native Testing Library
 
 Add packages with `npx expo install <name>`, which picks the version that fits this Expo SDK.
 
+## Design rules
+
+Before building anything a child sees, read [`DESIGN.md`](DESIGN.md).
+
 ## Folders
 
 ```
 mobile/
   app/             screens (Expo Router: each file is a route)
   src/api/         calls to the backend
-  src/components/  shared UI pieces
+  src/components/  shared child-friendly UI kit (see DESIGN.md)
+  src/theme/       colours, sizes, spacing, motion
   src/assessment/  runner logic (empty for now)
-  src/strings/     all UI text, in one place
+  src/strings/     all UI text, in one place (en.ts)
   __tests__/       tests (not inside app/, which would make them screens)
 ```

@@ -13,3 +13,34 @@ Rules:
 - Error types: phonological_substitution, visual_reversal, whole_word_guessing, hesitation, repetition, omission.
 - This is not a diagnostic tool. Do not use diagnostic language in the UI or code comments.
 - Run `pytest -q` and `ruff check .` before declaring any task done.
+- Child-facing UI (mobile/): read mobile/DESIGN.md first. It has the colour, type, wording and no-skip rules.
+
+## Run it (from the repo root)
+Use one terminal per long-running process. Windows PowerShell: use the `backend\.venv\Scripts\activate` form and `$env:NAME = "x"` for variables.
+
+Environment (first time only, then just the `docker compose` line):
+```bash
+cp .env.example .env
+docker compose up -d db                              # Postgres 16 on localhost:5432
+python -m venv backend/.venv
+source backend/.venv/bin/activate                    # Windows: backend\.venv\Scripts\activate
+pip install -r backend/requirements-dev.txt
+pip install -e . --no-deps                           # the intervention engine (needed for pytest)
+npm --prefix mobile install
+```
+
+Backend (http://localhost:8000/health):
+```bash
+source backend/.venv/bin/activate                    # Windows: backend\.venv\Scripts\activate
+cd backend
+alembic upgrade head                                 # create or update tables
+python -m app.seed                                   # load the content bank
+uvicorn app.main:app --reload
+```
+
+Frontend (http://localhost:8081, must be this exact port):
+```bash
+npm --prefix mobile run web
+```
+
+Checks: `pytest -q` and `ruff check .` from the root; `npm --prefix mobile run lint`, `run typecheck` and `test` for the app.
