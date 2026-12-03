@@ -1,7 +1,7 @@
-import * as Speech from 'expo-speech';
 import { useEffect, useRef, useState } from 'react';
 import { Animated, Pressable } from 'react-native';
 
+import { readAloud } from '../speech';
 import { strings } from '../strings';
 import { useTheme } from '../theme';
 import { useLoop } from '../theme/motion';
@@ -20,24 +20,16 @@ type Props = {
 export function SpeakButton({ text, compact }: Props) {
   const { colors, shadows, touchTarget, radius, border, edgeWidth } = useTheme();
   const [playing, setPlaying] = useState(false);
-  const mounted = useRef(true);
+  const stopReading = useRef<(() => void) | null>(null);
   const pulse = useLoop(playing, 1000);
 
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-      Speech.stop();
-    };
-  }, []);
+  // Leaving the screen stops this button's own reading, and nobody else's.
+  useEffect(() => () => stopReading.current?.(), []);
 
   const speak = () => {
-    const finished = () => {
-      if (mounted.current) setPlaying(false);
-    };
-    Speech.stop();
+    // Starting a reading first ends the previous one, so `playing` is set after that.
+    stopReading.current = readAloud(text, () => setPlaying(false));
     setPlaying(true);
-    Speech.speak(text, { language: 'en', onDone: finished, onStopped: finished, onError: finished });
   };
 
   const filled = compact || playing;

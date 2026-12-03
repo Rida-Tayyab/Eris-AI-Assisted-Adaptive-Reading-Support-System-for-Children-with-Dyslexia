@@ -31,7 +31,7 @@ kind.
    Shape or text always backs up colour (works for colour-blind children).
 8. **Tap targets are at least 64 pt.** Tiles, buttons and the speak button are bigger (see below).
 9. **Respect "reduce motion".** All animation goes through `useLoop` in `src/theme/motion.ts`, which
-   stays still when the device asks for less motion.
+   stays still when the device asks for less motion, and until that setting is known.
 
 ## Colours
 
@@ -118,7 +118,7 @@ Import from `src/components` (barrel file). Each one reads the theme, takes its 
 The backend sends `progress: { stage, item_number, items_in_stage }`. `item_number` is 0 during the
 practice round (no dot is current), then 1, 2, … Finished items are solid blue dots, the current one
 is a longer gradient pill, the rest are pressed-in. There is no "skipped" dot because there is no
-skip. Long rows wrap.
+skip. Long rows wrap. During the practice round screen readers hear only "Part 1".
 
 ### Read-aloud
 
@@ -126,6 +126,9 @@ skip. Long rows wrap.
   screen's job, not `SpeakButton`'s.
 - **Every item screen has a `SpeakButton`** so the child can hear it again.
 - `FriendlyPopup` reads its own title and message when it opens.
+- **All read-aloud goes through `readAloud` in `src/speech.ts`.** Do not call `expo-speech` directly:
+  it queues readings, and its `stop()` silences whoever is speaking. A new reading replaces the old
+  one, and the function `readAloud` returns stops only that reading.
 
 ## Wording
 
@@ -154,6 +157,7 @@ mobile/
   src/theme/tokens.ts      colours, fonts, sizes, shadows (the place for raw values)
   src/theme/index.tsx      ThemeProvider, useTheme, createTheme
   src/theme/motion.ts      useLoop, useReducedMotion
+  src/speech.ts            readAloud, the app's one voice
   src/components/          the kit (see table above)
   src/strings/en.ts        all UI text
   __tests__/               theme, strings (banned words) and component tests

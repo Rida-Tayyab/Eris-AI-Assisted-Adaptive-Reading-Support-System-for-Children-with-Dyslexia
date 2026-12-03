@@ -12,6 +12,7 @@ import {
   SpeakButton,
   ThinkingIndicator,
 } from '../src/components';
+import { readAloud } from '../src/speech';
 import { strings } from '../src/strings';
 import { minimumSize, standardPalette } from '../src/theme/tokens';
 
@@ -23,6 +24,9 @@ beforeEach(() => {
   speak.mockReset();
   stop.mockReset();
 });
+
+type Callbacks = { onDone: () => void; onStopped: () => void };
+const callbacksOf = (call: number) => speak.mock.calls[call][1] as unknown as Callbacks;
 
 const styleOf = (element: { props: { style?: unknown } }) => {
   const style = element.props.style;
@@ -125,6 +129,13 @@ describe('ProgressDots', () => {
     expect(screen.getByLabelText(/Part 2\. Question 3 of 5/)).toBeTruthy();
   });
 
+  test('during practice only the part is announced, with no question number or value', async () => {
+    await render(<ProgressDots progress={{ stage: 1, item_number: 0, items_in_stage: 4 }} />);
+    const bar = screen.getByLabelText(strings.progress.part(1));
+    expect(bar.props.accessibilityLabel).toBe(strings.progress.part(1));
+    expect(bar.props.accessibilityValue?.now).toBeUndefined();
+  });
+
   test('before the first item (practice) no dot is current', async () => {
     await render(<ProgressDots progress={{ stage: 1, item_number: 0, items_in_stage: 4 }} />);
     expect(screen.queryByTestId('dot-current')).toBeNull();
@@ -173,6 +184,26 @@ describe('FriendlyPopup', () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
+  test('cuts off other speech before reading, instead of queuing behind it', async () => {
+    await render(<FriendlyPopup visible {...props} onClose={jest.fn()} />);
+    expect(stop.mock.invocationCallOrder[0]).toBeLessThan(speak.mock.invocationCallOrder[0]);
+  });
+
+  test('stops its own message when it closes', async () => {
+    const view = await render(<FriendlyPopup visible {...props} onClose={jest.fn()} />);
+    stop.mockClear();
+    await view.rerender(<FriendlyPopup visible={false} {...props} onClose={jest.fn()} />);
+    expect(stop).toHaveBeenCalledTimes(1);
+  });
+
+  test('closing does not cut off a reading started after its message', async () => {
+    const view = await render(<FriendlyPopup visible {...props} onClose={jest.fn()} />);
+    readAloud('Read the word out loud.');
+    stop.mockClear();
+    await view.rerender(<FriendlyPopup visible={false} {...props} onClose={jest.fn()} />);
+    expect(stop).not.toHaveBeenCalled();
+  });
+
   test('shows and speaks nothing while hidden', async () => {
     await render(<FriendlyPopup visible={false} {...props} onClose={jest.fn()} />);
     expect(screen.queryByText(props.title)).toBeNull();
@@ -204,6 +235,44 @@ describe('SpeakButton', () => {
     const { onDone } = speak.mock.calls[0][1] as { onDone: () => void };
     await React.act(async () => onDone());
     expect(screen.getByRole('button')).not.toBeBusy();
+  });
+
+  test('stays playing when the first reading reports "stopped" after a second tap', async () => {
+    await render(<SpeakButton text="Hello" />);
+    await fireEvent.press(screen.getByRole('button'));
+    await fireEvent.press(screen.getByRole('button'));
+
+    await React.act(async () => callbacksOf(0).onStopped());
+    expect(screen.getByRole('button')).toBeBusy();
+
+    await React.act(async () => callbacksOf(1).onDone());
+    expect(screen.getByRole('button')).not.toBeBusy();
+  });
+
+  test('stops showing playing when another reading takes over', async () => {
+    await render(<SpeakButton text="Hello" />);
+    await fireEvent.press(screen.getByRole('button'));
+    await React.act(async () => {
+      readAloud('Something else');
+    });
+    expect(screen.getByRole('button')).not.toBeBusy();
+  });
+
+  test('stops its own reading when it leaves the screen', async () => {
+    const view = await render(<SpeakButton text="Hello" />);
+    await fireEvent.press(screen.getByRole('button'));
+    stop.mockClear();
+    await view.unmount();
+    expect(stop).toHaveBeenCalledTimes(1);
+  });
+
+  test('leaving the screen does not cut off someone else', async () => {
+    const view = await render(<SpeakButton text="Hello" />);
+    await fireEvent.press(screen.getByRole('button'));
+    readAloud('Something else');
+    stop.mockClear();
+    await view.unmount();
+    expect(stop).not.toHaveBeenCalled();
   });
 
   test('compact shows only the icon but keeps its label', async () => {

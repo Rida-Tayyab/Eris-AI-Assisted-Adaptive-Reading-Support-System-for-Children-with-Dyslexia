@@ -1,35 +1,66 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import { AccessibilityInfo, Animated, Easing, Platform } from 'react-native';
 
-/** True when the device asks for less motion. Animated pieces then stay still. */
-export function useReducedMotion(): boolean {
-  const [reduced, setReduced] = useState(false);
+// The device's "reduce motion" setting, asked for once and shared by every animated piece.
+// null means "not known yet".
+let reduceMotion: boolean | null = null;
+const listeners = new Set<() => void>();
+let stopWatching: (() => void) | null = null;
 
-  useEffect(() => {
-    let onScreen = true;
-    AccessibilityInfo.isReduceMotionEnabled?.()
-      .then((value) => {
-        if (onScreen) setReduced(value);
-      })
-      .catch(() => {});
-    const subscription = AccessibilityInfo.addEventListener?.('reduceMotionChanged', setReduced);
-    return () => {
-      onScreen = false;
-      subscription?.remove();
-    };
-  }, []);
+function publish(value: boolean | null) {
+  reduceMotion = value;
+  listeners.forEach((listener) => listener());
+}
 
-  return reduced;
+function watch(): () => void {
+  let watching = true;
+  let changed = false;
+  const subscription = AccessibilityInfo.addEventListener?.('reduceMotionChanged', (value) => {
+    changed = true;
+    publish(value);
+  });
+  AccessibilityInfo.isReduceMotionEnabled?.()
+    .then((value) => {
+      // A change reported while we were waiting is newer than this answer.
+      if (watching && !changed) publish(value);
+    })
+    // If the setting cannot be read it stays unknown, and nothing moves.
+    .catch(() => {});
+  return () => {
+    watching = false;
+    subscription?.remove();
+  };
+}
+
+function subscribe(listener: () => void) {
+  listeners.add(listener);
+  stopWatching ??= watch();
+  return () => {
+    listeners.delete(listener);
+    if (listeners.size > 0) return;
+    stopWatching?.();
+    stopWatching = null;
+    // Nobody is listening for changes now, so the value could go stale.
+    reduceMotion = null;
+  };
+}
+
+const snapshot = () => reduceMotion;
+
+/** Whether the device asks for less motion, or null while that is not yet known. */
+export function useReducedMotion(): boolean | null {
+  return useSyncExternalStore(subscribe, snapshot, snapshot);
 }
 
 /**
- * A value that loops 0 → 1 → 0 while `running` is true, after `delay` ms.
- * It stays at 0 when `running` is false or the device asks for less motion.
+ * A value that loops 0 → 1 → 0 while `running` is true. `delay` ms pass once, before the first
+ * loop, so pieces with different delays keep the same rhythm. The value stays at 0 when `running`
+ * is false, when the device asks for less motion, and until that setting is known.
  */
 export function useLoop(running: boolean, duration: number, delay = 0): Animated.Value {
   const [value] = useState(() => new Animated.Value(0));
   const reducedMotion = useReducedMotion();
-  const animate = running && !reducedMotion;
+  const animate = running && reducedMotion === false;
 
   useEffect(() => {
     if (!animate) {
@@ -43,12 +74,13 @@ export function useLoop(running: boolean, duration: number, delay = 0): Animated
         easing: Easing.inOut(Easing.ease),
         useNativeDriver: Platform.OS !== 'web',
       });
-    const loop = Animated.loop(
-      Animated.sequence([Animated.delay(delay), step(1), step(0)]),
-    );
-    loop.start();
+    const animation = Animated.sequence([
+      Animated.delay(delay),
+      Animated.loop(Animated.sequence([step(1), step(0)])),
+    ]);
+    animation.start();
     return () => {
-      loop.stop();
+      animation.stop();
       value.setValue(0);
     };
   }, [animate, duration, delay, value]);

@@ -23,17 +23,20 @@ const CURRENT_WIDTH = 22;
 export function ProgressDots({ progress }: { progress: Progress }) {
   const { colors, shadows, edgeWidth } = useTheme();
   const { stage, item_number: current, items_in_stage: total } = progress;
+  // Before the first item there is no question number to announce.
+  const started = current > 0;
+  const part = strings.progress.part(stage);
 
   return (
     <View
       accessible
       accessibilityRole="progressbar"
-      accessibilityLabel={`${strings.progress.part(stage)}. ${strings.progress.itemOf(current, total)}`}
-      accessibilityValue={{ min: 0, max: total, now: current }}
+      accessibilityLabel={started ? `${part}. ${strings.progress.itemOf(current, total)}` : part}
+      accessibilityValue={started ? { min: 0, max: total, now: current } : undefined}
       style={{ alignItems: 'center', gap: 8 }}
     >
       <AppText variant="label" muted>
-        {strings.progress.part(stage)}
+        {part}
       </AppText>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 10 }}>
         {Array.from({ length: total }, (_, index) => {

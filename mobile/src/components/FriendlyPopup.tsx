@@ -1,7 +1,7 @@
-import * as Speech from 'expo-speech';
 import { useEffect } from 'react';
 import { Modal, View } from 'react-native';
 
+import { readAloud } from '../speech';
 import { strings } from '../strings';
 import { useTheme } from '../theme';
 import { AppText } from './AppText';
@@ -25,10 +25,8 @@ export function FriendlyPopup({ visible, title, message, onClose, buttonLabel = 
 
   useEffect(() => {
     if (!visible) return;
-    Speech.speak(`${title}. ${message}`, { language: 'en' });
-    return () => {
-      Speech.stop();
-    };
+    // The cleanup stops the popup's own message only, not a reading started after it.
+    return readAloud(`${title}. ${message}`);
   }, [visible, title, message]);
 
   return (
