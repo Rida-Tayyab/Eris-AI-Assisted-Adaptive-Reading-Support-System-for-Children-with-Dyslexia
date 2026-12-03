@@ -2,7 +2,14 @@
 import { API_URL, FAKE_API, REQUEST_TIMEOUT_MS } from './config';
 import { fakeFetch } from './fake';
 import { MAX_RECORDING_S, MODEL_TIMEOUT_S } from './limits';
-import type { Child, ListenBody, MicCheckBody, MicCheckResult, NewChild } from './provisional';
+import type {
+  Child,
+  ChildDetail,
+  ListenBody,
+  MicCheckBody,
+  MicCheckResult,
+  NewChild,
+} from './provisional';
 import type { components } from './schema';
 
 type Schemas = components['schemas'];
@@ -107,6 +114,8 @@ export const getResult = (sessionId: number) =>
 export const listChildren = () => request<Child[]>('/children');
 
 export const createChild = (child: NewChild) => request<Child>('/children', child);
+
+export const getChild = (childId: number) => request<ChildDetail>(`/children/${childId}`);
 
 export const getLearnerProfile = (childId: number) =>
   request<LearnerProfile>(`/children/${childId}/learner-profile`);

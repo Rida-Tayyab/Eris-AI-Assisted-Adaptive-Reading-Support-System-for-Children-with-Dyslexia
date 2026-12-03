@@ -1,8 +1,10 @@
+import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { FAKE_API } from '../src/api/config';
 import { checkHealth } from '../src/api/health';
+import { BigButton } from '../src/components/BigButton';
 import { type Connection, ConnectionStatus } from '../src/components/ConnectionStatus';
 import { FakeWalkthrough } from '../src/components/FakeWalkthrough';
 import { strings } from '../src/strings';
@@ -26,6 +28,9 @@ export default function HomeScreen() {
         {strings.home.title}
       </Text>
       <ConnectionStatus connection={connection} />
+      {connection === 'connected' && (
+        <BigButton label={strings.children.choose} onPress={() => router.push('/children')} />
+      )}
       {FAKE_API && <FakeWalkthrough />}
     </View>
   );

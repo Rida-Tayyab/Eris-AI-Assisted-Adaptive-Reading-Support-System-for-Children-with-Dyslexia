@@ -1,7 +1,7 @@
 // A stand-in backend (EXPO_PUBLIC_FAKE_API=1): it answers client.ts with scripted steps, one for
 // every screen type, so screens can be built without the server or the speech worker. It scores
 // nothing and decides nothing.
-import type { Child } from './provisional';
+import type { Child, ChildDetail } from './provisional';
 import type { components } from './schema';
 
 type Schemas = components['schemas'];
@@ -74,13 +74,25 @@ export const FAKE_STEPS = [
 
 const FINISHED: Step = { session_id: SESSION_ID, kind: 'finished', item: null, progress: null };
 
-const CHILD: Child = {
-  id: 1,
-  display_name: 'Sam',
-  birth_date: '2018-05-01',
-  grade: 2,
-  consent_audio: false,
-};
+// Mock children (until ASM-13): one who has not had an assessment yet and one who has.
+export const FAKE_CHILDREN: readonly ChildDetail[] = [
+  {
+    id: 1,
+    display_name: 'Sam',
+    birth_date: '2018-05-01',
+    grade: 2,
+    consent_audio: false,
+    has_assessment: false,
+  },
+  {
+    id: 2,
+    display_name: 'Mia',
+    birth_date: '2017-02-14',
+    grade: 3,
+    consent_audio: true,
+    has_assessment: true,
+  },
+];
 
 const PROFILE: Schemas['LearnerProfile'] = {
   child_id: '1',
@@ -119,7 +131,7 @@ const PROFILE: Schemas['LearnerProfile'] = {
 
 const RESULT: Schemas['SessionResultOut'] = {
   session_id: SESSION_ID,
-  child_id: CHILD.id,
+  child_id: 1,
   status: 'finished',
   ended_at: NOW,
   decision: null,
@@ -130,7 +142,13 @@ const RESULT: Schemas['SessionResultOut'] = {
 };
 
 let position = 0;
-let children = [CHILD];
+let sessionChildId = 1;
+let children = [...FAKE_CHILDREN];
+
+/** The shape GET /children and POST /children reply with: no has_assessment. */
+function listed({ has_assessment, ...child }: ChildDetail): Child {
+  return child;
+}
 
 function reply(body: unknown, status = 200) {
   return { ok: status < 300, status, json: async () => body } as Response;
@@ -158,8 +176,10 @@ function answer(isMicCheck: boolean, itemId?: number) {
 }
 
 export async function fakeFetch(url: string, init: RequestInit = {}): Promise<Response> {
-  // "http://host/sessions/12/finish" -> "/sessions/:id/finish"
-  const path = url.replace(/^[a-z]+:\/\/[^/]+/i, '').replace(/\/\d+(?=\/|$)/g, '/:id');
+  // "http://host/sessions/12/finish" -> "/sessions/:id/finish", with id 12
+  const route = url.replace(/^[a-z]+:\/\/[^/]+/i, '');
+  const id = Number(route.match(/\/(\d+)(?=\/|$)/)?.[1]);
+  const path = route.replace(/\/\d+(?=\/|$)/g, '/:id');
   const body = init.body ? JSON.parse(String(init.body)) : {};
 
   switch (`${init.method ?? 'GET'} ${path}`) {
@@ -167,6 +187,7 @@ export async function fakeFetch(url: string, init: RequestInit = {}): Promise<Re
       return reply({ status: 'ok' });
     case 'POST /sessions': {
       position = 0;
+      sessionChildId = body.child_id;
       const started: Schemas['SessionStarted'] = {
         session_id: SESSION_ID,
         child_id: body.child_id,
@@ -185,14 +206,20 @@ export async function fakeFetch(url: string, init: RequestInit = {}): Promise<Re
     case 'POST /sessions/:id/responses':
       return answer(false, body.item_id);
     case 'POST /sessions/:id/finish':
+      children = children.map((c) => (c.id === sessionChildId ? { ...c, has_assessment: true } : c));
+      return reply(RESULT);
     case 'GET /sessions/:id/result':
       return reply(RESULT);
     case 'GET /children':
-      return reply(children);
+      return reply(children.map(listed));
     case 'POST /children': {
-      const child: Child = { ...body, id: children.length + 1 };
+      const child: ChildDetail = { ...body, id: children.length + 1, has_assessment: false };
       children = [...children, child];
-      return reply(child, 201);
+      return reply(listed(child), 201);
+    }
+    case 'GET /children/:id': {
+      const child = children.find((c) => c.id === id);
+      return child ? reply(child) : reply({ detail: 'Child not found.' }, 404);
     }
     case 'GET /children/:id/learner-profile':
       return reply(PROFILE);
