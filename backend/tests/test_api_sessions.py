@@ -125,23 +125,36 @@ def test_progress_counts_items_in_the_stage(api, child):
 # --- Borderline at Stage 1 ---------------------------------------------------------------------
 
 
-@pytest.mark.parametrize(
-    ("scenario", "outcome", "score", "profile"),
-    [
-        ("borderline_then_pass", "pass", 0.786, "independent_reader"),  # 11 of 14
-        ("borderline_then_fail", "fail", 0.643, "emerging_decoder"),  # 9 of 14
-    ],
-)
-def test_borderline_stage1_serves_extra_items(api, child, scenario, outcome, score, profile):
-    out = sim.run_session(api, child, sim.SCENARIOS[scenario])
-    stage1_items = [
-        s for s in out["steps"] if s["kind"] in ("item",) and s["item"]["stage_no"] == 1
-    ]
-    assert len(stage1_items) == 14  # 12 planned + 2 extra 1D items
-    assert [s["item"]["task_code"] for s in stage1_items[-2:]] == ["1D", "1D"]
+def test_a_borderline_stage1_takes_the_lower_level_without_extra_items(api, child):
+    # 9 of 12 (75%) is inside the band around the 70% pass mark.
+    out = sim.run_session(api, child, sim.SCENARIOS["borderline"])
+    stage1_items = [s for s in out["steps"] if s["kind"] == "item" and s["item"]["stage_no"] == 1]
+    assert len(stage1_items) == 12  # exactly the planned items, nothing extra
     s1 = out["result"]["skill_profile"]["stage_outcomes"]["s1"]
-    assert (s1["outcome"], s1["score"], s1["extra_items_used"]) == (outcome, score, True)
-    assert out["result"]["decision"]["reading_profile"] == profile
+    assert (s1["outcome"], s1["score"], s1["extra_items_used"]) == ("fail", 0.75, False)
+    d = out["result"]["decision"]
+    assert (d["reading_profile"], d["borderline_decision"]) == ("emerging_decoder", True)
+    assert out["result"]["learner_profile"]["borderline_decision"] is True
+
+
+# The no-speech scenarios stop the session (a technical stop); they have their own tests below.
+TECHNICAL_STOPS = {"no_response", "silent_reading", "silent_mic"}
+
+
+@pytest.mark.parametrize(
+    "scenario", [s for s in sim.SCENARIOS if s != "borderline" and s not in TECHNICAL_STOPS]
+)
+def test_every_stage_serves_exactly_its_planned_items(seeded, api, child, scenario):
+    out = sim.run_session(api, child, sim.SCENARIOS[scenario])
+    served = [s["item"] for s in out["steps"] if s["kind"] in ("item", "stage_transition")]
+    per_stage = {n: sum(1 for i in served if i["stage_no"] == n) for n in range(1, 6)}
+    d = out["result"]["decision"]
+    assert per_stage[1] == 12
+    if d["stage_reached"] >= 3:
+        assert (per_stage[2], per_stage[3]) == (16, 1)  # 4 levels x 3 words + 4 nonwords
+    if d["stage_reached"] == 5:
+        assert per_stage[5] == 4
+    assert d["assessment_outcome"] in ("completed", "stopped_at_gate")
 
 
 # --- Every finished assessment places the child ---------------------------------------------------

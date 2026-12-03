@@ -1,5 +1,5 @@
 {
-  "config_version": "1.7.0",
+  "config_version": "1.8.0",
   "review_status": "draft_pending_therapist_review",
   "language": "en",
   "provisional": [
@@ -7,19 +7,14 @@
     "stage1.pass_threshold",
     "stage1.borderline_margin",
     "stage1.item_counts",
-    "stage1.extra_items_on_borderline",
     "stage2.level_pass_min_correct",
     "stage2.pass_requires_level",
     "stage2.nonword_pass_threshold",
     "stage2.nonwords_after_failed_ladder",
     "stage3.accuracy_pass_threshold",
-    "stage3.extra_passages_on_borderline",
-    "stage3.spare_passages",
-    "stage3.max_passages_per_session",
     "stage4.wpm_pass_fraction_of_benchmark",
     "stage4.long_pause_ms",
     "stage4.max_long_pauses",
-    "stage4.spare_passages",
     "stage4.wpm_benchmark_by_grade",
     "stage5.good_min_correct",
     "asr.min_audio_ms",
@@ -40,7 +35,7 @@
   ],
   "borderline": {
     "resolve_by": "lower_level",
-    "note": "lower_level: a score still inside the check-again zone after the extra items takes the lower profile. threshold: a plain comparison with the pass mark."
+    "note": "lower_level (the only setting): a score within a stage's borderline_margin of its pass mark, either side and edges included, takes the lower level and sets borderline_decision. No extra items are served."
   },
   "stage1": {
     "preamble": ["mic_check", "practice"],
@@ -63,8 +58,6 @@
     },
     "pass_threshold": 0.70,
     "borderline_margin": 0.05,
-    "extra_items_on_borderline": 2,
-    "extra_item_task": "1D",
     "reading_profile_on_fail": "emerging_decoder",
     "decoding_level_on_fail": 0,
     "evidence_level": {
@@ -78,15 +71,12 @@
     "level_task": {"1": "2A", "2": "2B", "3": "2C", "4": "2D"},
     "nonword_task": "2E",
     "words_per_level": 3,
-    "spare_words_per_level": 1,
     "level_pass_min_correct": 2,
     "stop_at_first_failed_level": true,
     "pass_requires_level": 3,
     "nonword_items": 4,
-    "spare_nonword_items": 2,
     "nonword_pass_threshold": 0.50,
     "borderline_margin": 0.05,
-    "extra_items_on_borderline": 2,
     "nonwords_after_failed_ladder": false,
     "decoding_level_rule": "highest_level_passed",
     "reading_profile_on_fail": "developing_decoder"
@@ -97,17 +87,12 @@
     "passage_level_source": "decoding_level",
     "accuracy_pass_threshold": 0.90,
     "borderline_margin": 0.05,
-    "extra_passages_on_borderline": 1,
-    "spare_passages": 1,
-    "max_passages_per_session": 3,
     "reading_profile_on_fail": "developing_reader"
   },
   "stage4": {
     "source": "stage3_passage",
     "wpm_pass_fraction_of_benchmark": 0.80,
     "borderline_margin": 0.05,
-    "extra_passages_on_borderline": 1,
-    "spare_passages": 1,
     "long_pause_ms": 1000,
     "max_long_pauses": 3,
     "benchmark_basis": "words_correct_per_minute",
