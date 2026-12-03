@@ -30,8 +30,17 @@ from typing import Dict, Optional, Tuple
 # (error_type, intervention_id) -> (initial_estimate, rank, confidence_label)
 EVIDENCE_PRIORS: Dict[Tuple[str, str], Tuple[float, int, str]] = {
     # 1. Phonological Substitution
-    ("phonological_substitution", "phoneme_audio_cue"): (0.70, 1, "Moderate-High"),
-    ("phonological_substitution", "syllable_highlight"): (0.55, 2, "Moderate"),
+    # TEAM OVERRIDE (2026-12-02): the evidence table itself ranks phoneme_audio_cue
+    # (isolated target-sound playback) rank 1 and syllable_highlight rank 2 - that part
+    # of the citation hasn't changed. The team decided, on pedagogical grounds, that an
+    # isolated phoneme cue gives a child less to anchor a whole-word substitution error
+    # to than seeing the word broken into its syllables does, and promoted
+    # syllable_highlight to the rank-1 starting estimate here. This is a documented
+    # departure from the cited table, not a re-reading of it - revisit once real
+    # per-child recovery data (SCRUM-67's learner-specific copy) actually says which one
+    # recovers errors faster.
+    ("phonological_substitution", "syllable_highlight"): (0.70, 1, "Moderate (team override - literature rank 2, promoted)"),
+    ("phonological_substitution", "phoneme_audio_cue"): (0.55, 2, "Moderate-High (literature rank 1, demoted by team)"),
 
     # 2. Visual Reversal
     ("visual_reversal", "letter_anchoring"): (0.50, 1, "Low-Moderate (indirect)"),

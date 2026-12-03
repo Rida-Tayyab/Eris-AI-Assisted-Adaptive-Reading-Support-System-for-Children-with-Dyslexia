@@ -23,10 +23,13 @@ def test_shared_matrix_flat_mode_still_available():
 
 def test_shared_matrix_uses_evidence_priors_by_default():
     shared = build_shared_matrix()
-    # rank 1 (phoneme_audio_cue) should start above rank 2 (syllable_highlight) for the
-    # same error type, per the evidence table - they must NOT be indistinguishable.
-    assert shared["phonological_substitution"]["phoneme_audio_cue"] > \
-        shared["phonological_substitution"]["syllable_highlight"]
+    # The cited evidence table itself ranks phoneme_audio_cue above syllable_highlight,
+    # but the team overrode that starting rank on 2026-12-02 (see evidence_priors.py) -
+    # syllable_highlight now starts above phoneme_audio_cue. The assertion here checks
+    # the two stay distinguishable (not that they match the literature's own rank),
+    # since that's what SCRUM-66 actually requires.
+    assert shared["phonological_substitution"]["syllable_highlight"] > \
+        shared["phonological_substitution"]["phoneme_audio_cue"]
     # omission has no evidence-table row - every cell there should fall back to neutral 0.5.
     assert all(v == 0.5 for v in shared["omission"].values())
     print("SCRUM-66 evidence-informed priors: PASSED")

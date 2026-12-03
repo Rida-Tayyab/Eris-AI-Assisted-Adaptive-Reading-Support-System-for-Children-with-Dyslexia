@@ -79,7 +79,13 @@ def test_stale_matrix_selects_exactly_like_a_fresh_one():
     picks_stale = [select_intervention(ERROR_TYPE, stale, epsilon=0.0, rng=rng_stale)
                    for _ in range(50)]
     assert picks_stale == picks_fresh
-    assert set(picks_stale) == {MISSING}  # the literature's rank-1 pick, as for a fresh learner
+    # Whichever of MISSING/PRESENT currently has the higher evidence-prior estimate wins a
+    # fresh learner's pure exploit - as of the 2026-12-02 team override in evidence_priors.py
+    # that's PRESENT (syllable_highlight), not the cited literature table's own rank-1 pick
+    # (MISSING/phoneme_audio_cue). The point of this test is picks_stale == picks_fresh
+    # above - this assertion just pins down what that common choice currently is, so a
+    # future prior change doesn't silently break coverage of the stale-matrix fallback path.
+    assert set(picks_stale) == {PRESENT}
 
 
 def test_engine_updates_missing_cell_from_the_same_evidence_prior():
