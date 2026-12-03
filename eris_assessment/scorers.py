@@ -126,13 +126,20 @@ def score_sight_word(audio_16k, word: str, item_id: str, level=None, response_ti
 # S3 - Connected-text accuracy: reuse the main reading pipeline, just summarized differently.
 # ---------------------------------------------------------------------------
 def score_connected_text(audio_16k, passage_text: str, item_id: str) -> TaskResult:
+    # The one model run for a passage (ASM-7): Stage 4 speed and pauses, self-corrections and
+    # the error candidates are all worked out from this evidence, never from a second run.
     result = service.assess(audio_16k, passage_text, item_id)
     s = result["summary"]
     accuracy_pct = round(100 * s["words_correct"] / max(1, s["reference_words"]), 2)
     return TaskResult(
         task_id="S3", skill="connected_text", item=item_id,
         signals={"accuracy_pct": accuracy_pct, "words_read": s["reference_words"], "wer": s["wer"]},
-        evidence={"word_events": result["word_events"]},
+        evidence={
+            "word_events": result["word_events"],
+            "extra_words": result.get("extra_words", []),
+            "candidate_errors": result.get("candidate_errors", []),
+            "asr_model": (result.get("asr") or {}).get("model"),
+        },
         scoring_source="fused",
     )
 

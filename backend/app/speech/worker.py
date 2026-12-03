@@ -19,6 +19,10 @@ time, so the backend tests can run this server with fakes.
     POST /listen-item  JSON {"engine_call", "target", "item_id", "level"}
                        -> {"heard": false}
                         | {"heard": true, "task_result", "speech_ms", "pipeline_version"}
+    POST /listen-passage  JSON {"passage_text", "item_id"}
+                       -> {"heard": false}
+                        | {"heard": true, "passage_result", "candidate_errors", "word_events",
+                           "extra_words", "speech_ms", "pipeline_version"}
 
 Live listening (config live_mic). /mic-check records live_mic.mic_check_s and is ok when any
 block is at or above rms_threshold (a short word in a quiet room still passes). /listen-item
@@ -29,6 +33,17 @@ AssessmentEngine.administer_*: blending (1A), sight_word (1D, 2A-2D) or nonword 
 only: never the word recogniser). A model failure is an HTTP error, never {"heard": false},
 so a crash is never taken for a silent child. One microphone request at a time: another one
 while it is busy gets 409.
+
+Passage listening (ASM-7). /listen-passage handles the microphone the same way, but once
+reading starts it records until live_mic.passage_end_silence_s of quiet (a child stopping to
+work out a word is still reading) or live_mic.max_passage_s. The child reads the passage ONCE:
+administer_connected_text runs the models once, and Stage 3 accuracy and Stage 4 speed and
+pauses both come from that one set of word events (eris.pipeline.passage_reading_metrics);
+administer_fluency is never called. passage_result has the backend's PassageResultIn fields;
+candidate_errors are the pipeline's, as the reading-session controller receives them.
+time_to_first_speech_ms is from the start of listening to the first heard word. Sound that
+gives no word but fillers (a cough, a noise) is heard but not read: words_total 0, which the
+backend scores as no_response, as it does a passage sent with no result.
 
 The models load ONCE, in a background thread started with the server (so /health answers
 while they load), and the same warm models serve every request. eris.service.assess() is the
@@ -82,6 +97,8 @@ LIVE_ENGINE_CALLS = {
     "administer_sight_word": "1D, 2A-2D",
     "administer_nonword": "2E",
 }
+# The passage (Stage 3 and Stage 4 from one reading) has its own route, /listen-passage.
+PASSAGE_ENGINE_CALL = "administer_connected_text"
 
 
 class BadAudio(ValueError):
@@ -155,6 +172,8 @@ class LiveMicSettings:
     max_item_s: float
     mic_check_s: float
     block_s: float
+    passage_end_silence_s: float
+    max_passage_s: float
 
     @classmethod
     def from_config(cls, config: Mapping[str, Any]) -> "LiveMicSettings":
@@ -163,7 +182,8 @@ class LiveMicSettings:
         numbers = [getattr(settings, f.name) for f in dataclasses.fields(cls)]
         if any(isinstance(v, bool) or not isinstance(v, int | float) or v <= 0 for v in numbers):
             raise ValueError(f"every live_mic setting must be a positive number, got {c!r}")
-        if settings.block_s > min(settings.no_speech_timeout_s, settings.max_item_s):
+        timeouts = (settings.no_speech_timeout_s, settings.max_item_s, settings.max_passage_s)
+        if settings.block_s > min(timeouts):
             raise ValueError("live_mic.block_s must be shorter than the timeouts")
         return settings
 
@@ -184,26 +204,35 @@ def rms(block: np.ndarray) -> float:
 class Answer:
     audio: np.ndarray  # mono float32, in memory only
     speech_ms: int  # from the first loud block to the last one
+    onset_ms: int = 0  # from the start of listening to the first loud block
+    audio_start_ms: int = 0  # from the start of listening to the first sample of `audio`
 
 
-def capture_answer(read_block: ReadBlock, s: LiveMicSettings) -> Answer | None:
+def capture_answer(read_block: ReadBlock, s: LiveMicSettings, end_silence_s: float | None = None,
+                   max_s: float | None = None) -> Answer | None:
     """Wait for speech, then record until it ends. None when nothing reached rms_threshold
-    within no_speech_timeout_s. Time is counted in blocks read, so a real microphone (which
-    delivers blocks in real time) and a fake one (instantly) behave the same."""
+    within no_speech_timeout_s. Recording stops after end_silence_s of quiet or max_s of
+    recording (default: one item's end_of_speech_silence_s and max_item_s; a passage passes
+    its own). Time is counted in blocks read, so a real microphone (which delivers blocks in
+    real time) and a fake one (instantly) behave the same."""
+    end_silence_s = s.end_of_speech_silence_s if end_silence_s is None else end_silence_s
+    max_s = s.max_item_s if max_s is None else max_s
     frames, loud = s.block_frames, s.rms_threshold
     before: np.ndarray | None = None
-    for _ in range(s.blocks(s.no_speech_timeout_s)):
+    waited = 0  # quiet blocks before the first loud one
+    while True:
+        if waited == s.blocks(s.no_speech_timeout_s):
+            return None
         block = read_block(frames)
         if rms(block) >= loud:
             break
-        before = block
-    else:
-        return None
+        before, waited = block, waited + 1
+    block_ms = s.block_s * 1000
     parts = ([before] if before is not None else []) + [block]  # keep the onset: one block back
     speech_blocks, quiet_blocks = 1, 0
     while (
-        speech_blocks + quiet_blocks < s.blocks(s.max_item_s)
-        and quiet_blocks < s.blocks(s.end_of_speech_silence_s)
+        speech_blocks + quiet_blocks < s.blocks(max_s)
+        and quiet_blocks < s.blocks(end_silence_s)
     ):
         block = read_block(frames)
         parts.append(block)
@@ -212,7 +241,61 @@ def capture_answer(read_block: ReadBlock, s: LiveMicSettings) -> Answer | None:
             quiet_blocks = 0
         else:
             quiet_blocks += 1
-    return Answer(np.concatenate(parts).astype(np.float32), round(speech_blocks * s.block_s * 1000))
+    return Answer(np.concatenate(parts).astype(np.float32), round(speech_blocks * block_ms),
+                  onset_ms=round(waited * block_ms),
+                  audio_start_ms=round(max(0, waited - 1) * block_ms))
+
+
+@dataclass(frozen=True)
+class PassageRules:
+    """The scoring settings a passage reading needs (not microphone settings)."""
+
+    long_pause_ms: float  # stage4.long_pause_ms
+    min_distinct_wrong_words: int  # guessing.min_distinct_wrong_words (self-corrections)
+    filler_words: tuple[str, ...] = ()  # asr.filler_words (only fillers heard = no reading)
+
+    @classmethod
+    def from_config(cls, config: Mapping[str, Any]) -> "PassageRules":
+        _repo_on_path()
+        from eris.assessment_config import guessing_min_distinct_wrong_words
+
+        return cls(config["stage4"]["long_pause_ms"], guessing_min_distinct_wrong_words(config),
+                   tuple(config["asr"]["filler_words"]))
+
+
+def passage_listening_result(answer: Answer, task_result: Mapping[str, Any], passage_text: str,
+                             rules: PassageRules, pipeline_version: str | None) -> dict[str, Any]:
+    """The /listen-passage body from the one administer_connected_text result."""
+    _repo_on_path()
+    from eris.pipeline import passage_reading_metrics
+
+    evidence = task_result.get("evidence") or {}
+    events, extra = evidence.get("word_events") or [], evidence.get("extra_words") or []
+    m = passage_reading_metrics(passage_text, events, extra, rules.long_pause_ms,
+                                rules.min_distinct_wrong_words, fallback_speech_ms=answer.speech_ms,
+                                filler_words=rules.filler_words)
+    first = m["first_word_start_s"]
+    to_first = (answer.onset_ms if first is None
+                else answer.audio_start_ms + round(1000 * first))
+    return {
+        "heard": True,
+        "passage_result": {
+            "words_total": m["words_total"],
+            "words_correct": m["words_correct"],
+            "wpm": m["wpm"],
+            "long_pauses": m["long_pauses"],
+            "long_pause_total_ms": m["long_pause_total_ms"],
+            "self_correction_count": m["self_correction_count"],
+            "time_to_first_speech_ms": to_first,
+            "asr_model": evidence.get("asr_model"),
+            "pipeline_version": pipeline_version,
+        },
+        "candidate_errors": evidence.get("candidate_errors") or [],
+        "word_events": events,
+        "extra_words": extra,
+        "speech_ms": m["speech_ms"],
+        "pipeline_version": pipeline_version,
+    }
 
 
 def check_mic(read_block: ReadBlock, s: LiveMicSettings) -> dict[str, Any]:
@@ -268,9 +351,11 @@ class FakeScript:
 
 
 class FakeMic:
-    """No microphone: silence, or 0.3 s of steady sound and then silence."""
+    """No microphone: silence, or 0.3 s of steady sound and then silence. A passage is
+    1 s of sound, a 3 s pause (shorter than passage_end_silence_s) and 1 s more."""
 
     SPEECH_LEVEL, SPEECH_S = 0.1, 0.3
+    PASSAGE = ((1.0, 0.1), (3.0, 0.0), (1.0, 0.1))  # (seconds, level)
 
     def __init__(self, script: FakeScript, sample_rate: int) -> None:
         self.script, self.sample_rate = script, sample_rate
@@ -278,15 +363,17 @@ class FakeMic:
     @contextmanager
     def open(self, purpose: str) -> Iterator[ReadBlock]:
         speaks = self.script.mic_ok if purpose == "check" else self.script.next_answer() != "n"
-        left = round(self.SPEECH_S * self.sample_rate) if speaks else 0
+        plan = self.PASSAGE if purpose == "passage" else ((self.SPEECH_S, self.SPEECH_LEVEL),)
+        sound = np.concatenate(
+            [np.full(round(sec * self.sample_rate), level, np.float32) for sec, level in plan]
+        ) if speaks else np.zeros(0, np.float32)
+        position = 0
 
         def read_block(frames: int) -> np.ndarray:
-            nonlocal left
-            loud = min(left, frames)
-            left -= loud
-            return np.concatenate(
-                [np.full(loud, self.SPEECH_LEVEL, np.float32), np.zeros(frames - loud, np.float32)]
-            )
+            nonlocal position
+            part = sound[position:position + frames]
+            position += part.size
+            return np.concatenate([part, np.zeros(frames - part.size, np.float32)])
 
         yield read_block
 
@@ -309,8 +396,8 @@ class RealEngine:
         self._engine, self._new_profile = AssessmentEngine(), SkillProfile
 
     def __getattr__(self, name: str) -> Any:
-        if name not in LIVE_ENGINE_CALLS:
-            raise AttributeError(name)
+        if name not in LIVE_ENGINE_CALLS and name != PASSAGE_ENGINE_CALL:
+            raise AttributeError(name)  # never administer_fluency: one model run per passage
         self._engine.profile = self._new_profile()
         return getattr(self._engine, name)
 
@@ -333,6 +420,27 @@ class FakeEngine:
 
     def __init__(self, script: FakeScript) -> None:
         self.script, self.calls = script, []
+
+    def administer_connected_text(self, audio, passage_text, item_id):
+        """Every word heard 0.4 s apart, with a 3 s pause halfway (as FakeMic's passage);
+        a wrong answer misreads the first word."""
+        self.calls.append((PASSAGE_ENGINE_CALL, passage_text, item_id, None, audio.size))
+        _repo_on_path()
+        from eris.pipeline import DEFAULT_CFG, split_reference, word_events_from_alignment
+
+        words = split_reference(passage_text)
+        heard, start = [], 0.0
+        for k, word in enumerate(words):
+            if k and k == len(words) // 2:
+                start += 3.0
+            said = "zzz" if (k == 0 and self.script.current == "w") else word
+            heard.append({"word": said, "start": round(start, 3), "end": round(start + 0.3, 3)})
+            start += 0.4
+        events, extra = word_events_from_alignment(words, heard, DEFAULT_CFG)
+        return {"task_id": "S3", "skill": "connected_text", "item": item_id, "correct": None,
+                "signals": {}, "scoring_source": "fake",
+                "evidence": {"word_events": events, "extra_words": extra,
+                             "candidate_errors": [], "asr_model": "fake"}}
 
     def __getattr__(self, name: str) -> Any:
         if name not in self.SKILLS:
@@ -367,6 +475,12 @@ class Listening:
     settings: LiveMicSettings
     mic: Mic
     engine_loader: Callable[[], tuple[Any, str]]
+    passage_rules: PassageRules | None = None  # None: read from assessment_config.json
+
+    def rules(self) -> PassageRules:
+        if self.passage_rules is None:
+            self.passage_rules = PassageRules.from_config(_load_config())
+        return self.passage_rules
 
 
 def fake_listening(settings: LiveMicSettings, answers: list[str],
@@ -459,10 +573,7 @@ class Worker:
             raise BadRequest(
                 f"engine_call must be one of {sorted(LIVE_ENGINE_CALLS)}, got {engine_call!r}"
             )
-        self._ready.wait()  # never record a child while the models cannot score the answer
-        if self._engine is None:
-            detail = self.live_detail or self.detail
-            raise RuntimeError(f"the assessment models did not load: {detail}")
+        self._wait_for_engine()
         with self._microphone("item") as read_block:
             answer = capture_answer(read_block, self.listening.settings)
             if answer is None:
@@ -472,6 +583,26 @@ class Worker:
                                          item_id, level)
         return {"heard": True, "task_result": jsonable(result), "speech_ms": answer.speech_ms,
                 "pipeline_version": self.pipeline_version}
+
+    def _wait_for_engine(self) -> None:
+        self._ready.wait()  # never record a child while the models cannot score the answer
+        if self._engine is None:
+            detail = self.live_detail or self.detail
+            raise RuntimeError(f"the assessment models did not load: {detail}")
+
+    def listen_passage(self, passage_text: str, item_id: str) -> dict[str, Any]:
+        """One reading of the passage, one model run: Stage 3 and Stage 4 both come from it."""
+        self._wait_for_engine()
+        s, rules = self.listening.settings, self.listening.rules()
+        with self._microphone("passage") as read_block:
+            answer = capture_answer(read_block, s, s.passage_end_silence_s, s.max_passage_s)
+            if answer is None:
+                return {"heard": False}
+            with self._lock:
+                result = self._engine.administer_connected_text(answer.audio, passage_text,
+                                                                item_id)
+        return passage_listening_result(answer, jsonable(result), passage_text, rules,
+                                        self.pipeline_version)
 
 
 def _listen_request(request: Any) -> tuple[str, str, str, int | None]:
@@ -491,6 +622,20 @@ def _listen_request(request: Any) -> tuple[str, str, str, int | None]:
     return str(call), target, str(item_id), level
 
 
+def _passage_request(request: Any) -> tuple[str, str]:
+    if not isinstance(request, dict):
+        raise BadRequest("send a JSON object")
+    try:
+        passage_text, item_id = request["passage_text"], request["item_id"]
+    except KeyError as missing:
+        raise BadRequest(f"missing {missing}") from None
+    if not isinstance(passage_text, str) or not passage_text.strip():
+        raise BadRequest("passage_text must be a non-empty string")
+    if not isinstance(item_id, str | int) or isinstance(item_id, bool):
+        raise BadRequest("item_id must be a string or a number")
+    return passage_text, str(item_id)
+
+
 def make_handler(worker: Worker) -> type[BaseHTTPRequestHandler]:
     class Handler(BaseHTTPRequestHandler):
         def _send(self, status: int, body: dict[str, Any]) -> None:
@@ -502,8 +647,7 @@ def make_handler(worker: Worker) -> type[BaseHTTPRequestHandler]:
             self.wfile.write(payload)
 
         def _body(self) -> Any:
-            length = int(self.headers.get("Content-Length") or 0)
-            return json.loads(self.rfile.read(length)) if length else {}
+            return json.loads(self._raw) if self._raw else {}
 
         def do_GET(self) -> None:  # noqa: N802 (http.server's name)
             if self.path != "/health":
@@ -513,9 +657,13 @@ def make_handler(worker: Worker) -> type[BaseHTTPRequestHandler]:
                              "live": worker.live, "live_detail": worker.live_detail})
 
         def do_POST(self) -> None:  # noqa: N802
+            # Read the body first, whatever the route: on Windows, closing a socket with unread
+            # data resets the connection, and the client sees an error instead of the reply.
+            self._raw = self.rfile.read(int(self.headers.get("Content-Length") or 0))
             routes = {"/assess": self._assess}
             if worker.listening is not None:
-                routes |= {"/mic-check": self._mic_check, "/listen-item": self._listen_item}
+                routes |= {"/mic-check": self._mic_check, "/listen-item": self._listen_item,
+                           "/listen-passage": self._listen_passage}
             route = routes.get(self.path)
             if route is None:
                 self._send(404, {"error": "not found"})
@@ -549,6 +697,13 @@ def make_handler(worker: Worker) -> type[BaseHTTPRequestHandler]:
                 raise BadRequest(f"not JSON: {error}") from None
             self._send(200, worker.listen_item(*_listen_request(request)))
 
+        def _listen_passage(self) -> None:
+            try:
+                request = self._body()
+            except ValueError as error:
+                raise BadRequest(f"not JSON: {error}") from None
+            self._send(200, worker.listen_passage(*_passage_request(request)))
+
         def log_message(self, format: str, *args: Any) -> None:  # noqa: A002
             pass  # quiet: the API and the reading-session script report what matters
 
@@ -570,22 +725,24 @@ def serve(port: int, loader: Callable[[], Assess] = load_eris_assess,
     return _Server((host, port), make_handler(worker)), worker
 
 
-def _live_settings() -> LiveMicSettings:
+def _load_config() -> dict[str, Any]:
     _repo_on_path()
     from eris.assessment_config import load_assessment_config  # standard library only
 
-    return LiveMicSettings.from_config(load_assessment_config())
+    return load_assessment_config()
 
 
 def build(fake: bool, answers: list[str] | None = None,
           mic_ok: bool = True) -> tuple[Callable[[], Assess], Listening]:
     """The model loader and the live listening for a real or a fake worker."""
-    settings = _live_settings()
+    config = _load_config()
+    settings, rules = LiveMicSettings.from_config(config), PassageRules.from_config(config)
     if fake:
         listening, _ = fake_listening(settings, answers or [], mic_ok)
+        listening.passage_rules = rules
         return (lambda: fake_assess), listening
     return load_eris_assess, Listening(settings, SoundDeviceMic(settings.sample_rate),
-                                       load_assessment_engine)
+                                       load_assessment_engine, rules)
 
 
 def main(argv: list[str] | None = None) -> int:
