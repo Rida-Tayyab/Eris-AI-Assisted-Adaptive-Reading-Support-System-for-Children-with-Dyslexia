@@ -13,8 +13,9 @@ input objects; ids and timestamps are passed in by the caller. Every threshold a
 (confidence rule, error evidence, instructional focus, reading environment) is read from the
 config (assessment_config.json, section "profile_builder").
 
-Unscorable and skipped responses never enter a score, an n_scorable or an error count. The
-profiles describe current reading behaviour only.
+Every response is scored (correct or wrong). A response stored before that rule with another
+status never enters a score, an n_scorable or an error count; n_unscorable counts those only.
+The profiles describe current reading behaviour only.
 """
 import math
 from collections import Counter
@@ -46,13 +47,22 @@ from app.assessment.profile_models import (
     StageOutcomes,
     TargetChoice,
 )
-from app.assessment.scoring import ItemPool, ItemResult, Summary, counted_results, summarize
+from app.assessment.scoring import (
+    ItemPool,
+    ItemResult,
+    Summary,
+    counted_results,
+    is_unreliable,
+    summarize,
+)
 from app.assessment.state_machine import (
     STAGES,
     AssessmentOutcome,
     Decision,
     PassageMetrics,
     StageResult,
+    StopReason,
+    spoken_tasks,
 )
 from app.db.enums import ErrorType, ResponseStatus, StageOutcome
 
@@ -195,25 +205,39 @@ def _frac(value: float | int) -> Fraction:
     return Fraction(str(value))
 
 
-def confidence_for(basis: int, score: float | None, config: Mapping[str, Any]) -> str | None:
-    """Config rule on the evidence basis (items, or words read for passage skills)."""
+_CONFIDENCE_STEPS = ("low", "medium", "high")
+
+
+def confidence_for(
+    basis: int, score: float | None, config: Mapping[str, Any], n_unreliable: int = 0
+) -> str | None:
+    """Config rule on the evidence basis (items, or words read for passage skills), one step
+    lower when more than reliability.max_unreliable_share of the answers were unreliable."""
     if score is None:
         return None
     rule = config["profile_builder"]["confidence_rule"]
     if basis < rule["medium_min"]:
-        return "low"
-    if basis < rule["high_min"]:
-        return "medium"
-    return "high"
+        step = 0
+    elif basis < rule["high_min"]:
+        step = 1
+    else:
+        step = 2
+    max_share = _frac(config["reliability"]["max_unreliable_share"])
+    if basis and Fraction(n_unreliable, basis) > max_share:
+        step = max(0, step - 1)
+    return _CONFIDENCE_STEPS[step]
 
 
-def _common(summary: Summary, config: Mapping[str, Any]) -> dict[str, Any]:
+def _common(results: Sequence[ItemResult], config: Mapping[str, Any]) -> dict[str, Any]:
+    summary = summarize(results)
+    n_unreliable = sum(1 for r in counted_results(results) if is_unreliable(r, config))
     return {
         "score": _round3(summary.score),
         "n_scorable": summary.n_scorable,
         "n_unscorable": summary.n_unscorable,
-        "confidence": confidence_for(summary.n_scorable, summary.score, config),
+        "confidence": confidence_for(summary.n_scorable, summary.score, config, n_unreliable),
         "mean_response_time_ms": _ms(summary.mean_response_time_ms),
+        "n_unreliable": n_unreliable,
     }
 
 
@@ -251,8 +275,8 @@ def _usable(passages: Iterable[PassageReading]) -> list[PassageReading]:
 
 
 def _stage3_passages(evidence: AssessmentEvidence) -> list[PassageReading]:
-    """The passages Stage 3 decided on: the planned one and its own extras (as D2-2)."""
-    return [p for p in evidence.passages if p.metrics.extra_for_stage in (None, 3)]
+    """The passages Stage 3 decided on: every passage read (no extra passages since ASM-3)."""
+    return list(evidence.passages)
 
 
 # --- Error events ------------------------------------------------------------------------------
@@ -299,6 +323,13 @@ def _reversal_taps(counted: Sequence[ItemResult], evidence: AssessmentEvidence, 
 # --- Skill profile -----------------------------------------------------------------------------
 
 
+def _no_speech(evidence: AssessmentEvidence, stage: int) -> bool:
+    """The stage stopped because no speech was heard (a microphone problem): its spoken answers
+    say nothing about reading, so the skills built from them are left empty (null)."""
+    r = evidence.stage_results.get(stage)
+    return r is not None and r.stop_reason is StopReason.NO_SPEECH
+
+
 def _stage_outcomes(evidence: AssessmentEvidence) -> StageOutcomes:
     entries = {}
     for s in STAGES:
@@ -313,7 +344,7 @@ def _stage_outcomes(evidence: AssessmentEvidence) -> StageOutcomes:
         entries[f"s{s}"] = StageOutcomeEntry(
             outcome=_OUTCOME[r.outcome],
             score=_round3(r.score),
-            extra_items_used=r.extra_items_used,
+            extra_items_used=False,  # no extra items are served since ASM-3
             duration_ms=evidence.stage_durations_ms.get(s),
         )
     return StageOutcomes(**entries)
@@ -322,14 +353,15 @@ def _stage_outcomes(evidence: AssessmentEvidence) -> StageOutcomes:
 def _stage1_skills(counted, evidence, config) -> dict[str, Any]:
     c1 = config["stage1"]
     reached = 1 in evidence.stage_results
+    silent = spoken_tasks(config) if _no_speech(evidence, 1) else set()
     skills: dict[str, Any] = {}
     for task in c1["task_order"]:
         key = _skill_key(c1["task_skill"][task])
         results = [r for r in counted if r.stage_no == 1 and r.task_code == task]
-        if not reached or not results:
+        if not reached or not results or task in silent:
             skills[key] = None
             continue
-        common = _common(summarize(results), config)
+        common = _common(results, config)
         if key == "letter_sound":
             wrong = _wrong_answers(results, evidence.item_targets)
             skills[key] = LetterSoundSkill(**common, wrong_choices=wrong)
@@ -361,7 +393,7 @@ def _sight_word(counted, evidence, config) -> SightWordSkill | None:
         for r in counted
         if r.stage_no == 2 and r.task_code in level_task.values() and r.pool is not ItemPool.EXTRA
     ]
-    if 2 not in evidence.stage_results or not ladder:
+    if 2 not in evidence.stage_results or not ladder or _no_speech(evidence, 2):
         return None
     by_level, highest, climbing = {}, 0, True
     for level in c2["levels"]:
@@ -375,7 +407,7 @@ def _sight_word(counted, evidence, config) -> SightWordSkill | None:
         if climbing:
             highest = level
     return SightWordSkill(
-        **_common(summarize(ladder), config),
+        **_common(ladder, config),
         by_level=SightWordByLevel(**by_level),
         highest_level_passed=highest,
         self_correction_count=evidence.sight_word_self_corrections,
@@ -385,14 +417,14 @@ def _sight_word(counted, evidence, config) -> SightWordSkill | None:
 def _nonword(counted, evidence, config) -> SkillScore | None:
     task = config["stage2"]["nonword_task"]
     results = [r for r in counted if r.stage_no == 2 and r.task_code == task]
-    if 2 not in evidence.stage_results or not results:
+    if 2 not in evidence.stage_results or not results or _no_speech(evidence, 2):
         return None
-    return SkillScore(**_common(summarize(results), config))
+    return SkillScore(**_common(results, config))
 
 
 def _connected_text(evidence, config) -> ConnectedTextSkill | None:
     passages = _stage3_passages(evidence)
-    if 3 not in evidence.stage_results or not passages:
+    if 3 not in evidence.stage_results or not passages or _no_speech(evidence, 3):
         return None
     usable = _usable(passages)
     words_read = sum(p.metrics.words_total for p in usable)
@@ -453,9 +485,10 @@ def _comprehension(counted, evidence, decision, config) -> ComprehensionSkill | 
     results = [r for r in counted if r.stage_no == 5]
     if 5 not in evidence.stage_results or not results:
         return None
-    s = summarize(results)
     return ComprehensionSkill(
-        **_common(s, config), status=str(decision.comprehension_status), n_correct=s.n_correct
+        **_common(results, config),
+        status=str(decision.comprehension_status),
+        n_correct=summarize(results).n_correct,
     )
 
 
@@ -482,7 +515,7 @@ def build_skill_profile(
         if s in evidence.stage_results
         and evidence.stage_results[s].outcome in (StageOutcome.PASS, StageOutcome.FAIL)
     ]
-    n_unscorable = sum(1 for r in counted if r.status is ResponseStatus.UNSCORABLE) + sum(
+    n_unscorable = sum(1 for r in counted if r.status is not ResponseStatus.SCORED) + sum(
         1 for p in evidence.passages if not p.metrics.usable
     )
     return SkillProfileSnapshot(
@@ -675,7 +708,7 @@ def _check_skills(s: SkillProfileSnapshot, outcomes: Mapping[int, str], config, 
         if obj.score is None and obj.confidence is not None:
             problems.append(f"skills.{name} has a confidence but no score")
         basis = obj.n_scorable
-        if obj.confidence != confidence_for(basis, obj.score, config):
+        if obj.confidence != confidence_for(basis, obj.score, config, obj.n_unreliable):
             problems.append(f"skills.{name}.confidence does not follow the confidence rule")
     for stage, name in ((2, "sight_word"), (3, "connected_text"), (4, "fluency")):
         obj = getattr(skills, name)

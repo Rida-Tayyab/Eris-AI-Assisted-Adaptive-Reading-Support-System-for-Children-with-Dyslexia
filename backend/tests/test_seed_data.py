@@ -59,8 +59,6 @@ def test_seed_content_is_valid(items, passages, config, real_words):
 def test_stage1_counts_per_task_match_the_config(items, config):
     core = Counter(i["task_code"] for i in items if i["pool"] == "core")
     assert {t: core[t] for t in config["stage1"]["task_order"]} == config["stage1"]["item_counts"]
-    reserve = sum(1 for i in items if i["pool"] == "reserve")
-    assert reserve >= config["stage1"]["extra_items_on_borderline"]
     assert sum(1 for i in items if i["pool"] == "practice") == 1
     assert sum(1 for i in items if i["pool"] == "mic_check") == 1
 
@@ -70,10 +68,8 @@ def test_stage2_counts_per_level_match_the_config(items, config):
     for level, task in level_tasks(config).items():
         pool = Counter(i["pool"] for i in items if i["task_code"] == task and i["level"] == level)
         assert pool["ladder"] == s2["words_per_level"], f"level {level}"
-        assert pool["spare"] >= s2["spare_words_per_level"], f"level {level}"
     nonwords = Counter(i["pool"] for i in items if i["task_code"] == nonword_task(config))
     assert nonwords["nonword"] == s2["nonword_items"]
-    assert nonwords["spare"] >= s2["spare_nonword_items"]
 
 
 def test_items_carry_stage_task_level_and_active_flag(items):

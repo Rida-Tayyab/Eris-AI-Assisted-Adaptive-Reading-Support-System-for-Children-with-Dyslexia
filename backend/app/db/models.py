@@ -220,7 +220,8 @@ class ItemResponse(Base):
     passage_id: Mapped[int | None] = mapped_column(ForeignKey("passages.id"))
     question_id: Mapped[int | None] = mapped_column(ForeignKey("comprehension_questions.id"))
     status: Mapped[ResponseStatus] = mapped_column(enum_column(ResponseStatus, "response_status"))
-    # Null when the answer was unscorable or skipped.
+    # Always set for item and question answers; null for a passage reading (measured in
+    # asr_json) and for rows stored with the old unscorable or skipped status.
     correct: Mapped[bool | None] = mapped_column(Boolean)
     response_time_ms: Mapped[int | None] = mapped_column(Integer)
     attempt_no: Mapped[int] = mapped_column(

@@ -22,7 +22,12 @@ from typing import Dict, List
 
 # error_type -> list of pedagogically eligible intervention ids.
 ELIGIBLE_INTERVENTIONS: Dict[str, List[str]] = {
-    "phonological_substitution": ["phoneme_audio_cue", "syllable_highlight"],
+    # Order here matches evidence_priors.py's current starting rank (syllable_highlight
+    # first per the 2026-12-02 team override, not the cited table's own rank-1 pick -
+    # see the note in evidence_priors.py for why). Ties/initial selection are not broken
+    # by this list's order (selector.py breaks them randomly), so this ordering is
+    # documentation only, kept consistent with the priors on purpose.
+    "phonological_substitution": ["syllable_highlight", "phoneme_audio_cue"],
     "visual_reversal": ["letter_anchoring", "spacing"],
     "whole_word_guessing": ["morpheme_highlight", "spacing", "sentence_shortening"],
     "hesitation": ["pronunciation_playback", "syllable_highlight", "sentence_shortening", "font_size_increase"],

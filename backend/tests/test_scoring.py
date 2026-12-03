@@ -1,4 +1,6 @@
-"""Unit tests for item scoring and the response-status model (D2-1). No DB, no ASR."""
+"""Unit tests for item scoring and the response-status model (D2-1, ASM-2). No DB, no ASR.
+
+Every answer is scored: correct or wrong. No response is wrong, with reason no_response."""
 import os
 import subprocess
 import sys
@@ -9,14 +11,14 @@ import pytest
 from app.assessment.scoring import (
     ItemPool,
     ItemResult,
+    ScoreReason,
     SpeechInput,
     SpeechWord,
-    UnscorableReason,
     Verdict,
+    is_unreliable,
     make_item_result,
     score_speech_response,
     score_tap_response,
-    should_retry,
     skill_for_task,
     summarize,
     summarize_by_skill,
@@ -27,9 +29,7 @@ from app.config import load_config
 from app.db.enums import ResponseStatus
 
 CFG = load_config()
-MIN_CONF = CFG["asr"]["min_confidence"]
-MIN_MS = CFG["asr"]["min_audio_ms"]
-MAX_RETRIES = CFG["stage1"]["max_retries_per_item"]
+NO_RESPONSE = ScoreReason.NO_RESPONSE
 
 
 def speech(word="sun", *, conf=0.9, duration_ms=800, noise=False) -> SpeechInput:
@@ -62,38 +62,58 @@ def result(
         correct=correct if status == ResponseStatus.SCORED else None,
         response_time_ms=response_time_ms,
         attempt_no=attempt_no,
-        unscorable_reason=reason,
+        reason=reason,
     )
 
 
-# --- tap scoring -------------------------------------------------------------------------------
+def legacy(**kw) -> ItemResult:
+    """A row stored before every answer was scored (old 'unscorable' status)."""
+    return result(status=ResponseStatus("unscorable"), **kw)
 
 
-def test_tap_correct():
+# --- the six required cases (ASM-2) ------------------------------------------------------------
+
+
+def test_correct_speech_answer():
+    v = score_speech_response("sun", [], speech("sun"), CFG)
+    assert (v.status, v.correct, v.reason) == (ResponseStatus.SCORED, True, None)
+
+
+def test_wrong_speech_answer():
+    v = score_speech_response("sun", [], speech("sin"), CFG)
+    assert (v.status, v.correct, v.reason) == (ResponseStatus.SCORED, False, None)
+    assert v.said_word == "sin"
+
+
+def test_no_speech_response_is_wrong_with_reason_no_response():
+    silent = SpeechInput(words=[], speech_duration_ms=0, noise_flag=False)
+    v = score_speech_response("sun", [], silent, CFG)
+    assert (v.status, v.correct, v.reason) == (ResponseStatus.SCORED, False, NO_RESPONSE)
+
+
+def test_correct_tap():
     v = score_tap_response("b", "b")
-    assert (v.status, v.correct) == (ResponseStatus.SCORED, True)
+    assert (v.status, v.correct, v.reason) == (ResponseStatus.SCORED, True, None)
     assert v.chosen_option == "b"
 
 
-def test_tap_wrong_is_scored_incorrect():
+def test_wrong_tap():
     v = score_tap_response("b", "d")
-    assert (v.status, v.correct) == (ResponseStatus.SCORED, False)
+    assert (v.status, v.correct, v.reason) == (ResponseStatus.SCORED, False, None)
 
 
 @pytest.mark.parametrize("chosen", [None, ""])
-def test_tap_no_choice_is_skipped(chosen):
+def test_no_tap_is_wrong_with_reason_no_response(chosen):
     v = score_tap_response("b", chosen)
-    assert v.status == ResponseStatus.SKIPPED
-    assert v.correct is None
-    assert v.unscorable_reason is None
+    assert (v.status, v.correct, v.reason) == (ResponseStatus.SCORED, False, NO_RESPONSE)
+    assert v.chosen_option is None
 
 
 # --- speech scoring ----------------------------------------------------------------------------
 
 
-def test_speech_exact_match():
+def test_speech_exact_match_keeps_word_and_confidence():
     v = score_speech_response("sun", [], speech("sun"), CFG)
-    assert (v.status, v.correct) == (ResponseStatus.SCORED, True)
     assert v.said_word == "sun"
     assert v.asr_confidence == pytest.approx(0.9)
 
@@ -101,12 +121,6 @@ def test_speech_exact_match():
 def test_speech_accepted_variant():
     v = score_speech_response("gray", ["grey"], speech("grey"), CFG)
     assert v.correct is True
-
-
-def test_speech_wrong_word_is_incorrect_not_unscorable():
-    v = score_speech_response("sun", [], speech("sin"), CFG)
-    assert (v.status, v.correct) == (ResponseStatus.SCORED, False)
-    assert v.said_word == "sin"
 
 
 @pytest.mark.parametrize("said", ["SUN", "  Sun ", "sun.", "Sun!", "'sun'"])
@@ -118,62 +132,34 @@ def test_speech_expected_word_is_also_normalised():
     assert score_speech_response("Sun", ["SUNNY."], speech("sunny"), CFG).correct is True
 
 
-def test_speech_silence_is_unscorable_no_speech():
-    silent = SpeechInput(words=[], speech_duration_ms=0, noise_flag=False)
-    v = score_speech_response("sun", [], silent, CFG)
-    assert v.status == ResponseStatus.UNSCORABLE
-    assert v.unscorable_reason == UnscorableReason.NO_SPEECH
-    assert v.correct is None
+@pytest.mark.parametrize("duration_ms", [0, 50, 120, 299])
+def test_a_short_answer_is_judged_like_any_other(duration_ms):
+    """A quick correct word is correct, however short (no time limit in scoring)."""
+    right = score_speech_response("at", [], speech("at", duration_ms=duration_ms), CFG)
+    assert (right.status, right.correct, right.reason) == (ResponseStatus.SCORED, True, None)
+    wrong = score_speech_response("at", [], speech("it", duration_ms=duration_ms), CFG)
+    assert (wrong.correct, wrong.reason) == (False, None)
 
 
-def test_speech_words_but_zero_duration_is_no_speech():
-    v = score_speech_response("sun", [], speech("sun", duration_ms=0), CFG)
-    assert v.unscorable_reason == UnscorableReason.NO_SPEECH
+@pytest.mark.parametrize("conf", [0.05, 0.3, 0.99])
+def test_speech_confidence_does_not_change_the_verdict(conf):
+    v = score_speech_response("sun", [], speech("sun", conf=conf), CFG)
+    assert (v.status, v.correct) == (ResponseStatus.SCORED, True)
+    assert v.asr_confidence == pytest.approx(conf)
 
 
-def test_speech_too_short():
-    v = score_speech_response("sun", [], speech("sun", duration_ms=MIN_MS - 1), CFG)
-    assert v.status == ResponseStatus.UNSCORABLE
-    assert v.unscorable_reason == UnscorableReason.TOO_SHORT
+def test_speech_noise_flag_does_not_change_the_verdict_but_is_kept():
+    right = score_speech_response("sun", [], speech("sun", noise=True), CFG)
+    assert (right.correct, right.noise_flag) == (True, True)
+    wrong = score_speech_response("sun", [], speech("sin", noise=True), CFG)
+    assert (wrong.correct, wrong.noise_flag) == (False, True)
+    assert score_speech_response("sun", [], speech("sun"), CFG).noise_flag is False
 
 
-def test_speech_exactly_min_duration_is_scored():
-    v = score_speech_response("sun", [], speech("sun", duration_ms=MIN_MS), CFG)
-    assert v.status == ResponseStatus.SCORED
-
-
-def test_speech_confidence_just_below_threshold_is_unscorable():
-    v = score_speech_response("sun", [], speech("sun", conf=MIN_CONF - 0.01), CFG)
-    assert v.status == ResponseStatus.UNSCORABLE
-    assert v.unscorable_reason == UnscorableReason.LOW_CONFIDENCE
-    assert v.correct is None
-
-
-def test_speech_confidence_exactly_at_threshold_is_scored():
-    v = score_speech_response("sun", [], speech("sun", conf=MIN_CONF), CFG)
-    assert v.status == ResponseStatus.SCORED
-
-
-def test_speech_noise_flag_is_unscorable():
-    v = score_speech_response("sun", [], speech("sun", noise=True), CFG)
-    assert v.status == ResponseStatus.UNSCORABLE
-    assert v.unscorable_reason == UnscorableReason.NOISY_AUDIO
-
-
-def test_unscorable_wrong_looking_word_is_never_marked_incorrect():
-    v = score_speech_response("sun", [], speech("zzz", conf=0.1), CFG)
-    assert v.correct is None
-
-
-def test_speech_thresholds_come_from_config_not_code():
-    strict = {"asr": {**CFG["asr"], "min_audio_ms": 1500, "min_confidence": 0.95}}
-    assert score_speech_response("sun", [], speech("sun"), strict).unscorable_reason == (
-        UnscorableReason.TOO_SHORT
-    )
-    lenient = {"asr": {**CFG["asr"], "min_audio_ms": 10, "min_confidence": 0.1}}
-    assert score_speech_response("sun", [], speech("sun", conf=0.2), lenient).status == (
-        ResponseStatus.SCORED
-    )
+def test_a_misheard_word_with_low_confidence_is_wrong_and_keeps_its_confidence():
+    """The recogniser's doubt is stored as a reliability note, not used to skip the answer."""
+    v = score_speech_response("cat", [], speech("cap", conf=0.2), CFG)
+    assert (v.correct, v.said_word, v.asr_confidence) == (False, "cap", pytest.approx(0.2))
 
 
 def test_speech_extra_filler_word_still_matches_target():
@@ -212,21 +198,38 @@ def test_speech_trailing_filler_is_ignored():
     assert v.correct is True
 
 
-def test_speech_too_many_words_is_unscorable():
-    limit = CFG["asr"]["max_transcript_words"]
-    spoken = said(*[("cat", 0.9)] * limit, ("sun", 0.9))
-    v = score_speech_response("sun", [], spoken, CFG)
-    assert (v.correct, v.unscorable_reason) == (None, UnscorableReason.TOO_MANY_WORDS)
+def test_sounding_a_word_out_then_saying_it_is_correct():
+    """Blending (1A): "c ... a ... t ... cat" lands on the right word."""
+    spoken = said(("c", 0.9), ("a", 0.9), ("t", 0.9), ("cat", 0.9))
+    v = score_speech_response("cat", [], spoken, CFG)
+    assert (v.status, v.correct, v.said_word) == (ResponseStatus.SCORED, True, "cat")
 
 
-def test_speech_fillers_do_not_count_towards_the_word_limit():
+def test_sounding_out_without_saying_the_word_is_wrong():
+    v = score_speech_response("cat", [], said(("c", 0.9), ("a", 0.9), ("t", 0.9)), CFG)
+    assert (v.correct, v.said_word, v.reason) == (False, "t", None)
+
+
+@pytest.mark.parametrize("times", [2, 4, 8])
+def test_repeating_the_right_word_is_correct(times):
+    """Repetition is an error type for the error profile, not a wrong answer."""
+    v = score_speech_response("cat", [], said(*[("cat", 0.9)] * times), CFG)
+    assert v.correct is True
+
+
+def test_many_words_before_the_right_one_are_not_held_against_it():
+    spoken = said(*[("cat", 0.9)] * 6, ("sun", 0.9))
+    assert score_speech_response("sun", [], spoken, CFG).correct is True
+
+
+def test_speech_fillers_are_ignored_however_many():
     spoken = said(*[("um", 0.9)] * 5, ("sun", 0.9))
     assert score_speech_response("sun", [], spoken, CFG).correct is True
 
 
-def test_speech_only_fillers_is_no_speech():
+def test_speech_only_fillers_is_no_response():
     v = score_speech_response("sun", [], said(("um", 0.9), ("uh", 0.9)), CFG)
-    assert v.unscorable_reason == UnscorableReason.NO_SPEECH
+    assert (v.correct, v.reason) == (False, NO_RESPONSE)
 
 
 def test_speech_filler_that_is_the_answer_is_still_judged():
@@ -238,66 +241,85 @@ def test_speech_unclear_filler_does_not_hide_a_clear_answer():
     assert (v.correct, v.asr_confidence) == (True, pytest.approx(0.9))
 
 
-def test_speech_clear_filler_does_not_rescue_an_unclear_answer():
-    v = score_speech_response("sun", [], said(("um", 0.9), ("sun", 0.2)), CFG)
-    assert v.unscorable_reason == UnscorableReason.LOW_CONFIDENCE
+# --- guessing (whole_word_guessing) -----------------------------------------------------------
 
 
-# --- retry -------------------------------------------------------------------------------------
+@pytest.mark.parametrize(
+    ("words", "correct"),
+    [(("bat", "cat", "mat", "hat"), True), (("bat", "mat"), False), (("bat", "cat", "mat"), False)],
+)
+def test_trying_several_different_words_is_guessing(words, correct):
+    v = score_speech_response("hat", [], said(*[(w, 0.8) for w in words]), CFG)
+    assert v.correct is correct
+    wrong = tuple(w for w in words if w != "hat")
+    assert (v.guessed_words, v.guess_confidence) == (wrong, pytest.approx(0.8))
 
 
-def test_retry_after_first_unscorable():
-    r = result(status=ResponseStatus.UNSCORABLE, reason=UnscorableReason.NO_SPEECH)
-    assert should_retry(r, CFG) is True
+@pytest.mark.parametrize(
+    "words",
+    [
+        ("c", "a", "t", "cat"),  # sounding out
+        ("ca", "at", "cat"),  # pieces of the word
+        ("cat", "cat", "cat"),  # repetition
+        ("cot", "cat"),  # one wrong word, then corrected
+        ("cot", "cot", "cat"),  # the same wrong word twice is one try
+        ("um", "uh", "cat"),  # fillers
+        ("dog",),  # one wrong word
+    ],
+)
+def test_sounding_out_repeating_and_self_correcting_are_not_guessing(words):
+    v = score_speech_response("cat", [], said(*[(w, 0.9) for w in words]), CFG)
+    assert (v.guessed_words, v.guess_confidence) == ((), None)
 
 
-def test_no_retry_after_limit_reached():
-    r = result(
-        status=ResponseStatus.UNSCORABLE,
-        reason=UnscorableReason.NO_SPEECH,
-        attempt_no=MAX_RETRIES + 1,
-    )
-    assert should_retry(r, CFG) is False
+def test_an_accepted_variant_is_not_a_wrong_try():
+    v = score_speech_response("colour", ["color"], said(("color", 0.9), ("colour", 0.9)), CFG)
+    assert v.guessed_words == ()
 
 
-@pytest.mark.parametrize("status", [ResponseStatus.SCORED, ResponseStatus.SKIPPED])
-def test_no_retry_unless_unscorable(status):
-    assert should_retry(result(status=status), CFG) is False
+def test_the_guessing_threshold_comes_from_config():
+    cfg = {**CFG, "guessing": {**CFG["guessing"], "min_distinct_wrong_words": 3}}
+    spoken = said(("bat", 0.9), ("mat", 0.9), ("hat", 0.9))
+    assert score_speech_response("hat", [], spoken, cfg).guessed_words == ()
+    assert score_speech_response("hat", [], spoken, CFG).guessed_words == ("bat", "mat")
 
 
-def test_retry_limit_is_read_from_config():
-    def attempt(n):
-        return result(
-            status=ResponseStatus.UNSCORABLE, reason=UnscorableReason.NOISY_AUDIO, attempt_no=n
-        )
-
-    assert should_retry(attempt(1), {"stage1": {"max_retries_per_item": 0}}) is False
-    two = {"stage1": {"max_retries_per_item": 2}}
-    assert [should_retry(attempt(n), two) for n in (1, 2, 3)] == [True, True, False]
+# --- reliability notes -------------------------------------------------------------------------
 
 
-def test_retry_succeeds_earlier_attempt_kept_but_excluded_from_score():
-    first = result(
-        status=ResponseStatus.UNSCORABLE, reason=UnscorableReason.LOW_CONFIDENCE, attempt_no=1
-    )
-    second = result(correct=True, attempt_no=2)
-    s = summarize([first, second])
-    assert (s.n_scorable, s.n_correct, s.n_unscorable, s.n_skipped) == (1, 1, 0, 0)
+@pytest.mark.parametrize(
+    ("conf", "noise", "expected"),
+    [(0.9, False, False), (0.2, False, True), (0.9, True, True), (None, False, False)],
+)
+def test_noisy_or_low_confidence_answers_are_unreliable(conf, noise, expected):
+    r = result(correct=False)
+    r = ItemResult(**{**r.__dict__, "asr_confidence": conf, "noise_flag": noise})
+    assert is_unreliable(r, CFG) is expected
+
+
+def test_an_old_unscored_row_is_never_unreliable():
+    r = legacy()
+    r = ItemResult(**{**r.__dict__, "noise_flag": True})
+    assert is_unreliable(r, CFG) is False
+
+
+# --- which result counts -----------------------------------------------------------------------
+
+
+def test_an_old_unscored_row_is_kept_out_of_the_score():
+    s = summarize([legacy(attempt_no=1), result(correct=True, attempt_no=2)])
+    assert (s.n_scorable, s.n_correct, s.n_unscorable) == (1, 1, 0)
     assert s.score == 1.0
 
 
-def test_two_unscorable_in_a_row_excluded_and_counted_once():
-    a1 = result(status=ResponseStatus.UNSCORABLE, reason=UnscorableReason.NO_SPEECH, attempt_no=1)
-    a2 = result(status=ResponseStatus.UNSCORABLE, reason=UnscorableReason.NO_SPEECH, attempt_no=2)
-    s = summarize([a1, a2])
+def test_only_old_unscored_rows_give_no_score():
+    s = summarize([legacy(attempt_no=1), legacy(attempt_no=2)])
     assert (s.n_scorable, s.n_unscorable) == (0, 1)
     assert s.score is None
 
 
 def test_attempt_order_in_input_does_not_matter():
-    first = result(status=ResponseStatus.UNSCORABLE, reason=UnscorableReason.NO_SPEECH)
-    second = result(correct=False, attempt_no=2)
-    assert summarize([second, first]).n_scorable == 1
+    assert summarize([result(correct=False, attempt_no=2), legacy()]).n_scorable == 1
 
 
 @pytest.mark.parametrize("reverse", [False, True])
@@ -308,15 +330,19 @@ def test_later_stage_run_counts_whatever_the_input_order(reverse):
 
 
 @pytest.mark.parametrize("reverse", [False, True])
-def test_unscorable_repeat_does_not_replace_a_scored_answer(reverse):
-    rs = [
-        result(stage_run_id=1, correct=True),
-        result(
-            stage_run_id=2, status=ResponseStatus.UNSCORABLE, reason=UnscorableReason.NO_SPEECH
-        ),
-    ]
+def test_an_old_unscored_row_does_not_replace_a_scored_answer(reverse):
+    rs = [result(stage_run_id=1, correct=True), legacy(stage_run_id=2)]
     s = summarize(rs[::-1] if reverse else rs)
     assert (s.n_scorable, s.n_correct, s.n_unscorable) == (1, 1, 0)
+
+
+def test_no_response_counts_as_a_wrong_answer_in_the_score():
+    rs = [
+        result(item_id=1, correct=True),
+        result(item_id=2, correct=False, reason=NO_RESPONSE),
+    ]
+    s = summarize(rs)
+    assert (s.n_scorable, s.n_correct, s.n_unscorable, s.score) == (2, 1, 0, 0.5)
 
 
 # --- skill mapping -----------------------------------------------------------------------------
@@ -358,32 +384,28 @@ def test_stage1_skill_names_follow_the_config():
     assert skill_for_task("1A", cfg) == "renamed"
 
 
+
 # --- summarize ---------------------------------------------------------------------------------
 
 
-def test_summarize_mixed_statuses():
+def test_summarize_mixed_results():
     rs = [
         result(item_id=1, correct=True, response_time_ms=1000),
         result(item_id=2, correct=False, response_time_ms=3000),
-        result(item_id=3, status=ResponseStatus.UNSCORABLE, reason=UnscorableReason.NO_SPEECH),
-        result(item_id=4, status=ResponseStatus.SKIPPED, response_time_ms=None),
+        result(item_id=3, correct=False, reason=NO_RESPONSE, response_time_ms=None),
+        legacy(item_id=4),
         result(item_id=5, correct=True, response_time_ms=2000),
     ]
     s = summarize(rs)
-    assert s.n_scorable == 3
+    assert s.n_scorable == 4
     assert s.n_correct == 2
     assert s.n_unscorable == 1
-    assert s.n_skipped == 1
-    assert s.score == pytest.approx(2 / 3)
+    assert s.score == pytest.approx(2 / 4)
     assert s.mean_response_time_ms == pytest.approx(2000)
 
 
 def test_summarize_zero_scorable_gives_none_not_zero():
-    rs = [
-        result(item_id=1, status=ResponseStatus.UNSCORABLE, reason=UnscorableReason.TOO_SHORT),
-        result(item_id=2, status=ResponseStatus.SKIPPED),
-    ]
-    s = summarize(rs)
+    s = summarize([legacy(item_id=1), legacy(item_id=2, response_time_ms=None)])
     assert s.n_scorable == 0
     assert s.score is None
     assert s.mean_response_time_ms is None
@@ -391,7 +413,7 @@ def test_summarize_zero_scorable_gives_none_not_zero():
 
 def test_summarize_empty():
     s = summarize([])
-    assert (s.n_scorable, s.n_unscorable, s.n_skipped) == (0, 0, 0)
+    assert (s.n_scorable, s.n_unscorable) == (0, 0)
     assert s.score is None
 
 
@@ -415,14 +437,13 @@ def test_summarize_by_task_code():
         result(item_id=1, task_code="1A", correct=True),
         result(item_id=2, task_code="1A", correct=False),
         result(item_id=3, task_code="1B", correct=True),
-        result(item_id=4, task_code="1C", status=ResponseStatus.SKIPPED),
+        result(item_id=4, task_code="1C", correct=False, reason=NO_RESPONSE),
     ]
     by = summarize_by_task(rs)
     assert set(by) == {"1A", "1B", "1C"}
     assert by["1A"].score == pytest.approx(0.5)
     assert by["1B"].score == 1.0
-    assert by["1C"].score is None
-    assert by["1C"].n_skipped == 1
+    assert (by["1C"].score, by["1C"].n_scorable) == (0.0, 1)
 
 
 def test_summarize_by_skill_groups_sight_word_levels():
@@ -439,13 +460,8 @@ def test_summarize_by_skill_groups_sight_word_levels():
     assert by["nonword"].score == 1.0
 
 
-def test_retry_dedup_applies_within_groups():
-    first = result(
-        item_id=7,
-        task_code="1A",
-        status=ResponseStatus.UNSCORABLE,
-        reason=UnscorableReason.NOISY_AUDIO,
-    )
+def test_dedup_applies_within_groups():
+    first = legacy(item_id=7, task_code="1A")
     second = result(item_id=7, task_code="1A", correct=True, attempt_no=2)
     by = summarize_by_task([first, second])
     assert (by["1A"].n_scorable, by["1A"].n_unscorable) == (1, 0)
@@ -466,6 +482,14 @@ def test_make_item_result_from_scored_verdict():
     assert r.item_id == 3
 
 
+def test_make_item_result_keeps_the_no_response_reason():
+    r = make_item_result(
+        score_tap_response("b", None), item_id=3, stage_run_id=1, task_code="1B", stage_no=1,
+        level=None, response_time_ms=None,
+    )
+    assert (r.status, r.correct, r.reason) == (ResponseStatus.SCORED, False, NO_RESPONSE)
+
+
 def test_item_result_correct_must_be_none_unless_scored():
     with pytest.raises(ValueError, match="correct"):
         ItemResult(
@@ -474,11 +498,10 @@ def test_item_result_correct_must_be_none_unless_scored():
             task_code="1D",
             stage_no=1,
             level=None,
-            status=ResponseStatus.UNSCORABLE,
+            status=ResponseStatus("unscorable"),
             correct=False,
             response_time_ms=None,
             attempt_no=1,
-            unscorable_reason=UnscorableReason.NO_SPEECH,
         )
 
 
@@ -497,19 +520,19 @@ def test_item_result_scored_requires_a_verdict():
         )
 
 
-def test_item_result_unscorable_requires_reason():
+@pytest.mark.parametrize("correct", [True, None])
+def test_a_reason_needs_a_wrong_answer(correct):
     with pytest.raises(ValueError, match="reason"):
-        ItemResult(
-            item_id=1,
-            stage_run_id=1,
-            task_code="1D",
-            stage_no=1,
-            level=None,
-            status=ResponseStatus.UNSCORABLE,
-            correct=None,
-            response_time_ms=None,
-            attempt_no=1,
-        )
+        result(correct=correct, reason=NO_RESPONSE, status=(
+            ResponseStatus.SCORED if correct else ResponseStatus("unscorable")
+        ))
+
+
+@pytest.mark.parametrize("status", ["unscorable", "skipped"])
+def test_old_statuses_still_load(status):
+    """Rows stored before every answer was scored keep loading (no migration)."""
+    r = result(status=ResponseStatus(status))
+    assert (r.status.value, r.correct) == (status, None)
 
 
 def test_row_for_scored_speech_response():
@@ -531,20 +554,31 @@ def test_row_for_scored_speech_response():
     assert row["asr_json"]["asr_model"] == "test-asr"
     assert row["asr_json"]["pipeline_version"] == "0.0"
     assert row["asr_json"]["asr_confidence"] == pytest.approx(0.9)
+    assert "noise_flag" not in row["asr_json"]  # stored only when set
+    assert row["events_json"] is None
 
 
-def test_row_for_unscorable_keeps_reason_and_no_verdict():
+def test_row_keeps_the_noise_flag_as_a_reliability_note():
     v = score_speech_response("sun", [], speech("sun", noise=True), CFG)
     r = make_item_result(
         v, item_id=5, stage_run_id=1, task_code="1D", stage_no=1, level=None,
-        response_time_ms=None, attempt_no=1
+        response_time_ms=1200,
     )
-    row = to_item_response_row(
-        r, asr_provenance={"asr_model": "test-asr", "pipeline_version": "0.0"}
+    assert r.noise_flag is True
+    row = to_item_response_row(r, asr_provenance={"asr_model": "m", "pipeline_version": "0"})
+    assert (row["correct"], row["asr_json"]["noise_flag"]) == (True, True)
+
+
+def test_row_for_no_speech_is_wrong_with_reason_in_events_json():
+    silent = SpeechInput(words=[], speech_duration_ms=0)
+    r = make_item_result(
+        score_speech_response("sun", [], silent, CFG), item_id=5, stage_run_id=1,
+        task_code="1D", stage_no=1, level=None, response_time_ms=None,
     )
-    assert row["status"] == ResponseStatus.UNSCORABLE
-    assert row["correct"] is None
-    assert row["events_json"]["unscorable_reason"] == "noisy_audio"
+    row = to_item_response_row(r)
+    assert (row["status"], row["correct"]) == (ResponseStatus.SCORED, False)
+    assert row["events_json"] == {"reason": "no_response"}
+    assert row["asr_json"] is None  # nothing was heard, so no ASR data or provenance needed
 
 
 def test_row_for_tap_response_has_no_asr_json():
@@ -577,7 +611,7 @@ def test_row_keeps_a_non_core_pool_so_the_state_machine_limits_survive_storage()
     assert to_item_response_row(r)["events_json"]["pool"] == "extra"
 
 
-def test_row_for_skipped_and_silent_needs_no_provenance():
+def test_row_for_no_tap_is_scored_wrong_and_needs_no_provenance():
     r = make_item_result(
         score_tap_response("b", None),
         item_id=2,
@@ -589,7 +623,8 @@ def test_row_for_skipped_and_silent_needs_no_provenance():
         attempt_no=1,
     )
     row = to_item_response_row(r)
-    assert row["status"] == ResponseStatus.SKIPPED
+    assert (row["status"], row["correct"]) == (ResponseStatus.SCORED, False)
+    assert row["events_json"] == {"reason": "no_response"}
     assert row["asr_json"] is None
 
 
@@ -642,5 +677,5 @@ def test_scoring_imports_no_database_or_speech_layer():
 
 
 def test_verdict_is_plain_data():
-    v = Verdict(status=ResponseStatus.SKIPPED)
-    assert v.correct is None
+    v = Verdict(status=ResponseStatus.SCORED, correct=False)
+    assert v.reason is None

@@ -4,7 +4,9 @@ Each scripted session is driven through the real D2-2 state machine (`next_actio
 builder turns its decision and evidence into the three outputs. A script maps a task code to the
 answers given to that task's items, in the order they are served:
 
-    "c" correct, "w" wrong, "u" unscorable, "s" skipped
+    "c" correct, "w" wrong, "n" no response (scored wrong, reason no_response)
+    "u", "s"         an answer stored before every answer was scored (old unscorable / skipped
+                     status): it must load but never count
     "w:d"            a wrong tap / choice that picked "d"
     "w@hesitation"   a wrong answer with a classified error event (confidence 0.9)
     "c@hesitation~"  the same, but a low-confidence event (0.3), which must not be counted
@@ -45,33 +47,34 @@ from app.assessment.profile_models import (
     SchemaModels,
     profile_json_schema,
 )
-from app.assessment.scoring import ItemPool, ItemResult, UnscorableReason
+from app.assessment.scoring import ItemPool, ItemResult, ScoreReason
 from app.assessment.state_machine import (
+    AssessmentOutcome,
     AssessmentState,
     Decision,
-    ExtraReason,
     Finish,
     PassageMetrics,
-    RepeatMicCheck,
-    ServeExtraItems,
     ServeItems,
     StageComplete,
     StageResult,
+    StopReason,
     next_action,
 )
 from app.config import load_config
-from app.db.enums import ErrorType, ResponseStatus
+from app.db.enums import ErrorType, ResponseStatus, StageOutcome
 
 BASE = load_config()
 FIXTURES = Path(__file__).resolve().parent / "fixtures" / "profiles"
 FINISHED = datetime(2026, 11, 24, 10, 13, 5, tzinfo=UTC)
 CHILD = ChildInfo(child_id="child-1", grade=2, age_months=91)
 
+LEGACY_UNSCORABLE = ResponseStatus("unscorable")  # only in rows stored before ASM-2
 ANSWERS = {
     "c": (ResponseStatus.SCORED, True),
     "w": (ResponseStatus.SCORED, False),
-    "u": (ResponseStatus.UNSCORABLE, None),
-    "s": (ResponseStatus.SKIPPED, None),
+    "n": (ResponseStatus.SCORED, False),
+    "u": (LEGACY_UNSCORABLE, None),
+    "s": (ResponseStatus("skipped"), None),
 }
 # Targets for tap and choice items, by task, cycled in serving order.
 TARGETS = {"1B": ["3"], "1C": ["sh", "m", "t"], "1E": ["b", "p", "d", "q"]}
@@ -152,17 +155,13 @@ def drive(script: dict, extra_events: list[ErrorEvent] = (), cfg=None, grade=CHI
     targets: dict[int, str] = {}
     events: list[ErrorEvent] = list(extra_events)
     served_per_task: dict[str, int] = {}
-    repeats = 0
 
-    def serve(task, count, level, pool, extra_for, replacement=False):
+    def serve(task, count, level, pool):
         for _ in range(count):
             assert queues.get(task), f"script has no more answers for {task}"
             answer = queues[task].pop(0)
             if task == "S3":
-                metrics = replace(
-                    answer.metrics, extra_for_stage=extra_for, is_replacement=replacement
-                )
-                readings.append(replace(answer, metrics=metrics))
+                readings.append(answer)
                 continue
             stage = {"S5": 5}.get(task) or int(task[0])
             item_id = len(results) + 1
@@ -174,21 +173,19 @@ def drive(script: dict, extra_events: list[ErrorEvent] = (), cfg=None, grade=CHI
             if task in TARGETS:
                 target = TARGETS[task][n % len(TARGETS[task])]
                 targets[item_id] = target
-                if status is ResponseStatus.SCORED:
+                if status is ResponseStatus.SCORED and mark != "n":
                     chosen = target if correct else (chosen or "x")
             results.append(
                 ItemResult(
                     item_id=item_id,
-                    stage_run_id=stage * 10 + (repeats if stage == 1 else 0),
+                    stage_run_id=stage * 10,
                     task_code=task,
                     stage_no=stage,
                     level=level,
                     status=status,
                     correct=correct,
-                    response_time_ms=RESPONSE_MS if status is ResponseStatus.SCORED else None,
-                    unscorable_reason=(
-                        UnscorableReason.NO_SPEECH if status is ResponseStatus.UNSCORABLE else None
-                    ),
+                    response_time_ms=RESPONSE_MS if mark in "cw" else None,
+                    reason=ScoreReason.NO_RESPONSE if mark == "n" else None,
                     chosen_option=chosen if task in TAP_TASKS and chosen else None,
                     pool=pool,
                 )
@@ -210,23 +207,18 @@ def drive(script: dict, extra_events: list[ErrorEvent] = (), cfg=None, grade=CHI
             results=tuple(results),
             passages=tuple(r.metrics for r in readings),
             stage_results=dict(stage_results),
-            stage1_repeats=repeats,
         )
         action = next_action(state, cfg)
         match action:
             case ServeItems():
-                serve(action.task_code, action.count, action.level, ItemPool.CORE, None)
-            case ServeExtraItems():
-                replacement = action.reason is ExtraReason.REPLACEMENT
-                pool = ItemPool.SPARE if replacement else ItemPool.EXTRA
-                serve(
-                    action.task_code, action.count, action.level, pool, action.stage, replacement
-                )
-            case RepeatMicCheck():
-                repeats += 1
+                serve(action.task_code, action.count, action.level, ItemPool.CORE)
             case StageComplete():
+                reason = action.detail.get("reason")
                 stage_results[action.stage] = StageResult(
-                    action.outcome, action.score, action.borderline, action.extra_items_used
+                    action.outcome,
+                    action.score,
+                    action.borderline,
+                    StopReason(reason) if reason else None,
                 )
             case Finish():
                 durations = {s: 60_000 + 1_000 * s for s in stage_results if s != 4}
@@ -417,6 +409,7 @@ def test_emerging_decoder_values_by_hand():
         "n_unscorable": 0,
         "confidence": "low",
         "mean_response_time_ms": RESPONSE_MS,
+        "n_unreliable": 0,
     }
     assert s.skills.letter_sound.score == 0.333
     assert s.skills.letter_sound.confidence == "medium"
@@ -521,29 +514,125 @@ def test_skill_confidence_follows_item_counts():
     assert s.connected_text.confidence == "high"  # 100 words read
 
 
+# --- Reliability: misheard answers lower the confidence, never the score -----------------------
+
+
+@pytest.mark.parametrize(
+    ("n", "unreliable", "expected"),
+    [(12, 0, "high"), (12, 3, "high"), (12, 4, "medium"), (4, 2, "low"), (2, 2, "low")],
+)
+def test_too_many_unreliable_answers_lower_the_confidence_one_step(n, unreliable, expected):
+    # reliability.max_unreliable_share is 0.25: 3 of 12 is not more than that, 4 of 12 is.
+    assert confidence_for(n, 0.5, BASE, unreliable) == expected
+
+
+def test_the_reliability_share_comes_from_config():
+    cfg = make_cfg({"reliability.max_unreliable_share": 0.5})
+    assert confidence_for(12, 0.5, cfg, 4) == "high"
+
+
+def _misheard(session: Session, task_codes: set[str], **fields) -> Session:
+    results = tuple(
+        replace(r, **fields) if r.task_code in task_codes else r for r in session.evidence.results
+    )
+    return Session(session.decision, replace(session.evidence, results=results))
+
+
+@pytest.mark.parametrize(
+    "fields", [{"noise_flag": True}, {"asr_confidence": 0.2}], ids=["noisy", "low_confidence"]
+)
+def test_misheard_sight_words_lower_that_skill_confidence_only(fields):
+    script, events = SESSIONS["independent_reader_good"]
+    plain = build(drive(script, events))
+    misheard = build(_misheard(drive(script, events), {"2A", "2B"}, **fields))
+    validate_profiles(misheard, BASE)  # the validator recomputes the lowered confidence
+    before, after = plain.skill_profile.skills, misheard.skill_profile.skills
+    assert (before.sight_word.confidence, after.sight_word.confidence) == ("high", "medium")
+    assert after.sight_word.n_unreliable == 6
+    assert after.sight_word.score == before.sight_word.score  # the verdicts are unchanged
+    assert after.nonword == before.nonword
+    assert misheard.learner_profile.reading_profile == plain.learner_profile.reading_profile
+
+
+def test_a_snapshot_with_a_confidence_that_ignores_unreliable_answers_is_rejected():
+    script, events = SESSIONS["independent_reader_good"]
+    p = build(_misheard(drive(script, events), {"2A", "2B"}, noise_flag=True))
+    word = p.skill_profile.skills.sight_word.model_copy(update={"confidence": "high"})
+    skills = p.skill_profile.skills.model_copy(update={"sight_word": word})
+    broken = p.model_copy(
+        update={"skill_profile": p.skill_profile.model_copy(update={"skills": skills})}
+    )
+    with pytest.raises(ProfileConsistencyError):
+        validate_profiles(broken, BASE)
+
+
+# --- No speech at all: no placement, and no scores built from the silence ----------------------
+
+
+def test_no_speech_in_stage1_leaves_spoken_skills_empty_and_keeps_tap_skills():
+    script = {"1A": "nn", "1B": "cw", "1C": "ccw", "1D": "nnn", "1E": "cc"}
+    p = build(drive(script))
+    validate_profiles(p, BASE)
+    skills = p.skill_profile.skills
+    assert (skills.blending, skills.simple_decoding) == (None, None)
+    assert (skills.segmenting.score, skills.letter_sound.score, skills.letter_id.score) == (
+        0.5, 0.667, 1.0
+    )
+    assert p.skill_profile.stage_outcomes.s1.outcome == "insufficient_data"
+    assert p.learner_profile_updated is False
+
+
+def test_no_speech_in_stage2_leaves_the_word_skills_empty():
+    p = build(drive({**S1_PASS, "2A": "nnn"}))
+    validate_profiles(p, BASE)
+    assert (p.skill_profile.skills.sight_word, p.skill_profile.skills.nonword) == (None, None)
+    assert p.skill_profile.skills.blending.score == 1.0
+
+
+def test_a_silent_passage_gives_no_connected_text_score():
+    silent = passage("p-silent", 0, 100, 0)
+    silent = replace(silent, metrics=replace(silent.metrics, no_speech=True))
+    p = build(drive({**S1_PASS, **S2_PASS, "S3": [silent]}))
+    validate_profiles(p, BASE)
+    assert p.skill_profile.skills.connected_text is None
+    assert p.skill_profile.skills.sight_word.score == 1.0
+
+
 # --- Exclusions ----------------------------------------------------------------------------------
 
 
-def test_unscorable_and_skipped_responses_are_never_counted():
+def test_no_response_counts_as_a_wrong_answer():
+    script = {**S1_PASS, "1A": "cn", "1B": "cn"}
+    p = build(drive({**script, **S2_PASS, "S3": [GOOD_READ], "S5": "cccc"}))
+    for skill in ("blending", "segmenting"):
+        s = getattr(p.skill_profile.skills, skill)
+        assert (s.n_scorable, s.n_unscorable, s.score) == (2, 0, 0.5)
+    assert p.skill_profile.n_unscorable_total == 0
+
+
+def test_answers_stored_with_an_old_unscored_status_are_never_counted():
     script = {**S1_PASS, "1A": ["c", "u@phonological_substitution"], "1B": "cs"}
     p = build(drive({**script, **S2_PASS, "S3": [GOOD_READ], "S5": "cccc"}))
     blending = p.skill_profile.skills.blending
     assert (blending.n_scorable, blending.n_unscorable, blending.score) == (1, 1, 1.0)
     segmenting = p.skill_profile.skills.segmenting
-    assert (segmenting.n_scorable, segmenting.n_unscorable, segmenting.score) == (1, 0, 1.0)
-    assert p.skill_profile.n_unscorable_total == 1
+    assert (segmenting.n_scorable, segmenting.n_unscorable, segmenting.score) == (1, 1, 1.0)
+    assert p.skill_profile.n_unscorable_total == 2  # n_unscorable counts every unscored row
     # The event on the unscorable response is not counted.
     assert p.error_profile.counts_json.phonological_substitution.count == 0
 
 
 def test_events_from_an_unusable_passage_are_not_counted():
-    bad = passage("passage-bad", 0, 100, wpm=0, status=ResponseStatus.UNSCORABLE)
-    script = {**S1_PASS, **S2_PASS, "S3": [bad, GOOD_READ], "S5": "cccc"}
-    events = passage_events("passage-bad", omission=5) + passage_events("passage-4a", omission=1)
-    p = build(drive(script, events))
-    assert p.error_profile.counts_json.omission.count == 1
+    bad = passage("passage-bad", 0, 100, wpm=0, status=LEGACY_UNSCORABLE)
+    # Nothing replaces it (ASM-3): Stage 3 fails with no score, and its events are not counted.
+    script = {**S1_PASS, **S2_PASS, "S3": [bad]}
+    p = build(drive(script, passage_events("passage-bad", omission=5)))
+    assert p.error_profile.counts_json.omission.count == 0
     ct = p.skill_profile.skills.connected_text
-    assert (ct.words_read, ct.n_unscorable, ct.passage_id) == (100, 1, "passage-4a")
+    assert (ct.score, ct.words_read, ct.n_unscorable, ct.passage_id) == (None, 0, 1, None)
+    s3 = p.skill_profile.stage_outcomes.s3
+    assert (s3.outcome, s3.score) == ("fail", None)
+    assert p.learner_profile.reading_profile == "developing_reader"
     assert p.skill_profile.n_unscorable_total == 1
 
 
@@ -564,13 +653,11 @@ def test_an_item_error_event_must_name_its_run_and_attempt():
 
 
 def _with_retried_first_1a(session: Session, *events: ErrorEvent) -> tuple[Session, ItemResult]:
-    """The first 1A answer becomes: attempt 1 unscorable, then attempt 2 correct."""
+    """The first 1A answer becomes: attempt 1 stored with the old unscorable status, then
+    attempt 2 correct (a retry from before every answer was scored)."""
     results = list(session.evidence.results)
     i, first = next((i, r) for i, r in enumerate(results) if r.task_code == "1A")
-    unscorable = replace(
-        first, status=ResponseStatus.UNSCORABLE, correct=None,
-        unscorable_reason=UnscorableReason.NO_SPEECH, response_time_ms=None,
-    )
+    unscorable = replace(first, status=LEGACY_UNSCORABLE, correct=None, response_time_ms=None)
     results[i:i + 1] = [unscorable, replace(first, attempt_no=2)]
     evidence = replace(session.evidence, results=tuple(results), error_events=events)
     return Session(session.decision, evidence), first
@@ -584,7 +671,7 @@ def _event_on(answer: ItemResult, *, attempt_no: int, stage_run_id: int | None =
     )
 
 
-def test_an_event_from_a_retried_unscorable_attempt_is_not_counted():
+def test_an_event_from_an_old_unscored_attempt_is_not_counted():
     script, _ = SESSIONS["growing_fluency"]
     session, first = _with_retried_first_1a(drive(script))
     for attempt, expected in ((1, 0), (2, 1)):  # only the scored retry counts
@@ -605,24 +692,21 @@ def test_an_event_from_an_earlier_stage1_run_is_not_counted():
     assert p.error_profile.counts_json.phonological_substitution.count == 0
 
 
-# --- Stage 2 undecided ---------------------------------------------------------------------------
+# --- Stage 2 with no response ------------------------------------------------------------------
 
 
-def test_an_undecided_stage2_does_not_break_the_profiles():
-    # Level 3: one correct, then unscorable words (the spare too): the level stays open, so
-    # Stage 2 is insufficient_data and has no stage score; the skill still has its own score.
-    script = {**S1_PASS, "2A": "ccc", "2B": "ccc", "2C": "cuuu"}
+def test_no_response_to_ladder_words_fails_the_level():
+    # Level 3: one correct, two with no response. Both count as wrong, so the level is failed.
+    script = {**S1_PASS, "2A": "ccc", "2B": "ccc", "2C": "cnn"}
     session = drive(script)
-    assert session.decision.assessment_outcome == "insufficient_data"
+    assert session.decision.assessment_outcome == "stopped_at_gate"
     p = build(session)
     s2 = p.skill_profile.stage_outcomes.s2
-    assert (s2.outcome, s2.score) == ("insufficient_data", None)
+    assert (s2.outcome, s2.score) == ("fail", 0.778)
     sw = p.skill_profile.skills.sight_word
-    assert sw.by_level.L3.model_dump() == {"correct": 1, "attempted": 1, "passed": None}
-    assert sw.by_level.L4.passed is None
+    assert sw.by_level.L3.model_dump() == {"correct": 1, "attempted": 3, "passed": False}
     assert sw.highest_level_passed == 2
-    assert sw.score == 1.0  # 7 of 7 scorable ladder words
-    assert p.learner_profile is None and p.learner_profile_updated is False
+    assert p.learner_profile.reading_profile == "developing_decoder"
 
 
 def test_a_level_with_too_many_wrong_words_is_failed_not_undecided():
@@ -665,12 +749,31 @@ def test_error_evidence_thresholds_come_from_config():
 
 # --- insufficient_data and history ---------------------------------------------------------------
 
-ALL_UNSCORABLE = {"1A": "uu" * 3, "1B": "uu" * 3, "1C": "uuu" * 3, "1D": "uuu" * 3, "1E": "uu" * 3}
+# The state machine no longer produces insufficient_data (ASM-2, ASM-3), but sessions stored
+# with it must still build. Such a session is made by hand from a run of old unscored answers.
+ALL_UNSCORABLE = {"1A": "uu", "1B": "uu", "1C": "uuu", "1D": "uuu", "1E": "uu"}
+
+
+def insufficient_session(script: dict = ALL_UNSCORABLE, stage: int = 1) -> Session:
+    session = drive(script)
+    stages = {**session.evidence.stage_results, stage: StageResult(StageOutcome.INSUFFICIENT_DATA)}
+    stages = {s: r for s, r in stages.items() if s <= stage}
+    decision = replace(
+        session.decision, reading_profile=None, comprehension_status="not_assessed",
+        stage_reached=stage, failed_stage=None,
+        assessment_outcome=AssessmentOutcome.INSUFFICIENT_DATA,
+    )
+    return Session(decision, replace(session.evidence, stage_results=stages))
+
+
+def test_old_unscored_answers_now_fail_stage1_instead_of_insufficient_data():
+    d = drive(ALL_UNSCORABLE).decision
+    assert (d.reading_profile, d.assessment_outcome) == ("emerging_decoder", "stopped_at_gate")
 
 
 def test_insufficient_data_leaves_the_previous_learner_profile_untouched():
     first = profiles_for("growing_fluency").learner_profile
-    later = drive(ALL_UNSCORABLE)
+    later = insufficient_session()
     assert later.decision.reading_profile is None
     p = build(later, previous=first, n=2, finished=datetime(2026, 12, 1, tzinfo=UTC))
     assert p.learner_profile is first
@@ -683,7 +786,7 @@ def test_insufficient_data_leaves_the_previous_learner_profile_untouched():
 
 
 def test_insufficient_data_on_a_first_assessment_gives_no_learner_profile():
-    p = build(drive(ALL_UNSCORABLE))
+    p = build(insufficient_session())
     assert p.learner_profile is None and p.learner_profile_updated is False
 
 
@@ -716,13 +819,27 @@ def test_previous_profile_of_another_child_is_rejected():
         build(drive(script, events), previous=other, n=2)
 
 
-# --- Stage 5 could not be decided (D2-2 path) ----------------------------------------------------
+# --- Stage 5 ------------------------------------------------------------------------------------
+
+
+def test_no_response_to_questions_gives_needs_support():
+    script = {**S1_PASS, **S2_PASS, "S3": [GOOD_READ], "S5": "ccnn"}
+    lp = build(drive(script)).learner_profile
+    assert (lp.reading_profile, lp.comprehension_status) == ("independent_reader", "needs_support")
+
+
+def test_old_unscored_questions_now_give_needs_support():
+    script = {**S1_PASS, **S2_PASS, "S3": [GOOD_READ], "S5": "uuuu"}
+    assert drive(script).decision.comprehension_status == "needs_support"
 
 
 def test_independent_reader_with_undecided_comprehension_is_accepted():
-    # 2 correct and 2 unscorable, then both spare questions unscorable: Stage 5 is undecided.
-    script = {**S1_PASS, **S2_PASS, "S3": [GOOD_READ], "S5": "ccuuuu"}
-    p = build(drive(script))
+    # A session stored before ASM-2 whose Stage 5 could not be decided.
+    script = {**S1_PASS, **S2_PASS, "S3": [GOOD_READ], "S5": "uuuu"}
+    session = drive(script)
+    stages = {**session.evidence.stage_results, 5: StageResult(StageOutcome.INSUFFICIENT_DATA)}
+    decision = replace(session.decision, comprehension_status="not_assessed")
+    p = build(Session(decision, replace(session.evidence, stage_results=stages)))
     lp = p.learner_profile
     assert p.skill_profile.stage_outcomes.s5.outcome == "insufficient_data"
     assert (lp.reading_profile, lp.comprehension_status) == ("independent_reader", "not_assessed")
@@ -797,7 +914,7 @@ BROKEN = {
 
 def _insufficient_but_moved() -> AssessmentProfiles:
     """An insufficient_data session whose learner profile was (wrongly) pointed at it."""
-    p = build(drive(ALL_UNSCORABLE))
+    p = build(insufficient_session())
     moved = profiles_for("growing_fluency").learner_profile.model_copy(
         update={"last_session_id": p.skill_profile.session_id}
     )

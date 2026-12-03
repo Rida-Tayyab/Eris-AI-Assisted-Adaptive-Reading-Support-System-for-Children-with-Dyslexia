@@ -125,111 +125,193 @@ def test_progress_counts_items_in_the_stage(api, child):
 # --- Borderline at Stage 1 ---------------------------------------------------------------------
 
 
-@pytest.mark.parametrize(
-    ("scenario", "outcome", "score", "profile"),
-    [
-        ("borderline_then_pass", "pass", 0.786, "independent_reader"),  # 11 of 14
-        ("borderline_then_fail", "fail", 0.643, "emerging_decoder"),  # 9 of 14
-    ],
-)
-def test_borderline_stage1_serves_extra_items(api, child, scenario, outcome, score, profile):
-    out = sim.run_session(api, child, sim.SCENARIOS[scenario])
-    stage1_items = [
-        s for s in out["steps"] if s["kind"] in ("item",) and s["item"]["stage_no"] == 1
-    ]
-    assert len(stage1_items) == 14  # 12 planned + 2 extra 1D items
-    assert [s["item"]["task_code"] for s in stage1_items[-2:]] == ["1D", "1D"]
+def test_a_borderline_stage1_takes_the_lower_level_without_extra_items(api, child):
+    # 9 of 12 (75%) is inside the band around the 70% pass mark.
+    out = sim.run_session(api, child, sim.SCENARIOS["borderline"])
+    stage1_items = [s for s in out["steps"] if s["kind"] == "item" and s["item"]["stage_no"] == 1]
+    assert len(stage1_items) == 12  # exactly the planned items, nothing extra
     s1 = out["result"]["skill_profile"]["stage_outcomes"]["s1"]
-    assert (s1["outcome"], s1["score"], s1["extra_items_used"]) == (outcome, score, True)
-    assert out["result"]["decision"]["reading_profile"] == profile
+    assert (s1["outcome"], s1["score"], s1["extra_items_used"]) == ("fail", 0.75, False)
+    d = out["result"]["decision"]
+    assert (d["reading_profile"], d["borderline_decision"]) == ("emerging_decoder", True)
+    assert out["result"]["learner_profile"]["borderline_decision"] is True
 
 
-# --- Insufficient data -------------------------------------------------------------------------
+# The no-speech scenarios stop the session (a technical stop); they have their own tests below.
+TECHNICAL_STOPS = {"no_response", "silent_reading", "silent_mic"}
 
 
-def test_insufficient_data_repeats_the_mic_check_and_keeps_the_previous_profile(seeded, api,
-                                                                                  child):
+@pytest.mark.parametrize(
+    "scenario", [s for s in sim.SCENARIOS if s != "borderline" and s not in TECHNICAL_STOPS]
+)
+def test_every_stage_serves_exactly_its_planned_items(seeded, api, child, scenario):
+    out = sim.run_session(api, child, sim.SCENARIOS[scenario])
+    served = [s["item"] for s in out["steps"] if s["kind"] in ("item", "stage_transition")]
+    per_stage = {n: sum(1 for i in served if i["stage_no"] == n) for n in range(1, 6)}
+    d = out["result"]["decision"]
+    assert per_stage[1] == 12
+    if d["stage_reached"] >= 3:
+        assert (per_stage[2], per_stage[3]) == (16, 1)  # 4 levels x 3 words + 4 nonwords
+    if d["stage_reached"] == 5:
+        assert per_stage[5] == 4
+    assert d["assessment_outcome"] in ("completed", "stopped_at_gate")
+
+
+# --- Every finished assessment places the child ---------------------------------------------------
+
+
+def test_a_later_assessment_replaces_the_learner_profile(seeded, api, child):
+    """Every finished assessment that heard speech places the child: the learner profile
+    follows the latest one."""
     first = sim.run_session(api, child, sim.SCENARIOS["stage4_fail"])
-    before = _rows(seeded, "SELECT * FROM learner_profiles WHERE child_id = :c", c=child)
-
-    out = sim.run_session(api, child, sim.SCENARIOS["insufficient_data"])
+    out = sim.run_session(api, child, sim.SCENARIOS["stage3_fail"])
     kinds = [s["kind"] for s in out["steps"]]
-    assert kinds.count("repeat_mic_check") == 2  # stage1.max_stage_repeats_on_insufficient_data
-    assert kinds.count("practice") == 1
+    assert (kinds.count("mic_check"), kinds.count("practice")) == (1, 1)
     result = out["result"]
-    assert result["decision"]["assessment_outcome"] == "insufficient_data"
-    assert result["decision"]["reading_profile"] is None
-    assert result["learner_profile_updated"] is False
-    assert result["learner_profile"] == first["result"]["learner_profile"]
+    assert result["decision"]["assessment_outcome"] == "stopped_at_gate"
+    assert result["learner_profile_updated"] is True
+    assert result["learner_profile"]["reading_profile"] == "developing_reader"
+    assert result["learner_profile"]["previous_reading_profile"] == "growing_fluency"
     after = _rows(seeded, "SELECT * FROM learner_profiles WHERE child_id = :c", c=child)
-    assert after == before
-    assert after[0]["last_session_id"] == first["session_id"]
-    # The session's own snapshots are still stored.
-    assert result["skill_profile"]["stage_outcomes"]["s1"]["outcome"] == "insufficient_data"
-    assert result["error_profile"]["evidence_level"] == "low"
+    assert after[0]["last_session_id"] == out["session_id"] != first["session_id"]
 
 
-def test_insufficient_data_on_a_first_assessment_stores_no_learner_profile(seeded, api, child):
-    out = sim.run_session(api, child, sim.SCENARIOS["insufficient_data"])
-    assert out["result"]["learner_profile"] is None
-    assert _rows(seeded, "SELECT * FROM learner_profiles WHERE child_id = :c", c=child) == []
+# --- Every answer is scored ---------------------------------------------------------------------
 
 
-# --- Unscorable responses ----------------------------------------------------------------------
+def _item_rows(seeded, session_id: int) -> list[dict]:
+    return _rows(seeded, (
+        "SELECT r.* FROM item_responses r JOIN stage_runs s ON s.id = r.stage_run_id "
+        "WHERE s.session_id = :s ORDER BY r.id"
+    ), s=session_id)
 
 
-def test_unscorable_answer_is_offered_once_more_then_left_out_of_the_score(api, child):
-    script = {**sim.SCENARIOS["stage2_fail"], "1A": ["u", "u", "c"]}
+def test_no_response_is_scored_wrong_and_never_offered_again(seeded, api, child):
+    # 1A is spoken (nothing heard), 1B is tapped (no tap): each once with no response.
+    script = {**sim.SCENARIOS["stage2_fail"], "1A": "nc", "1B": "nc"}
     out = sim.run_session(api, child, script)
-    first, retry, nxt = (r for r in out["responses"] if r["step"]["item"]["task_code"] == "1A")
-    assert first["stored"]["status"] == "unscorable" and first["stored"]["retry_needed"] is True
-    assert retry["step"]["item"]["item_id"] == first["step"]["item"]["item_id"]
-    assert retry["step"]["item"]["attempt_no"] == 2
-    assert retry["stored"]["status"] == "unscorable" and retry["stored"]["retry_needed"] is False
-    assert nxt["step"]["item"]["item_id"] != first["step"]["item"]["item_id"]
+    stored = [r["stored"] for r in out["responses"]]
+    assert {r["status"] for r in stored} == {"scored"}
+    assert all("retry_needed" not in r for r in stored)
+    served = [(r["step"]["item"]["target"], r["step"]["item"]["item_id"]) for r in out["responses"]]
+    assert len(served) == len(set(served))  # nothing is served twice
+    assert {r["step"]["item"]["attempt_no"] for r in out["responses"]} == {1}
 
-    blending = out["result"]["skill_profile"]["skills"]["blending"]
-    assert (blending["n_scorable"], blending["n_unscorable"], blending["score"]) == (1, 1, 1.0)
-    assert out["result"]["skill_profile"]["stage_outcomes"]["s1"]["score"] == 1.0  # 11 of 11
+    skills = out["result"]["skill_profile"]["skills"]
+    for name in ("blending", "segmenting"):
+        s = skills[name]
+        assert (s["n_scorable"], s["n_unscorable"], s["score"]) == (2, 0, 0.5)
+    assert out["result"]["skill_profile"]["stage_outcomes"]["s1"]["score"] == 0.833  # 10 of 12
+    assert out["result"]["skill_profile"]["n_unscorable_total"] == 0
+
+    rows = _item_rows(seeded, out["session_id"])
+    assert {r["status"] for r in rows} == {"scored"}
+    no_response = [r for r in rows if (r["events_json"] or {}).get("reason") == "no_response"]
+    assert len(no_response) == 2
+    assert all(r["correct"] is False for r in no_response)
+    # The spoken one keeps which recogniser listened, but no word; the tap has no asr_json.
+    assert [r["asr_json"] and r["asr_json"].get("said_word") for r in no_response] == [None, None]
+
+
+def test_a_missing_speech_result_also_counts_as_no_response(seeded, api, child):
+    started = _start(api, child)
+    sid, mic = started["session_id"], started["step"]["item"]
+    body = {"item_id": mic["item_id"], "target": mic["target"], "attempt_no": 1}
+    got = api.post(f"/sessions/{sid}/responses", json=body)
+    assert got.status_code == 200 and got.json()["status"] == "scored"
+    row = _item_rows(seeded, sid)[0]
+    assert (row["correct"], row["events_json"]) == (False, {"reason": "no_response"})
 
 
 @pytest.mark.parametrize(
     ("answers", "counted"),
-    [
-        (["u@phonological_substitution", "c", "c"], 0),  # event on the unscorable 1st attempt
-        (["u", "w@phonological_substitution", "c"], 1),  # event on the scored retry
-    ],
+    [(["w@phonological_substitution", "c"], 1), (["n", "c"], 0)],
 )
-def test_error_events_count_only_for_the_answer_that_counts(api, child, answers, counted):
+def test_error_events_are_counted_once_per_answer(api, child, answers, counted):
     script = {**sim.SCENARIOS["stage2_fail"], "1A": answers}
     out = sim.run_session(api, child, script)
     counts = out["result"]["error_profile"]["counts_json"]
     assert counts["phonological_substitution"]["count"] == counted
 
 
-def test_an_undecided_stage2_finishes_with_insufficient_data(seeded, api, child):
-    # Level 3: one correct word, then unscorable ones (each offered twice, the spare too):
-    # the level stays open and Stage 2 ends without a decision.
-    first = sim.run_session(api, child, sim.SCENARIOS["stage4_fail"])
-    script = {**sim.SCENARIOS["stage2_fail"], "2B": "ccc", "2C": "c" + "u" * 6}
-    out = sim.run_session(api, child, script)
-    result = out["result"]
-    assert result["decision"]["assessment_outcome"] == "insufficient_data"
-    s2 = result["skill_profile"]["stage_outcomes"]["s2"]
-    assert (s2["outcome"], s2["score"]) == ("insufficient_data", None)
+def test_no_response_to_ladder_words_fails_the_level(api, child):
+    # Level 3: one correct word, two with no response. Both count as wrong: the level fails.
+    script = {**sim.SCENARIOS["stage2_fail"], "2B": "ccc", "2C": "cnn"}
+    result = sim.run_session(api, child, script)["result"]
+    d = result["decision"]
+    assert (d["reading_profile"], d["decoding_level"], d["failed_stage"]) == (
+        "developing_decoder", 2, 2
+    )
     level3 = result["skill_profile"]["skills"]["sight_word"]["by_level"]["L3"]
-    assert level3 == {"correct": 1, "attempted": 1, "passed": None}
-    assert result["learner_profile"] == first["result"]["learner_profile"]
+    assert level3 == {"correct": 1, "attempted": 3, "passed": False}
+    assert result["learner_profile_updated"] is True
+
+
+# --- No speech at all: a microphone problem, not a placement -------------------------------------
+
+
+def _assert_placed_nobody(seeded, result: dict, child: int, stop_reason: str) -> None:
+    d = result["decision"]
+    assert result["status"] == "finished"
+    assert (d["assessment_outcome"], d["reading_profile"], d["stop_reason"]) == (
+        "insufficient_data", None, stop_reason
+    )
     assert result["learner_profile_updated"] is False
+    assert _rows(seeded, "SELECT * FROM learner_profiles WHERE child_id = :c", c=child) == []
 
 
-def test_an_unscorable_mic_check_is_offered_again(api, child):
-    out = sim.run_session(api, child, {**sim.SCENARIOS["stage1_fail"], "MIC": ["u", "c"]})
-    kinds = [s["kind"] for s in out["steps"][:3]]
-    assert kinds == ["mic_check", "mic_check", "practice"]
-    assert out["steps"][1]["item"]["attempt_no"] == 2
-    # The mic check and practice item never enter a score.
-    assert out["result"]["skill_profile"]["n_unscorable_total"] == 0
+def test_a_silent_mic_check_stops_the_session_without_a_placement(seeded, api, child):
+    out = sim.run_session(api, child, sim.SCENARIOS["silent_mic"])
+    assert [s["kind"] for s in out["steps"]] == ["mic_check", "finished"]  # no practice, no item
+    assert out["responses"][0]["stored"]["status"] == "scored"
+    _assert_placed_nobody(seeded, out["result"], child, "silent_mic_check")
+
+
+def test_a_silent_mic_check_keeps_the_previous_learner_profile(seeded, api, child):
+    sim.run_session(api, child, sim.SCENARIOS["stage4_fail"])
+    result = sim.run_session(api, child, sim.SCENARIOS["silent_mic"])["result"]
+    assert result["learner_profile_updated"] is False
+    assert result["learner_profile"]["reading_profile"] == "growing_fluency"
+
+
+def test_a_mic_check_that_heard_a_different_word_goes_on(api, child):
+    out = sim.run_session(api, child, {**sim.SCENARIOS["stage1_fail"], "MIC": ["w"]})
+    assert [s["kind"] for s in out["steps"][:3]] == ["mic_check", "practice", "item"]
+    assert out["result"]["decision"]["reading_profile"] == "emerging_decoder"
+
+
+def test_no_speech_in_all_of_stage1_places_nobody(seeded, api, child):
+    out = sim.run_session(api, child, sim.SCENARIOS["no_response"])
+    _assert_placed_nobody(seeded, out["result"], child, "no_speech")
+    assert out["result"]["skill_profile"]["stage_outcomes"]["s1"]["outcome"] == "insufficient_data"
+
+
+def test_taps_answered_but_no_speech_in_stage1_places_nobody(seeded, api, child):
+    script = {**sim.SCENARIOS["stage1_fail"], "1A": "nn", "1D": "nnn"}
+    out = sim.run_session(api, child, script)
+    _assert_placed_nobody(seeded, out["result"], child, "no_speech")
+    skills = out["result"]["skill_profile"]["skills"]
+    # The spoken skills are left empty; the tapped answers were real and keep their scores.
+    assert (skills["blending"], skills["simple_decoding"]) == (None, None)
+    assert skills["segmenting"]["score"] == 0.5 and skills["letter_id"]["score"] == 0.5
+
+
+# --- Guessing ------------------------------------------------------------------------------------
+
+
+def test_trying_several_words_records_a_guessing_event(seeded, api, child):
+    # Both 1D answers land on the right word after two wrong tries: correct, but guessing.
+    script = {**sim.SCENARIOS["stage1_fail"], "1D": "gww"}
+    out = sim.run_session(api, child, script)
+    rows = [r for r in _item_rows(seeded, out["session_id"])
+            if (r["events_json"] or {}).get("error_events")]
+    assert len(rows) == 1 and rows[0]["correct"] is True
+    event = rows[0]["events_json"]["error_events"][0]
+    assert (event["error_type"], event["recognized"], event["confidence"]) == (
+        "whole_word_guessing", "qqq zzz", 0.95
+    )
+    counts = out["result"]["error_profile"]["counts_json"]
+    assert counts["whole_word_guessing"]["count"] == 1
 
 
 # --- Errors and idempotency --------------------------------------------------------------------
@@ -339,18 +421,40 @@ def test_finishing_early_stores_no_profiles(seeded, api, child):
     assert _rows(seeded, "SELECT id FROM skill_profile_snapshots") == []
 
 
-def test_a_skipped_question_no_longer_leaves_the_session_stuck(api, child):
-    # 2 right, 1 wrong, 1 skipped: with no spare questions (stage5.spare_questions 0) the status
-    # cannot be settled, so comprehension is not_assessed and the session finishes normally.
-    out = sim.run_session(api, child, {**sim.SCENARIOS["independent_good"], "S5": "ccws"})
+def test_an_unanswered_question_counts_as_wrong(api, child):
+    # 2 right, 1 wrong, 1 not answered: 2 of 4 is below stage5.good_min_correct.
+    out = sim.run_session(api, child, {**sim.SCENARIOS["independent_good"], "S5": "ccwn"})
     result = out["result"]
     assert result["status"] == "finished"
     d = result["decision"]
     assert (d["reading_profile"], d["comprehension_status"]) == (
-        "independent_reader", "not_assessed"
+        "independent_reader", "needs_support"
     )
-    assert result["skill_profile"]["stage_outcomes"]["s5"]["outcome"] == "insufficient_data"
-    assert result["learner_profile"]["instructional_focus"] == ["comprehension_strategies"]
+    s5 = result["skill_profile"]["stage_outcomes"]["s5"]
+    assert (s5["outcome"], s5["score"]) == ("fail", 0.5)
+
+
+@pytest.mark.parametrize(
+    ("reading", "asr_stored"),
+    [("n", False), (sim.passage(0, 0, 0), True)],
+    ids=["no_passage_result", "words_total_0"],
+)
+def test_a_silent_reading_gives_the_same_result_however_it_is_sent(seeded, api, child, reading,
+                                                                   asr_stored):
+    """No speech in the only Stage 3 passage: a microphone problem, so nobody is placed."""
+    out = sim.run_session(api, child, {**sim.SCENARIOS["independent_good"], "S3": [reading]})
+    result = out["result"]
+    _assert_placed_nobody(seeded, result, child, "no_speech")
+    s3 = result["skill_profile"]["stage_outcomes"]["s3"]
+    assert (s3["outcome"], s3["score"]) == ("insufficient_data", None)
+    # Silence says nothing about reading: no connected-text score is stored.
+    assert result["skill_profile"]["skills"]["connected_text"] is None
+    # One passage only: nothing replaces it.
+    assert sum(1 for st in out["steps"] if st["item"] and st["item"]["target"] == "passage") == 1
+    passage = next(r for r in _item_rows(seeded, out["session_id"]) if r["passage_id"])
+    assert passage["status"] == "scored"
+    assert passage["events_json"]["reason"] == "no_response"
+    assert (passage["asr_json"] is not None) is asr_stored  # the pipeline ran only when it sent
 
 
 def _patched_config(monkeypatch, **changes) -> dict:
@@ -371,10 +475,10 @@ def _patched_config(monkeypatch, **changes) -> dict:
 
 def test_finish_closes_a_session_the_content_bank_cannot_continue(monkeypatch, seeded, api,
                                                                    child):
-    # With spare questions configured, skipping one asks for a spare the bank does not hold.
-    _patched_config(monkeypatch, stage5__spare_questions=2)
+    # More words per ladder level than the content bank holds.
+    _patched_config(monkeypatch, stage2__words_per_level=50)
     with pytest.raises(RuntimeError, match="content_exhausted"):
-        sim.run_session(api, child, {**sim.SCENARIOS["independent_good"], "S5": "ccws"})
+        sim.run_session(api, child, {**sim.SCENARIOS["independent_good"], "2A": "c" * 50})
     sid = _rows(seeded, "SELECT id FROM assessment_sessions WHERE child_id = :c", c=child)[0]["id"]
     finished = api.post(f"/sessions/{sid}/finish")
     assert finished.status_code == 200, finished.text
@@ -490,24 +594,16 @@ def test_a_finished_assessment_lets_reading_sessions_start(api, child):
     assert api.post("/reading-sessions", json={"child_id": child}).status_code == 201
 
 
-def test_an_insufficient_data_assessment_alone_does_not_start_reading_sessions(api, child):
-    sim.run_session(api, child, sim.SCENARIOS["insufficient_data"])
-    got = api.post("/reading-sessions", json={"child_id": child})
-    assert got.status_code == 409 and got.json()["detail"]["code"] == "assessment_required"
-
-
-def test_reading_sessions_are_seeded_from_the_assessment_that_placed_the_child(seeded, api,
-                                                                                child):
+def test_reading_sessions_are_seeded_from_the_latest_assessment(seeded, api, child):
     from app.interventions.persistence import load_learner
 
-    good = sim.run_session(api, child, sim.SCENARIOS["stage4_fail"])
-    sim.run_session(api, child, sim.SCENARIOS["insufficient_data"])  # newer, but placed no one
+    sim.run_session(api, child, sim.SCENARIOS["stage4_fail"])  # blending 1.0
+    latest = sim.run_session(api, child, {**sim.SCENARIOS["stage2_fail"], "1A": "cn"})
     assert api.post("/reading-sessions", json={"child_id": child}).status_code == 201
     with Session(seeded) as db:
         state, _ = load_learner(db, child)
-    skills = good["result"]["skill_profile"]["skills"]
-    # The insufficient_data session would have given the neutral 0.5 for unscored skills.
-    assert state["skill_profile"]["blending"] == skills["blending"]["score"] == 1.0
+    skills = latest["result"]["skill_profile"]["skills"]
+    assert state["skill_profile"]["blending"] == skills["blending"]["score"] == 0.5
     assert state["skill_profile"]["sight_word"] == skills["sight_word"]["score"]
 
 
@@ -524,7 +620,7 @@ def _keys(value) -> set[str]:
 
 def test_no_item_payload_carries_an_answer(api, child):
     key = sim.AnswerKey()
-    for scenario in ("independent_good", "insufficient_data"):
+    for scenario in ("independent_good", "stage1_fail"):
         out = sim.run_session(api, child, sim.SCENARIOS[scenario])
         for step in out["steps"]:
             item = step.get("item")

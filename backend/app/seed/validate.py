@@ -109,14 +109,8 @@ def _check_item_counts(items, config) -> list[str]:
         got = by_task_pool[(task, "core")]
         if got != expected:
             problems.append(f"Stage 1 task {task}: {got} core items, config wants {expected}")
-    reserve = sum(n for (task, pool), n in by_task_pool.items() if pool == "reserve")
-    if reserve < s1["extra_items_on_borderline"]:
-        problems.append(
-            f"Stage 1 has {reserve} reserve items, needs at least {s1['extra_items_on_borderline']}"
-        )
-    for task in s1["task_order"]:
-        if by_task_pool[(task, "reserve")] < 1:
-            problems.append(f"Stage 1 task {task} has no reserve item")
+    # "reserve" (Stage 1) and "spare" (Stage 2) items may stay in the seed but are no longer
+    # served: every stage serves its planned items only (ASM-3).
     for pool in s1["preamble"]:
         wanted = {"mic_check": "mic_check", "practice": "practice"}[pool]
         got = sum(n for (_, p), n in by_task_pool.items() if p == wanted)
@@ -126,22 +120,13 @@ def _check_item_counts(items, config) -> list[str]:
     for level, task in level_tasks(config).items():
         ladder = sum(1 for i in items if i["task_code"] == task and i["level"] == level
                      and i["pool"] == "ladder")
-        spare = sum(1 for i in items if i["task_code"] == task and i["level"] == level
-                    and i["pool"] == "spare")
         if ladder != s2["words_per_level"]:
             problems.append(f"Level {level} ({task}): {ladder} ladder words, "
                             f"config wants {s2['words_per_level']}")
-        if spare < s2["spare_words_per_level"]:
-            problems.append(f"Level {level} ({task}): {spare} spare words, "
-                            f"config wants at least {s2['spare_words_per_level']}")
     nw = nonword_task(config)
     nonwords = by_task_pool[(nw, "nonword")]
-    spare_nw = by_task_pool[(nw, "spare")]
     if nonwords != s2["nonword_items"]:
         problems.append(f"{nw}: {nonwords} nonwords, config wants {s2['nonword_items']}")
-    if spare_nw < s2["spare_nonword_items"]:
-        problems.append(f"{nw}: {spare_nw} spare nonwords, "
-                        f"config wants at least {s2['spare_nonword_items']}")
 
     known = {*s1["task_order"], "MIC", *level_tasks(config).values(), nw}
     for item in items:
