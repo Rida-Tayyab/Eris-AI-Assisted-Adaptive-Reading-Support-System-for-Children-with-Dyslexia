@@ -1,4 +1,5 @@
 // The child select and create screens, on the real routes and the fake API (until ASM-13).
+import { router } from 'expo-router';
 import { act, fireEvent, renderRouter, screen } from 'expo-router/testing-library';
 
 import * as api from '../src/api/client';
@@ -9,6 +10,7 @@ jest.mock('../src/api/config', () => ({
   ...jest.requireActual('../src/api/config'),
   FAKE_API: true,
 }));
+jest.mock('expo-speech', () => ({ speak: jest.fn(), stop: jest.fn() }));
 // The routes include the root layout, which loads the fonts. Jest cannot load them.
 jest.mock('expo-font', () => ({ useFonts: () => [true, null] }));
 // The pickers are drawn by the phone, so stand-ins take their place: plain views that keep the
@@ -44,6 +46,9 @@ async function fillForm(name: string) {
   await pickGrade(1);
 }
 
+/** The first screen of an assessment. */
+const assessmentStarted = () => screen.findByTestId('screen-mic_check');
+
 afterEach(() => jest.restoreAllMocks());
 
 test('the home screen leads to the list of children', async () => {
@@ -61,7 +66,7 @@ test('a child without an assessment goes to the assessment', async () => {
 
   await press(card(newChild));
 
-  expect(await screen.findByText(strings.comingSoon.assessment)).toBeTruthy();
+  expect(await assessmentStarted()).toBeTruthy();
   expect(app.getPathname()).toBe(`/assessment/${newChild.id}`);
 });
 
@@ -83,7 +88,7 @@ test('a new child goes to the assessment, and is in the list on the way back', a
   await fireEvent(screen.getByLabelText(strings.childForm.consent), 'valueChange', true);
   await press(strings.childForm.save);
 
-  expect(await screen.findByText(strings.comingSoon.assessment)).toBeTruthy();
+  expect(await assessmentStarted()).toBeTruthy();
   expect(create).toHaveBeenCalledWith({
     display_name: 'Noor',
     birth_date: '2019-03-20',
@@ -93,7 +98,8 @@ test('a new child goes to the assessment, and is in the list on the way back', a
   const { id } = await create.mock.results[0].value;
   expect(app.getPathname()).toBe(`/assessment/${id}`);
 
-  await press(strings.actions.back);
+  // The assessment has no back button of its own: this is the browser's or phone's back.
+  await act(async () => router.back());
   const added = card({ display_name: 'Noor', grade: 1 });
   expect(await screen.findByRole('button', { name: added })).toBeTruthy();
   expect(app.getPathname()).toBe('/children');
@@ -177,7 +183,7 @@ test('a save that does not go through keeps what was typed', async () => {
   expect(screen.getByLabelText(strings.childForm.name).props.value).toBe('Omar');
 
   await press(strings.childForm.save);
-  expect(await screen.findByText(strings.comingSoon.assessment)).toBeTruthy();
+  expect(await assessmentStarted()).toBeTruthy();
   expect(app.getPathname()).toMatch(/^\/assessment\/\d+$/);
 });
 
@@ -202,7 +208,7 @@ test('stays on the list when a child cannot be opened', async () => {
   expect(app.getPathname()).toBe('/children');
 
   await press(card(newChild));
-  expect(await screen.findByText(strings.comingSoon.assessment)).toBeTruthy();
+  expect(await assessmentStarted()).toBeTruthy();
 });
 
 test('tapping a child twice opens one screen', async () => {
@@ -221,10 +227,12 @@ test('tapping a child twice opens one screen', async () => {
 });
 
 test('the fake API remembers that an assessment has finished', async () => {
-  await api.startSession(newChild.id);
-  expect((await api.getChild(newChild.id)).has_assessment).toBe(false);
+  // A child of its own: earlier tests leave an assessment open for the sample ones.
+  const { id } = await api.createChild({ ...newChild, display_name: 'Ben' });
+  const { session_id } = await api.startSession(id);
+  expect((await api.getChild(id)).has_assessment).toBe(false);
 
-  await api.finish(1);
+  await api.finish(session_id);
 
-  expect((await api.getChild(newChild.id)).has_assessment).toBe(true);
+  expect((await api.getChild(id)).has_assessment).toBe(true);
 });
