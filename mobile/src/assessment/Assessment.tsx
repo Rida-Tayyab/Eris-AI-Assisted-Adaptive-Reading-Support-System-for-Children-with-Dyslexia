@@ -27,7 +27,7 @@ const ITEM_SCREENS: Record<ItemScreenName, ComponentType<ItemScreenProps>> = {
 export function Assessment({ childId }: { childId: number }) {
   const { view, stepNo, busy, notHeard, actions, retry } = useAssessment(childId);
 
-  const tryAgain = { label: strings.assessment.retry, onPress: retry };
+  const tryAgain = { label: strings.actions.retry, onPress: retry };
 
   switch (view.screen) {
     case 'loading':

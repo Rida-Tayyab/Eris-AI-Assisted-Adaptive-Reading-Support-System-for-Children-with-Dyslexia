@@ -1,10 +1,10 @@
 // What every item screen shares: progress, the practice label, the instruction read aloud when the
 // item appears, and a button to hear it again.
-import * as Speech from 'expo-speech';
 import { type ReactNode, useEffect } from 'react';
 import { ScrollView } from 'react-native';
 
 import { AppText, ProgressDots, ScreenBackground, SpeakButton } from '../../components';
+import { readAloud } from '../../speech';
 import { strings } from '../../strings';
 import type { Actions } from '../useAssessment';
 import type { ItemStep } from '../runner';
@@ -44,12 +44,7 @@ export function ItemFrame({ step, instruction, children }: Props) {
     .filter(Boolean)
     .join(' ');
 
-  useEffect(() => {
-    Speech.speak(spoken, { language: 'en' });
-    return () => {
-      Speech.stop();
-    };
-  }, [spoken]);
+  useEffect(() => readAloud(spoken), [spoken]);
 
   return (
     <ScreenBackground>

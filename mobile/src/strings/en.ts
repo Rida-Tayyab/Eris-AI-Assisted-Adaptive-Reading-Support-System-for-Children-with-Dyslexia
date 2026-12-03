@@ -9,7 +9,6 @@ export const en = {
     loading: 'Getting ready…',
     waiting: 'Please wait, getting ready',
     problem: "Let's try that again",
-    retry: 'Try again',
     stuck: "Let's ask a grown-up",
     back: 'Go back',
     start: 'Start',
@@ -68,7 +67,6 @@ export const en = {
   },
   // Screens that are not built yet.
   comingSoon: {
-    assessment: 'Reading activities',
     result: 'Reading results',
     message: 'This screen is coming soon.',
   },

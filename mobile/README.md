@@ -98,7 +98,7 @@ only with the fake API for now.
 | `/` | Connection check, then "Choose a reader" |
 | `/children` | Pick a child: no finished assessment opens `/assessment/:childId`, otherwise `/result/:childId` |
 | `/children/new` | Add a child (name, birth date, grade, audio consent), then their assessment |
-| `/assessment/:childId` | Placeholder until FE-5 |
+| `/assessment/:childId` | The assessment; its item screens are placeholders until FE-6 to FE-10 |
 | `/result/:childId` | Placeholder until FE-11 |
 
 Until ASM-13 exists, run with `EXPO_PUBLIC_FAKE_API=1`: the fake API has two sample children (Sam

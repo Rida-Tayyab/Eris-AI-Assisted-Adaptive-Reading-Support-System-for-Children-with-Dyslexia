@@ -46,7 +46,7 @@ test('an unknown child gets a way back home instead of a retry', async () => {
 
   await render(<Assessment childId={999} />);
   expect(await screen.findByText(strings.assessment.stuck)).toBeTruthy();
-  expect(screen.queryByText(strings.assessment.retry)).toBeNull();
+  expect(screen.queryByText(strings.actions.retry)).toBeNull();
 
   await fireEvent.press(screen.getByText(strings.assessment.back));
   expect(mockReplace).toHaveBeenCalledWith('/');

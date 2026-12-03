@@ -1,9 +1,9 @@
 // A screen with Pip and one short message: getting ready, please wait, try again.
-import * as Speech from 'expo-speech';
 import { useEffect } from 'react';
 import { View } from 'react-native';
 
 import { AppText, BigButton, Pip, ScreenBackground } from '../../components';
+import { readAloud } from '../../speech';
 
 type Props = {
   message: string;
@@ -12,12 +12,7 @@ type Props = {
 };
 
 export function MessageScreen({ message, action }: Props) {
-  useEffect(() => {
-    Speech.speak(message, { language: 'en' });
-    return () => {
-      Speech.stop();
-    };
-  }, [message]);
+  useEffect(() => readAloud(message), [message]);
 
   return (
     <ScreenBackground>
