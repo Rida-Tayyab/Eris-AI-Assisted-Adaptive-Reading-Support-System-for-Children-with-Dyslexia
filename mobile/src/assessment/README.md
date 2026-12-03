@@ -8,18 +8,20 @@ The assessment runner (FE-5): the loop that drives every screen. Open it at
 | `runner.ts` | Pure reducer: which call to make next and which screen to show. No UI, no network |
 | `useAssessment.ts` | Makes the calls the reducer asks for |
 | `Assessment.tsx` | Maps each view to a screen |
-| `screens/` | One file per screen. The item and result screens are placeholders for FE-6 to FE-11 |
+| `screens/` | One file per screen. The other item screens and the result screen are placeholders for FE-7 to FE-11 |
 
 Decisions stay in the backend. The app holds no thresholds.
 
-## Building a screen (FE-6 to FE-11)
+## Building a screen (FE-7 to FE-11)
 
 Replace the placeholder file. An item screen gets `ItemScreenProps` (`screens/ItemFrame.tsx`):
 
 - `step`: what the backend served. Each new step mounts a fresh screen.
-- `actions.micCheck(wav)`, `actions.listen(wav)`, `actions.tap(option)`: send the answer. The
+- `actions.micCheck()`, `actions.listen(wav)`, `actions.tap(option)`: send the answer. The
   runner fills in the item id, ignores a second send while a call is open, and asks for the next
   item after a stored answer.
+- `micPassed` and `actions.carryOn()`: a passed mic check is the one answer that waits. The screen
+  says "We can hear you!", then calls `carryOn()` to get the next item.
 - `busy`: a call is open.
 - `notHeard`: goes up when nothing was heard. Nothing was stored; show the popup and send again.
 
@@ -28,6 +30,8 @@ Replace the placeholder file. An item screen gets `ItemScreenProps` (`screens/It
 | The server says | The app does |
 | --- | --- |
 | `session_in_progress` on start | Resumes that session (this is how reopening the app works) |
+| mic check `ok` | "We can hear you!", then asks for the next item |
+| mic check `too_quiet` | Stays on the mic check: a gentle popup, then the same Start button |
 | step `finished` | Calls `finish`, then shows the result screen |
 | `503 speech_unavailable` | "Please wait, getting ready" with a retry button |
 | `item_not_served`, `session_finished` on an answer | Asks for the next item |

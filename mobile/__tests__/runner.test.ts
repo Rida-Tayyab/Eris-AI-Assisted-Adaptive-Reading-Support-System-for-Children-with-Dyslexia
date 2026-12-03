@@ -25,7 +25,10 @@ const listen = (state: State): State =>
   reducer(state, { type: 'listen', stepNo: state.stepNo, wav_base64: 'AAAA' });
 
 const micCheck = (state: State): State =>
-  reducer(state, { type: 'micCheck', stepNo: state.stepNo, wav_base64: 'AAAA' });
+  reducer(state, { type: 'micCheck', stepNo: state.stepNo });
+
+const carryOn = (state: State): State =>
+  reducer(state, { type: 'carryOn', stepNo: state.stepNo });
 
 test('begins by starting a session for the child', () => {
   const state = initialState(7);
@@ -71,7 +74,6 @@ test('a session that is already finished has its result read instead', () => {
 });
 
 test.each<[string, Step, (state: State) => State, string]>([
-  ['mic check', MIC, micCheck, 'micCheck'],
   ['spoken item', PRACTICE, listen, 'listen'],
   ['passage', PASSAGE, listen, 'listen'],
   ['tap item', CHOICE, tap, 'tap'],
@@ -82,6 +84,28 @@ test.each<[string, Step, (state: State) => State, string]>([
 
   const stored = reply(sent, { type: 'stored' });
   expect(stored.request).toMatchObject({ type: 'next', sessionId: 1 });
+});
+
+test('a passed mic check asks for the next item only when the screen carries on', () => {
+  const passed = reply(micCheck(showing(MIC)), { type: 'stored' });
+  expect(passed).toMatchObject({ micPassed: true, request: null });
+  expect(viewOf(passed).screen).toBe('mic_check');
+  expect(micCheck(passed)).toBe(passed);
+
+  const moving = carryOn(passed);
+  expect(moving.request).toMatchObject({ type: 'next', sessionId: 1 });
+  expect(carryOn(moving)).toBe(moving);
+  expect(reply(moving, { type: 'step', step: PRACTICE }).micPassed).toBe(false);
+});
+
+test('without a passed mic check there is no carrying on', () => {
+  const fresh = showing(MIC);
+  expect(carryOn(fresh)).toBe(fresh);
+
+  const quiet = reply(micCheck(fresh), { type: 'notHeard' });
+  expect(quiet.request).toBeNull();
+  expect(carryOn(quiet)).toBe(quiet);
+  expect(micCheck(quiet).request).toMatchObject({ type: 'micCheck', sessionId: 1 });
 });
 
 test('an answer names the served item', () => {

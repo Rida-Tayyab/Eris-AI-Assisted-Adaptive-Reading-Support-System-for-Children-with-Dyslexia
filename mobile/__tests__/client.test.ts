@@ -31,7 +31,7 @@ type Case = [string, () => Promise<unknown>, 'GET' | 'POST', string, object | un
 test.each<Case>([
   ['startSession', () => api.startSession(7), 'POST', '/sessions', { child_id: 7 }],
   ['getNextItem', () => api.getNextItem(5), 'GET', '/sessions/5/next-item', undefined],
-  ['micCheck', () => api.micCheck(5, wav), 'POST', '/sessions/5/mic-check', wav],
+  ['micCheck', () => api.micCheck(5), 'POST', '/sessions/5/mic-check', undefined],
   ['listen', () => api.listen(5, spoken), 'POST', '/sessions/5/listen', spoken],
   ['submitTap', () => api.submitTap(5, tap), 'POST', '/sessions/5/responses', tap],
   ['finish', () => api.finish(5), 'POST', '/sessions/5/finish', undefined],

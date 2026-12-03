@@ -25,7 +25,7 @@ const ITEM_SCREENS: Record<ItemScreenName, ComponentType<ItemScreenProps>> = {
 
 /** Give it `key={childId}`: a different child is a different assessment. */
 export function Assessment({ childId }: { childId: number }) {
-  const { view, stepNo, busy, notHeard, actions, retry } = useAssessment(childId);
+  const { view, stepNo, busy, notHeard, micPassed, actions, retry } = useAssessment(childId);
 
   const tryAgain = { label: strings.actions.retry, onPress: retry };
 
@@ -49,6 +49,7 @@ export function Assessment({ childId }: { childId: number }) {
             step={view.step}
             busy={busy}
             notHeard={notHeard}
+            micPassed={micPassed}
             actions={actions}
           />
         </View>

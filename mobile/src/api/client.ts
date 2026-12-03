@@ -7,7 +7,6 @@ import type {
   ChildDetail,
   ListenBody,
   ListenResult,
-  MicCheckBody,
   MicCheckResult,
   NewChild,
 } from './provisional';
@@ -99,8 +98,8 @@ export const startSession = (childId: number) =>
 
 export const getNextItem = (sessionId: number) => request<Step>(`/sessions/${sessionId}/next-item`);
 
-export const micCheck = (sessionId: number, body: MicCheckBody) =>
-  request<MicCheckResult>(`/sessions/${sessionId}/mic-check`, body, LISTEN_TIMEOUT_MS);
+export const micCheck = (sessionId: number) =>
+  request<MicCheckResult>(`/sessions/${sessionId}/mic-check`, null, LISTEN_TIMEOUT_MS);
 
 export const listen = (sessionId: number, body: ListenBody) =>
   request<ListenResult>(`/sessions/${sessionId}/listen`, body, LISTEN_TIMEOUT_MS);

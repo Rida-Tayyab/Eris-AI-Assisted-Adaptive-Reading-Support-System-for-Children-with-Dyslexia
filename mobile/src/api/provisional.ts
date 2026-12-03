@@ -3,9 +3,8 @@
 // fake.ts to the types in schema.ts, and delete this file.
 import type { components } from './schema';
 
-/** POST /sessions/{session_id}/mic-check */
-export type MicCheckBody = { wav_base64: string };
-export type MicCheckResult = { heard: boolean };
+/** POST /sessions/{session_id}/mic-check. No body: the speech worker records on the laptop. */
+export type MicCheckResult = { ok: true } | { ok: false; reason: 'too_quiet' };
 
 /** POST /sessions/{session_id}/listen: one recorded answer (a word or a passage). */
 export type ListenBody = {

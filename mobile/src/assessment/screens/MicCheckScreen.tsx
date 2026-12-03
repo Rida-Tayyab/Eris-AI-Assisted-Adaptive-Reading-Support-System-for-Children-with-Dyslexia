@@ -1,11 +1,52 @@
-// Placeholder until FE-6.
+// The mic check: the child says what the instruction asks, and the backend says whether it came
+// through. The speech worker records on the laptop, so the app sends no audio. Only the backend
+// moves the assessment past this step.
+import { useEffect, useState } from 'react';
+
+import { AppText, FriendlyPopup } from '../../components';
+import { readAloud, stopReading } from '../../speech';
+import { strings } from '../../strings';
 import { ItemFrame, type ItemScreenProps, promptOf } from './ItemFrame';
 import { StartListening } from './parts';
 
-export function MicCheckScreen({ step, busy, actions }: ItemScreenProps) {
+/** How long "We can hear you!" stays up before the assessment carries on. */
+export const MIC_PASSED_PAUSE_MS = 1500;
+
+export function MicCheckScreen({ step, busy, notHeard, micPassed, actions }: ItemScreenProps) {
+  // The "too quiet" reply whose popup has been closed.
+  const [closed, setClosed] = useState(0);
+
+  useEffect(() => {
+    if (!micPassed) return;
+    const stop = readAloud(strings.assessment.micHeard);
+    const timer = setTimeout(actions.carryOn, MIC_PASSED_PAUSE_MS);
+    return () => {
+      clearTimeout(timer);
+      stop();
+    };
+  }, [micPassed, actions]);
+
+  const start = () => {
+    // The microphone must hear the child, not the app reading the instruction.
+    stopReading();
+    actions.micCheck();
+  };
+
   return (
-    <ItemFrame step={step} instruction={promptOf(step).instruction}>
-      <StartListening busy={busy} onStart={() => actions.micCheck('')} />
+    <ItemFrame step={step} instruction={promptOf(step).instruction} replay={!busy && !micPassed}>
+      {micPassed ? (
+        <AppText variant="title" center accessibilityLiveRegion="polite">
+          {strings.assessment.micHeard}
+        </AppText>
+      ) : (
+        <StartListening busy={busy} onStart={start} />
+      )}
+      <FriendlyPopup
+        visible={notHeard > closed}
+        title={strings.moveCloser.title}
+        message={strings.moveCloser.message}
+        onClose={() => setClosed(notHeard)}
+      />
     </ItemFrame>
   );
 }

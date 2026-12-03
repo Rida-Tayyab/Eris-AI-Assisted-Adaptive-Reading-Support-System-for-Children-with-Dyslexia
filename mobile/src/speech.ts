@@ -8,6 +8,12 @@ type Reading = { end: () => void };
 
 let current: Reading | null = null;
 
+/** Silences whatever is being read, for example before the microphone opens. */
+export function stopReading() {
+  Speech.stop();
+  current?.end();
+}
+
 /**
  * Reads `text` aloud, cutting off anything already being read.
  *

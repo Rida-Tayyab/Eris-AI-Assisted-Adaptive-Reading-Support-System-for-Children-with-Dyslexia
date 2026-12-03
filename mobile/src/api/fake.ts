@@ -144,6 +144,7 @@ const RESULT: Schemas['SessionResultOut'] = {
 let position = 0;
 let sessionChildId = 1;
 let sessionOpen = false;
+let micTries = 0;
 let children = [...FAKE_CHILDREN];
 
 /** The shape GET /children and POST /children reply with: no has_assessment. */
@@ -165,8 +166,14 @@ function answer(isMicCheck: boolean, itemId?: number) {
   if (!current) return refuse('assessment_done', 'This assessment has no more items.');
   const served = isMicCheck ? current.kind === 'mic_check' : current.item.item_id === itemId;
   if (!served) return refuse('item_not_served', 'This is not the item that was served.');
+  if (isMicCheck) {
+    // The first try of a session is too quiet, so that reply can be seen too. As in the backend,
+    // the mic check stays the served step until it passes.
+    micTries += 1;
+    if (micTries === 1) return reply({ ok: false, reason: 'too_quiet' });
+  }
   position += 1;
-  if (isMicCheck) return reply({ heard: true });
+  if (isMicCheck) return reply({ ok: true });
   const stored: Schemas['ResponseStored'] = {
     response_id: position,
     status: 'scored',
@@ -195,6 +202,7 @@ export async function fakeFetch(url: string, init: RequestInit = {}): Promise<Re
       }
       sessionOpen = true;
       position = 0;
+      micTries = 0;
       sessionChildId = body.child_id;
       const started: Schemas['SessionStarted'] = {
         session_id: SESSION_ID,
