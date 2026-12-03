@@ -49,9 +49,14 @@ class StartSession(_Strict):
 
 class SpeechWordIn(_Strict):
     word: str
-    start: float
-    end: float
-    confidence: float = Field(ge=0.0, le=1.0)
+    start: float | None = Field(None, description="Seconds; null when the recogniser gave no "
+                                "timing.")
+    end: float | None = None
+    confidence: float | None = Field(
+        None, ge=0.0, le=1.0,
+        description="The recogniser's confidence in the word; null when it gives none "
+        "(Nemotron does not).",
+    )
 
 
 class ErrorEventIn(_Strict):
@@ -73,6 +78,10 @@ class SpeechResultIn(_Strict):
     pipeline_version: str = Field(min_length=1)
     self_corrected: bool = False
     error_events: list[ErrorEventIn] = []
+    error_detail: list[dict[str, Any]] = Field(
+        [], description="What the pipeline found that is not one of the six error types (a "
+        "word read as another word, an extra word). Stored with the answer; never counted.",
+    )
 
 
 class PassageResultIn(_Strict):
@@ -88,6 +97,9 @@ class PassageResultIn(_Strict):
     asr_model: str = Field(min_length=1)
     pipeline_version: str = Field(min_length=1)
     error_events: list[ErrorEventIn] = []
+    error_detail: list[dict[str, Any]] = Field(
+        [], description="As in SpeechResultIn: stored with the reading, never counted."
+    )
 
 
 class ResponseBody(_Strict):
@@ -268,6 +280,7 @@ def _to_service(body: ResponseBody) -> service.ResponseIn:
             noise_flag=sr.noise_flag,
             self_corrected=sr.self_corrected,
             error_events=[e.model_dump() for e in sr.error_events],
+            error_detail=list(sr.error_detail),
         )
     if body.passage_result is not None:
         passage = service.PassageResultIn(**body.passage_result.model_dump())

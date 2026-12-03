@@ -18,11 +18,14 @@ time, so the backend tests can run this server with fakes.
                         | {"ok": false, "reason": "too_quiet", "peak_rms"}
     POST /listen-item  JSON {"engine_call", "target", "item_id", "level"}
                        -> {"heard": false}
-                        | {"heard": true, "task_result", "speech_ms", "pipeline_version"}
+                        | {"heard": true, "task_result", "speech_ms", "pipeline_version", "models"}
     POST /listen-passage  JSON {"passage_text", "item_id"}
                        -> {"heard": false}
                         | {"heard": true, "passage_result", "candidate_errors", "word_events",
-                           "extra_words", "speech_ms", "pipeline_version"}
+                           "extra_words", "speech_ms", "pipeline_version", "models"}
+
+"models" names the two models ({"word": Nemotron's id, "phone": Pasketti's id}), so the backend
+can record which model judged each answer (app/speech/assessment_converter.py, ASM-8).
 
 Live listening (config live_mic). /mic-check records live_mic.mic_check_s and is ok when any
 block is at or above rms_threshold (a short word in a quiet room still passes). /listen-item
@@ -394,12 +397,29 @@ class RealEngine:
         models.load_nemotron()  # cached: the same warm models as the /assess pipeline
         models.load_pasketti()
         self._engine, self._new_profile = AssessmentEngine(), SkillProfile
+        self.models = model_names()
 
     def __getattr__(self, name: str) -> Any:
+        if name.startswith("_") or name == "models":
+            raise AttributeError(name)
         if name not in LIVE_ENGINE_CALLS and name != PASSAGE_ENGINE_CALL:
             raise AttributeError(name)  # never administer_fluency: one model run per passage
         self._engine.profile = self._new_profile()
         return getattr(self._engine, name)
+
+
+def model_names() -> dict[str, str]:
+    """The ids eris.models loads by default: Nemotron (words) and Pasketti (phones)."""
+    import inspect
+
+    _repo_on_path()
+    from eris import models
+
+    def default(load: Callable[..., Any], name: str) -> str:
+        return str(inspect.signature(load).parameters[name].default)
+
+    return {"word": default(models.load_nemotron, "model_name"),
+            "phone": default(models.load_pasketti, "model_id")}
 
 
 def load_assessment_engine() -> tuple[Any, str]:
@@ -418,8 +438,11 @@ class FakeEngine:
         "administer_nonword": ("2E", "nonword_decoding"),
     }
 
+    MODELS = {"word": "fake-word-asr", "phone": "fake-phone-model"}
+
     def __init__(self, script: FakeScript) -> None:
         self.script, self.calls = script, []
+        self.models = dict(self.MODELS)
 
     def administer_connected_text(self, audio, passage_text, item_id):
         """Every word heard 0.4 s apart, with a 3 s pause halfway (as FakeMic's passage);
@@ -440,7 +463,7 @@ class FakeEngine:
         return {"task_id": "S3", "skill": "connected_text", "item": item_id, "correct": None,
                 "signals": {}, "scoring_source": "fake",
                 "evidence": {"word_events": events, "extra_words": extra,
-                             "candidate_errors": [], "asr_model": "fake"}}
+                             "candidate_errors": [], "asr_model": self.MODELS["word"]}}
 
     def __getattr__(self, name: str) -> Any:
         if name not in self.SKILLS:
@@ -450,10 +473,20 @@ class FakeEngine:
             self.calls.append((name, target, item_id, level, audio.size))
             task, skill = self.SKILLS[name]
             correct = self.script.current == "c"
+            said = target if correct else "zzz"
+            words = [{"word": said, "start": 0.1, "end": 0.4}]
+            if name == "administer_blending":
+                evidence = {"heard": said, "words": words, "asr_model": self.MODELS["word"]}
+            elif name == "administer_sight_word":
+                event = {"word_index": 0, "word": target, "heard": said, "start": 0.1, "end": 0.4,
+                         "status": "correct" if correct else "substituted"}
+                evidence = {"word_events": [event], "asr_words": words, "extra_words": [],
+                            "candidate_errors": [], "asr_model": self.MODELS["word"]}
+            else:  # nonword: phones only, never a word transcript
+                evidence = {"phone_events": [], "word_level_transcript": None}
             return {"task_id": task, "skill": skill, "item": target, "correct": correct,
-                    "response_time_ms": None, "signals": {"level": level},
-                    "evidence": {"heard": target if correct else "zzz"},
-                    "scoring_source": "fake"}
+                    "response_time_ms": None, "signals": {"level": level, "self_corrections": 0},
+                    "evidence": evidence, "scoring_source": "fake"}
 
         return administer
 
@@ -533,6 +566,10 @@ class Worker:
         self._ready.set()
 
     @property
+    def models(self) -> dict[str, str]:
+        return dict(getattr(self._engine, "models", None) or {})
+
+    @property
     def live(self) -> str:
         if self.listening is None:
             return "off"
@@ -582,7 +619,7 @@ class Worker:
                 result = run_engine_call(self._engine, engine_call, answer.audio, target,
                                          item_id, level)
         return {"heard": True, "task_result": jsonable(result), "speech_ms": answer.speech_ms,
-                "pipeline_version": self.pipeline_version}
+                "pipeline_version": self.pipeline_version, "models": self.models}
 
     def _wait_for_engine(self) -> None:
         self._ready.wait()  # never record a child while the models cannot score the answer
@@ -601,8 +638,8 @@ class Worker:
             with self._lock:
                 result = self._engine.administer_connected_text(answer.audio, passage_text,
                                                                 item_id)
-        return passage_listening_result(answer, jsonable(result), passage_text, rules,
-                                        self.pipeline_version)
+        return {**passage_listening_result(answer, jsonable(result), passage_text, rules,
+                                           self.pipeline_version), "models": self.models}
 
 
 def _listen_request(request: Any) -> tuple[str, str, str, int | None]:

@@ -1,0 +1,57 @@
+{
+  "heard": true,
+  "pipeline_version": "eris 0.1.0 / eris_assessment",
+  "models": {
+    "word": "nvidia/nemotron-speech-streaming-en-0.6b",
+    "phone": "drivendata/pasketti-phonetic"
+  },
+  "speech_ms": 500,
+  "task_result": {
+    "task_id": "2E",
+    "skill": "nonword_decoding",
+    "item": "zib",
+    "correct": false,
+    "response_time_ms": null,
+    "signals": {
+      "error_count": 1,
+      "errors_by_type": {
+        "substitution": 1
+      },
+      "phone_count": 3
+    },
+    "evidence": {
+      "phone_events": [
+        {
+          "word": "zib",
+          "word_index": 0,
+          "expected": "z",
+          "predicted": "z",
+          "category": "match",
+          "start": 0.36,
+          "end": 0.48
+        },
+        {
+          "word": "zib",
+          "word_index": 0,
+          "expected": "ɪ",
+          "predicted": "æ",
+          "category": "error_candidate",
+          "start": 0.48,
+          "end": 0.6
+        },
+        {
+          "word": "zib",
+          "word_index": 0,
+          "expected": "b",
+          "predicted": "b",
+          "category": "match",
+          "start": 0.6,
+          "end": 0.72
+        }
+      ],
+      "word_level_transcript": null,
+      "note": "scored from phone branch only; word-branch ASR is never used for nonwords"
+    },
+    "scoring_source": "phone_branch"
+  }
+}

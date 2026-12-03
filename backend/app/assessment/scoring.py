@@ -79,9 +79,9 @@ _ASR_PROVENANCE_KEYS = ("asr_model", "pipeline_version")
 @dataclass(frozen=True)
 class SpeechWord:
     word: str
-    start: float
-    end: float
-    confidence: float
+    start: float | None  # None: the recogniser gave no timing
+    end: float | None
+    confidence: float | None  # None: the recogniser gives no confidence (Nemotron)
 
 
 @dataclass(frozen=True)
@@ -212,14 +212,11 @@ def score_speech_response(
         if text not in accepted and not any(text in a for a in accepted):
             tried.setdefault(text, []).append(conf)
     guessing = len(tried) >= config["guessing"]["min_distinct_wrong_words"]
+    known = [c for cs in tried.values() for c in cs if c is not None]
     guess = {
         "guessed_words": tuple(tried) if guessing else (),
-        "guess_confidence": (
-            round(sum(c for cs in tried.values() for c in cs)
-                  / sum(len(cs) for cs in tried.values()), 3)
-            if guessing
-            else None
-        ),
+        # None when the recogniser gave no confidence for those words: the caller decides.
+        "guess_confidence": round(sum(known) / len(known), 3) if guessing and known else None,
     }
 
     if not words:

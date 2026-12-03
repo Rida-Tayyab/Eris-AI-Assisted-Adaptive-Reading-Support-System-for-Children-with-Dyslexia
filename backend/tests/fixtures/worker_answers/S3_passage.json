@@ -1,0 +1,64 @@
+{
+  "heard": true,
+  "pipeline_version": "eris 0.1.0 / eris_assessment",
+  "models": {
+    "word": "nvidia/nemotron-speech-streaming-en-0.6b",
+    "phone": "drivendata/pasketti-phonetic"
+  },
+  "speech_ms": 7100,
+  "passage_result": {
+    "words_total": 10,
+    "words_correct": 7,
+    "wpm": 59.2,
+    "long_pauses": 1,
+    "long_pause_total_ms": 3000,
+    "self_correction_count": 1,
+    "time_to_first_speech_ms": 1300,
+    "asr_model": "nvidia/nemotron-speech-streaming-en-0.6b",
+    "pipeline_version": "eris 0.1.0 / eris_assessment"
+  },
+  "candidate_errors": [
+    {
+      "type": "insertion",
+      "heard": "bog",
+      "after_word_index": 1,
+      "reliability": "medium"
+    },
+    {
+      "type": "hesitation",
+      "word": "my",
+      "word_index": 5,
+      "duration_s": 3.0,
+      "reliability": "medium"
+    },
+    {
+      "type": "word_substitution",
+      "word": "red",
+      "word_index": 6,
+      "heard": "rid",
+      "reliability": "medium"
+    },
+    {
+      "type": "phonological_substitution",
+      "word": "red",
+      "word_index": 6,
+      "expected": "ɛ",
+      "observed": "ɪ",
+      "reliability": "medium"
+    },
+    {
+      "type": "omission",
+      "word": "and",
+      "word_index": 8,
+      "reliability": "medium"
+    },
+    {
+      "type": "omission",
+      "word": "sat",
+      "word_index": 9,
+      "reliability": "medium"
+    }
+  ],
+  "word_events": [],
+  "extra_words": []
+}

@@ -26,7 +26,8 @@ def score_blending(audio_16k, expected_word: str, item_id: str, response_time_ms
     return TaskResult(
         task_id="1A", skill="blending", item=expected_word, correct=correct,
         response_time_ms=response_time_ms,
-        evidence={"heard": heard},
+        # words: the recogniser's timed words, from the same run (ASM-8 converts them for the API)
+        evidence={"heard": heard, "words": asr.get("words", []), "asr_model": asr.get("model")},
         scoring_source="word_branch",
     )
 
@@ -117,7 +118,15 @@ def score_sight_word(audio_16k, word: str, item_id: str, level=None, response_ti
         task_id="1D", skill="sight_word", item=word, correct=correct,
         response_time_ms=response_time_ms,
         signals={"level": level, "self_corrections": self_corrections},
-        evidence={"word_events": word_events},
+        # Everything else the backend stores comes from this same run (ASM-8): the timed words
+        # in the order said, the extra words and the error candidates.
+        evidence={
+            "word_events": word_events,
+            "asr_words": (result.get("asr") or {}).get("words", []),
+            "extra_words": result.get("extra_words", []),
+            "candidate_errors": result.get("candidate_errors", []),
+            "asr_model": (result.get("asr") or {}).get("model"),
+        },
         scoring_source="fused",
     )
 
