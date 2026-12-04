@@ -81,18 +81,33 @@ network address and start the backend with `--host 0.0.0.0`.
 ## API client
 
 `src/api/client.ts` has one function per route and throws `ApiError` (`status`, `code`,
-`message`). After a backend route or a time limit changes, start the backend and run:
+`message`). After a backend route, a time limit, the grade table or the oldest age changes, start the backend and run:
 
 ```bash
 npm run gen:api     # rewrites src/api/schema.ts and src/api/limits.ts; commit both
 ```
 
-`src/api/provisional.ts` holds placeholders for what the backend does not serve yet (ASM-9):
-mic check, assessment listen, children and learner profile. Those calls work only with the fake
-API for now.
+`src/api/provisional.ts` holds placeholders for what the backend does not serve yet: mic check,
+assessment listen and learner profile (ASM-9), and the children routes (ASM-13). Those calls work
+only with the fake API for now.
 
-With `EXPO_PUBLIC_FAKE_API=1` the home screen also shows a button that steps through one item of
-every type.
+## Screens
+
+| Route | Screen |
+| --- | --- |
+| `/` | Connection check, then "Choose a reader" |
+| `/children` | Pick a child: no finished assessment opens `/assessment/:childId`, otherwise `/result/:childId` |
+| `/children/new` | Add a child (name, birth date, grade, audio consent), then their assessment |
+| `/assessment/:childId` | The assessment; its item screens are placeholders until FE-6 to FE-10 |
+| `/result/:childId` | Placeholder until FE-11 |
+
+Until ASM-13 exists, run with `EXPO_PUBLIC_FAKE_API=1`: the fake API has two sample children (Sam
+without an assessment, Mia with one). Children you add last until the page is reloaded. Against
+the real backend the list shows a "could not get the list" message.
+
+With `EXPO_PUBLIC_FAKE_API=1` the home screen also shows a button that runs a whole sample
+assessment, one item of every type. The item screens are placeholders for now; see
+[`src/assessment/README.md`](src/assessment/README.md).
 
 ## Checks
 
@@ -106,14 +121,19 @@ npm test                      # Jest + React Native Testing Library
 
 Add packages with `npx expo install <name>`, which picks the version that fits this Expo SDK.
 
+## Design rules
+
+Before building anything a child sees, read [`DESIGN.md`](DESIGN.md).
+
 ## Folders
 
 ```
 mobile/
   app/             screens (Expo Router: each file is a route)
   src/api/         calls to the backend
-  src/components/  shared UI pieces
-  src/assessment/  runner logic (empty for now)
-  src/strings/     all UI text, in one place
+  src/components/  shared child-friendly UI kit (see DESIGN.md)
+  src/theme/       colours, sizes, spacing, motion
+  src/assessment/  the assessment runner and its screens
+  src/strings/     all UI text, in one place (en.ts)
   __tests__/       tests (not inside app/, which would make them screens)
 ```

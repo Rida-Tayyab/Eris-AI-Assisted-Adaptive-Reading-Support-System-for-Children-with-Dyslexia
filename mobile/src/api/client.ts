@@ -2,7 +2,15 @@
 import { API_URL, FAKE_API, REQUEST_TIMEOUT_MS } from './config';
 import { fakeFetch } from './fake';
 import { MAX_RECORDING_S, MODEL_TIMEOUT_S } from './limits';
-import type { Child, ListenBody, MicCheckBody, MicCheckResult, NewChild } from './provisional';
+import type {
+  Child,
+  ChildDetail,
+  ListenBody,
+  ListenResult,
+  MicCheckBody,
+  MicCheckResult,
+  NewChild,
+} from './provisional';
 import type { components } from './schema';
 
 type Schemas = components['schemas'];
@@ -22,6 +30,10 @@ export const LISTEN_TIMEOUT_MS = (MAX_RECORDING_S + MODEL_TIMEOUT_S) * 1000;
 
 export type ApiErrorCode =
   | 'assessment_done'
+  | 'session_finished'
+  | 'session_in_progress' // details.session_id is the open session
+  | 'config_changed'
+  | 'content_exhausted'
   | 'item_not_served'
   | 'speech_unavailable'
   | 'network_error' // the server could not be reached
@@ -91,7 +103,7 @@ export const micCheck = (sessionId: number, body: MicCheckBody) =>
   request<MicCheckResult>(`/sessions/${sessionId}/mic-check`, body, LISTEN_TIMEOUT_MS);
 
 export const listen = (sessionId: number, body: ListenBody) =>
-  request<ResponseStored>(`/sessions/${sessionId}/listen`, body, LISTEN_TIMEOUT_MS);
+  request<ListenResult>(`/sessions/${sessionId}/listen`, body, LISTEN_TIMEOUT_MS);
 
 export const submitTap = (sessionId: number, body: TapBody) =>
   request<ResponseStored>(`/sessions/${sessionId}/responses`, body);
@@ -107,6 +119,8 @@ export const getResult = (sessionId: number) =>
 export const listChildren = () => request<Child[]>('/children');
 
 export const createChild = (child: NewChild) => request<Child>('/children', child);
+
+export const getChild = (childId: number) => request<ChildDetail>(`/children/${childId}`);
 
 export const getLearnerProfile = (childId: number) =>
   request<LearnerProfile>(`/children/${childId}/learner-profile`);
