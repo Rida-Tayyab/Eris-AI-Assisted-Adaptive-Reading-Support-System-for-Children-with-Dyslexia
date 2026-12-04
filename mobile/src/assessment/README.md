@@ -17,9 +17,11 @@ Decisions stay in the backend. The app holds no thresholds.
 Replace the placeholder file. An item screen gets `ItemScreenProps` (`screens/ItemFrame.tsx`):
 
 - `step`: what the backend served. Each new step mounts a fresh screen.
-- `actions.micCheck(wav)`, `actions.listen(wav)`, `actions.tap(option)`: send the answer. The
-  runner fills in the item id, ignores a second send while a call is open, and asks for the next
-  item after a stored answer.
+- `actions.micCheck()`, `actions.listen()`, `actions.tap(option)`: send the answer. The app does
+  not record: for the mic check and spoken items the server listens on its own microphone when
+  the call is made, so call it when the child is ready. The runner fills in the item id, ignores
+  a second send while a call is open, and shows the next step the server sends back (a tap asks
+  for it).
 - `busy`: a call is open.
 - `notHeard`: goes up when nothing was heard. Nothing was stored; show the popup and send again.
 

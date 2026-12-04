@@ -56,8 +56,10 @@ export interface paths {
         put?: never;
         /**
          * Submit
-         * @description Score and store one answer. Sending the same item_id and attempt_no again returns the
-         *     stored result without adding a row.
+         * @description Score and store one tapped or chosen answer (1B, 1C, 1E, S5). Sending the same item_id
+         *     and attempt_no again returns the stored result without adding a row. Spoken items, the
+         *     passage and the mic check are refused here (422 `not_a_speech_item`): the server listens
+         *     for them through /listen and /mic-check.
          */
         post: operations["submit_sessions__session_id__responses_post"];
         delete?: never;
@@ -102,6 +104,50 @@ export interface paths {
         get: operations["result_sessions__session_id__result_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/sessions/{session_id}/mic-check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Mic Check
+         * @description The worker listens for a moment. next-item serves the mic check step first, and Stage 1
+         *     only after one passes; a quiet one stores nothing. Called again after it passed, it answers
+         *     passed without listening.
+         */
+        post: operations["mic_check_sessions__session_id__mic_check_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/sessions/{session_id}/listen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Listen
+         * @description Listen for the answer to the served spoken item (1A, 1D, 2A-2E, the practice word) or the
+         *     passage (read once: Stages 3 and 4), then score and store it. Sending it again after it was
+         *     stored returns the stored answer without listening.
+         */
+        post: operations["listen_sessions__session_id__listen_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -239,6 +285,11 @@ export interface components {
             /** Mean Response Time Ms */
             mean_response_time_ms: number | null;
             /**
+             * N Unreliable
+             * @default 0
+             */
+            n_unreliable: number;
+            /**
              * Status
              * @enum {string}
              */
@@ -258,6 +309,11 @@ export interface components {
             confidence: ("low" | "medium" | "high") | null;
             /** Mean Response Time Ms */
             mean_response_time_ms: number | null;
+            /**
+             * N Unreliable
+             * @default 0
+             */
+            n_unreliable: number;
             /** Words Read */
             words_read: number;
             /** Words Correct */
@@ -290,6 +346,11 @@ export interface components {
             assessment_outcome: "completed" | "stopped_at_gate" | "insufficient_data";
             /** Borderline Decision */
             borderline_decision: boolean;
+            /**
+             * Stop Reason
+             * @description Set when the session placed nobody because no speech was heard (most likely a microphone problem): silent_mic_check or no_speech.
+             */
+            stop_reason?: ("silent_mic_check" | "no_speech") | null;
         };
         /** ErrorCounts */
         ErrorCounts: {
@@ -299,23 +360,6 @@ export interface components {
             hesitation: components["schemas"]["ErrorTypeCount"];
             repetition: components["schemas"]["ErrorTypeCount"];
             omission: components["schemas"]["ErrorTypeCount"];
-        };
-        /**
-         * ErrorEventIn
-         * @description A classified reading error (stand-in for the Day 3 error classifier).
-         */
-        ErrorEventIn: {
-            /**
-             * Error Type
-             * @enum {string}
-             */
-            error_type: "phonological_substitution" | "visual_reversal" | "whole_word_guessing" | "hesitation" | "repetition" | "omission";
-            /** Expected */
-            expected?: string | null;
-            /** Recognized */
-            recognized?: string | null;
-            /** Confidence */
-            confidence: number;
         };
         /** ErrorProfileSnapshot */
         ErrorProfileSnapshot: {
@@ -362,6 +406,11 @@ export interface components {
             confidence: ("low" | "medium" | "high") | null;
             /** Mean Response Time Ms */
             mean_response_time_ms: number | null;
+            /**
+             * N Unreliable
+             * @default 0
+             */
+            n_unreliable: number;
             /** Wpm */
             wpm: number;
             /** Benchmark Wpm */
@@ -497,6 +546,11 @@ export interface components {
             confidence: ("low" | "medium" | "high") | null;
             /** Mean Response Time Ms */
             mean_response_time_ms: number | null;
+            /**
+             * N Unreliable
+             * @default 0
+             */
+            n_unreliable: number;
             /** Wrong Taps */
             wrong_taps: components["schemas"]["TargetChoice"][];
         };
@@ -512,6 +566,11 @@ export interface components {
             confidence: ("low" | "medium" | "high") | null;
             /** Mean Response Time Ms */
             mean_response_time_ms: number | null;
+            /**
+             * N Unreliable
+             * @default 0
+             */
+            n_unreliable: number;
             /** Wrong Choices */
             wrong_choices: components["schemas"]["TargetChoice"][];
         };
@@ -524,6 +583,42 @@ export interface components {
             /** Passed */
             passed: boolean | null;
         };
+        /** ListenBody */
+        ListenBody: {
+            /**
+             * Item Id
+             * @description The served item's item_id (a spoken item or the passage).
+             */
+            item_id: number;
+            /**
+             * Target
+             * @description The served item's `target`: item or passage.
+             * @enum {string}
+             */
+            target: "item" | "passage" | "question";
+        };
+        /** ListenOut */
+        ListenOut: {
+            /**
+             * Status
+             * @description stored: the answer is scored and stored (a second 'nothing heard' is stored as wrong, reason no_response). move_closer: nothing was heard and nothing stored; show the move-closer message and call /listen again for the same item.
+             * @enum {string}
+             */
+            status: "stored" | "move_closer";
+            /**
+             * Response Id
+             * @description The stored answer (null for move_closer).
+             */
+            response_id?: number | null;
+            /**
+             * Duplicate
+             * @description This answer was already stored; nothing added and the worker was not asked again.
+             * @default false
+             */
+            duplicate: boolean;
+            /** @description The next step once stored; null for move_closer. */
+            next: components["schemas"]["StepOut"] | null;
+        };
         /** ListenSegment */
         ListenSegment: {
             /** Segment Id */
@@ -533,45 +628,16 @@ export interface components {
             /** Wav Base64 */
             wav_base64: string;
         };
-        /**
-         * PassageResultIn
-         * @description Stand-in for the speech pipeline's metrics for one read passage (Stage 3).
-         */
-        PassageResultIn: {
-            /** Words Total */
-            words_total: number;
-            /** Words Correct */
-            words_correct: number;
+        /** MicCheckOut */
+        MicCheckOut: {
             /**
-             * Wpm
-             * @description Words read correctly per minute.
+             * Status
+             * @description passed: the microphone heard the child; Stage 1 starts (`next`). too_quiet: nothing was stored; show the move-closer message and call again.
+             * @enum {string}
              */
-            wpm: number;
-            /** Long Pauses */
-            long_pauses: number;
-            /**
-             * Long Pause Total Ms
-             * @default 0
-             */
-            long_pause_total_ms: number;
-            /**
-             * Self Correction Count
-             * @default 0
-             */
-            self_correction_count: number;
-            /** Time To First Speech Ms */
-            time_to_first_speech_ms?: number | null;
-            /** Unscorable Reason */
-            unscorable_reason?: ("no_speech" | "too_short" | "low_confidence" | "noisy_audio" | "too_many_words") | null;
-            /** Asr Model */
-            asr_model: string;
-            /** Pipeline Version */
-            pipeline_version: string;
-            /**
-             * Error Events
-             * @default []
-             */
-            error_events: components["schemas"]["ErrorEventIn"][];
+            status: "passed" | "too_quiet";
+            /** @description The next step when passed; null when too quiet. */
+            next: components["schemas"]["StepOut"] | null;
         };
         /** ProgressOut */
         ProgressOut: {
@@ -661,8 +727,9 @@ export interface components {
         };
         /**
          * ResponseBody
-         * @description One answer. Send chosen_option for tap and choice items, speech_result for spoken items,
-         *     passage_result for a passage; send none of them to skip.
+         * @description One tapped or chosen answer (1B, 1C, 1E, S5): chosen_option, or nothing for no answer.
+         *     Spoken items, the passage and the mic check are listened for by the server instead
+         *     (POST /sessions/{id}/listen and /mic-check): a speech_result or passage_result is refused.
          */
         ResponseBody: {
             /** Item Id */
@@ -682,8 +749,6 @@ export interface components {
             response_time_ms?: number | null;
             /** Chosen Option */
             chosen_option?: string | null;
-            speech_result?: components["schemas"]["SpeechResultIn"] | null;
-            passage_result?: components["schemas"]["PassageResultIn"] | null;
         };
         /** ResponseStored */
         ResponseStored: {
@@ -691,14 +756,9 @@ export interface components {
             response_id: number;
             /**
              * Status
-             * @enum {string}
+             * @description Always 'scored': every answer is correct or wrong. Only an answer stored before that rule and sent again may show an older value.
              */
-            status: "scored" | "unscorable" | "skipped";
-            /**
-             * Retry Needed
-             * @description Offer the same item again with attempt_no + 1.
-             */
-            retry_needed: boolean;
+            status: string;
             /**
              * Duplicate
              * @description This answer was already stored; nothing was added.
@@ -803,6 +863,11 @@ export interface components {
             confidence: ("low" | "medium" | "high") | null;
             /** Mean Response Time Ms */
             mean_response_time_ms: number | null;
+            /**
+             * N Unreliable
+             * @default 0
+             */
+            n_unreliable: number;
             by_level: components["schemas"]["SightWordByLevel"];
             /** Highest Level Passed */
             highest_level_passed: number;
@@ -848,6 +913,11 @@ export interface components {
             confidence: ("low" | "medium" | "high") | null;
             /** Mean Response Time Ms */
             mean_response_time_ms: number | null;
+            /**
+             * N Unreliable
+             * @default 0
+             */
+            n_unreliable: number;
         };
         /**
          * Skills
@@ -864,46 +934,6 @@ export interface components {
             connected_text: components["schemas"]["ConnectedTextSkill"] | null;
             fluency: components["schemas"]["FluencySkill"] | null;
             comprehension: components["schemas"]["ComprehensionSkill"] | null;
-        };
-        /**
-         * SpeechResultIn
-         * @description Stand-in for the speech pipeline's result for one spoken item (audio upload: Day 3).
-         */
-        SpeechResultIn: {
-            /** Words */
-            words: components["schemas"]["SpeechWordIn"][];
-            /** Speech Duration Ms */
-            speech_duration_ms: number;
-            /**
-             * Noise Flag
-             * @default false
-             */
-            noise_flag: boolean;
-            /** Asr Model */
-            asr_model: string;
-            /** Pipeline Version */
-            pipeline_version: string;
-            /**
-             * Self Corrected
-             * @default false
-             */
-            self_corrected: boolean;
-            /**
-             * Error Events
-             * @default []
-             */
-            error_events: components["schemas"]["ErrorEventIn"][];
-        };
-        /** SpeechWordIn */
-        SpeechWordIn: {
-            /** Word */
-            word: string;
-            /** Start */
-            start: number;
-            /** End */
-            end: number;
-            /** Confidence */
-            confidence: number;
         };
         /** StageOutcomeEntry */
         StageOutcomeEntry: {
@@ -945,7 +975,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "mic_check" | "practice" | "item" | "stage_transition" | "repeat_mic_check" | "finished";
+            kind: "mic_check" | "practice" | "item" | "stage_transition" | "finished";
             item?: components["schemas"]["ItemOut"] | null;
             progress?: components["schemas"]["ProgressOut"] | null;
         };
@@ -1081,7 +1111,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Invalid body, or an answer of the wrong kind for the served item. */
+            /** @description Invalid body, or an answer of the wrong kind for the served item (detail.code `invalid_response`, or `not_a_speech_item` for a spoken item: those go through /listen). */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -1128,7 +1158,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Invalid body, or an answer of the wrong kind for the served item. */
+            /** @description Invalid body, or an answer of the wrong kind for the served item (detail.code `invalid_response`, or `not_a_speech_item` for a spoken item: those go through /listen). */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -1171,7 +1201,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Invalid body, or an answer of the wrong kind for the served item. */
+            /** @description Invalid body, or an answer of the wrong kind for the served item (detail.code `invalid_response`, or `not_a_speech_item` for a spoken item: those go through /listen). */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -1214,8 +1244,128 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Invalid body, or an answer of the wrong kind for the served item. */
+            /** @description Invalid body, or an answer of the wrong kind for the served item (detail.code `invalid_response`, or `not_a_speech_item` for a spoken item: those go through /listen). */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    mic_check_sessions__session_id__mic_check_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MicCheckOut"];
+                };
+            };
+            /** @description Unknown session (or child, when starting). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `microphone_busy`: the worker's microphone is recording for another request. Also as for /responses: `session_finished`, `item_not_served`, `config_changed`, `mic_check_not_due`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description `analysis_rejected`: the worker's answer could not be used; nothing was stored. */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `speech_unavailable`: no speech worker is configured (ERIS_ASR_URL), or it is unreachable, has not loaded its models, or did not answer in time. Nothing was stored. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    listen_sessions__session_id__listen_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ListenBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListenOut"];
+                };
+            };
+            /** @description Unknown session (or child, when starting). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `microphone_busy`: the worker's microphone is recording for another request. Also as for /responses: `session_finished`, `item_not_served`, `config_changed`, `mic_check_not_due`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `not_a_speech_item`: the served item is tapped (send it to /responses) or is the mic check (use /mic-check). Also FastAPI's own body validation. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `analysis_rejected`: the worker's answer could not be used; nothing was stored. */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `speech_unavailable`: no speech worker is configured (ERIS_ASR_URL), or it is unreachable, has not loaded its models, or did not answer in time. Nothing was stored. */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
