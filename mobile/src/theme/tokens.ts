@@ -114,6 +114,19 @@ export const border = { secondary: 2.5, highContrast: 3 } as const;
 export const tracking = { normal: 0, wide: 0.12 } as const;
 
 /**
+ * How a story sentence is laid out, and what the reading supports change: "Increase text size"
+ * scales the words, "Increase letter and word spacing" widens the gaps (and letters, by `tracking`).
+ */
+export const readingLayout = {
+  largerText: 1.25,
+  wordGap: 12,
+  wideWordGap: 26,
+  lineGap: 14,
+  /** The bar under the word being read (moving or paced highlight); shape as well as colour. */
+  highlightBar: 4,
+} as const;
+
+/**
  * Clay shadows as CSS box-shadow strings (React Native and the web both read them):
  * a dark shadow down and right, a light one up and left. "sunken" is the pressed-in version.
  */

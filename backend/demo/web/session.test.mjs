@@ -30,7 +30,7 @@ function fakeFetch(answers) {
 const started = (id, source = "assessment") =>
   [201, { reading_session_id: id, learner_state_source: source }];
 
-test("a fresh start makes one call and matches the clean demo run", async () => {
+test("a fresh start makes one call and matches the clean run", async () => {
   const { calls, fetchImpl } = fakeFetch([started(1)]);
   const result = await createClient(fetchImpl).startSession(7);
   assert.deepEqual(calls, [{ url: "/reading-sessions", body: { child_id: 7 } }]);

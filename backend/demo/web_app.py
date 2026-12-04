@@ -1,11 +1,12 @@
-"""SCRUM-147/149: the demo app - the real API plus the storybook page.
+"""SCRUM-147/149: internal dev/debug tool - the real API plus the storybook page. Not part of
+the product: the app's reading screen is mobile/src/reading-session/ (SCRUM-186).
 
-create_app() from app.main, unchanged, with demo-only routes added here:
+create_app() from app.main, unchanged, with dev/debug-only routes added here:
 
     GET  /demo/               the page (web/index.html)
     GET  /demo/static/{path}  its script, styles and the PASS_001 illustration (web/)
     GET  /demo/segments.json  what the page reads, built by the same build_segments() the
-                              terminal demo uses - the page holds no copy of the script
+                              terminal run uses - the page holds no copy of the script
     POST /demo/listen         "Read it yourself" (SCRUM-149): a recorded sentence (WAV) ->
                               the speech-model worker -> candidate_errors -> the real
                               segments route, in-process
@@ -17,7 +18,6 @@ production route for recorded segments (SCRUM-150) is /reading-sessions/{id}/seg
 which takes it from the client. Both reach the worker through app/speech/client.py. Run it
 through `python -m demo.reading_session --web [--mic]`.
 """
-import functools
 import mimetypes
 import os
 import threading
@@ -34,6 +34,7 @@ from sqlalchemy.orm import Session
 from app.api.reading_sessions import SubmitSegment, submit
 from app.db.session import get_db
 from app.main import create_app
+from app.reading.passages import word_phones  # the backend's own lookup (SCRUM-186)
 from app.speech.client import AsrClient, AsrRejectedAudio, AsrUnavailable
 from demo.reading_session import (
     PASSAGE_LIBRARY_DIR,
@@ -51,7 +52,7 @@ WEB_DIR = Path(__file__).resolve().parent / "web"
 mimetypes.add_type("image/webp", ".webp")
 ASR_URL_ENV = "DEMO_ASR_URL"  # set by `--web --mic` to the worker's address
 # Upload cap for one spoken sentence: 60 s of 16 kHz mono 16-bit audio plus the WAV header.
-# A request-size guard for this demo route, not an assessment threshold.
+# A request-size guard for this dev/debug route, not an assessment threshold.
 MAX_WAV_BYTES = 60 * 16000 * 2 + 44
 
 
@@ -68,19 +69,6 @@ def get_asr() -> AsrClient | None:
 
 def _segments_by_id() -> dict[str, Any]:
     return {seg.segment_id: seg for seg in build_segments(load_passage())}
-
-
-@functools.lru_cache(maxsize=4096)
-def word_phones(word: str) -> tuple[str, ...] | None:
-    """The word's phones exactly as the speech pipeline expects them (eris/phone_branch.py:
-    eSpeak NG, canonicalised, then refined), so a word cue can find the words that hold the
-    sound a phonological error was about. None when eSpeak NG is not installed: the page then
-    falls back to showing the cue on its own."""
-    try:
-        from eris import classifier, utils
-        return tuple(classifier.refine_reference_phones(utils.espeak_word_phones(word)))
-    except (OSError, ImportError):  # no espeak-ng binary (FileNotFoundError) or no eris
-        return None
 
 
 WARM_PHONES_ENV = "DEMO_WARM_PHONES"  # set by the reading-session script (demo_server)
@@ -105,7 +93,7 @@ def page_payload(db: Session, mic_available: bool = False) -> dict[str, Any]:
     if child_id is None:
         raise HTTPException(status_code=503, detail={
             "code": "demo_not_seeded",
-            "message": "No demo child in this database. Start the page with "
+            "message": "No test child in this database. Start the page with "
                        "`python -m demo.reading_session --web`.",
         })
     passage = load_passage()

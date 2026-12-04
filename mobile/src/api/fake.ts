@@ -141,6 +141,60 @@ const RESULT: Schemas['SessionResultOut'] = {
   learner_profile_updated: true,
 };
 
+// A short story for the reading screen. Each word's phones are made up (one per letter): the
+// fake only needs them to exist.
+function sentence(number: number, text: string): Schemas['PassageSentence'] {
+  let word = 0;
+  const tokens = text.split(/(\s+|[.,!?])/).filter(Boolean).map((part) => {
+    const isWord = /^[A-Za-z']+$/.test(part);
+    return {
+      text: part,
+      word_index: isWord ? word++ : null,
+      phones: isWord ? [...part.toLowerCase()] : null,
+    };
+  });
+  return { number, segment_id: `FAKE-s${String(number).padStart(2, '0')}`, text, tokens };
+}
+
+export const FAKE_PASSAGE: Schemas['ReadingPassage'] = {
+  reading_session_id: 1,
+  passage_id: 'FAKE',
+  title: 'The Red Hen',
+  level: 'developing_reader',
+  sentences: [
+    sentence(1, 'The red hen sat on a log.'),
+    sentence(2, 'She saw a little bug.'),
+    sentence(3, 'The bug ran under a big leaf.'),
+  ],
+};
+
+// What reading each sentence chooses: a word cue after the first, a layout after the second.
+const FAKE_SUPPORTS: Record<string, Schemas['TriggeredIntervention'][]> = {
+  'FAKE-s01': [
+    {
+      error_type: 'phonological_substitution',
+      intervention_id: 'syllable_highlight',
+      word: 'little',
+      label: 'Highlight syllables',
+      modality: 'visual_cue',
+      delivery: 'transient',
+    },
+  ],
+  'FAKE-s02': [
+    {
+      error_type: 'hesitation',
+      intervention_id: 'spacing',
+      word: null,
+      label: 'Increase letter and word spacing',
+      modality: 'text_layout',
+      delivery: 'persistent',
+    },
+  ],
+};
+
+let readingOpen = false;
+let readings = 0;
+
 let position = 0;
 let sessionChildId = 1;
 let sessionOpen = false;
@@ -170,7 +224,6 @@ function answer(isMicCheck: boolean, itemId?: number) {
   const stored: Schemas['ResponseStored'] = {
     response_id: position,
     status: 'scored',
-    retry_needed: false,
     duplicate: false,
   };
   return reply(stored);
@@ -233,6 +286,13 @@ export async function fakeFetch(url: string, init: RequestInit = {}): Promise<Re
     case 'GET /children/:id/learner-profile':
       return reply(PROFILE);
     case 'POST /reading-sessions': {
+      // Like the backend: an open reading session is carried on with, not started twice.
+      if (readingOpen) {
+        const detail = { code: 'session_in_progress', message: 'Finish it first.' };
+        return reply({ detail: { ...detail, reading_session_id: 1 } }, 409);
+      }
+      readingOpen = true;
+      readings = 0;
       const reading: Schemas['ReadingSessionStarted'] = {
         reading_session_id: 1,
         child_id: body.child_id,
@@ -240,8 +300,37 @@ export async function fakeFetch(url: string, init: RequestInit = {}): Promise<Re
         started_at: NOW,
         config_version: 'fake',
         learner_state_source: 'assessment',
+        passage_id: FAKE_PASSAGE.passage_id,
       };
       return reply(reading, 201);
+    }
+    case 'GET /reading-sessions/:id/passage':
+      return reply({ ...FAKE_PASSAGE, reading_session_id: id });
+    case 'POST /reading-sessions/:id/segments/listen': {
+      readings += 1;
+      const listened: Schemas['SegmentListened'] = {
+        reading_session_id: id,
+        segment_id: body.segment_id,
+        position: readings,
+        replayed: false,
+        interventions: FAKE_SUPPORTS[body.segment_id] ?? [],
+        analysis: { status: 'final', transcript: body.reference_text, candidate_errors: [] },
+      };
+      return reply(listened);
+    }
+    case 'POST /reading-sessions/:id/close': {
+      const closed: Schemas['ReadingSessionClosed'] = {
+        reading_session_id: id,
+        status: 'completed',
+        started_at: NOW,
+        ended_at: NOW,
+        already_closed: !readingOpen,
+        segments: readings,
+        interventions_shown: 2,
+        unresolved_counts: {},
+      };
+      readingOpen = false;
+      return reply(closed);
     }
     default:
       return reply({ detail: 'Not Found' }, 404);

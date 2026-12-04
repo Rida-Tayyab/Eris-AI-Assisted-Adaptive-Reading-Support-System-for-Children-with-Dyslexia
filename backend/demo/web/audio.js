@@ -165,10 +165,10 @@ function watchSilence(stream, trigger, onLevel = () => {}) {
 // Listens with the browser's recognizer purely to see the last word go by, then calls
 // trigger(). What it hears is thrown away: never shown, sent or scored. Returns a function
 // that stops it, or null when the browser has no recognizer.
-// NOT APPROVED FOR USE WITH REAL CHILDREN WITHOUT GUARDIAN CONSENT - DEMO/DEV ONLY. The
+// NOT APPROVED FOR USE WITH REAL CHILDREN WITHOUT GUARDIAN CONSENT - INTERNAL DEV/DEBUG TOOL ONLY. The
 // browser's recognizer may send the child's voice to the browser maker's speech service
 // (Chrome: Google). Off by default (the #last-word checkbox); keep it off for any session
-// with a real child, committee demo included, until there is a consent flow for this.
+// with a real child, committee presentation included, until there is a consent flow for this.
 function watchLastWord(sentenceWords, trigger) {
   const Recognizer = speechRecognizer();
   if (!Recognizer || !sentenceWords.length) return null;

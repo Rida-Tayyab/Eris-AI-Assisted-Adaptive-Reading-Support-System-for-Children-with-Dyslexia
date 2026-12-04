@@ -65,6 +65,22 @@ export const en = {
       grade: { required: 'Please pick a grade.' },
     },
   },
+  // A reading session: the child reads a story aloud, sentence by sentence.
+  reading: {
+    start: 'Start reading',
+    starting: 'Getting the story ready…',
+    startProblem: 'We could not open the story. Please try again.',
+    loading: 'Getting the story ready…',
+    instruction: 'Read this sentence out loud.',
+    prompt: 'Take your time. Read the sentence when you are ready.',
+    cueLook: 'Look at this word.',
+    cueListen: 'Listen to this word.',
+    hearWord: (word: string) => `Hear "${word}" again`,
+    noMic: "Let's ask a grown-up to turn on the microphone.",
+    closing: 'Putting the story away…',
+    finished: 'You read the whole story!',
+    home: 'Back to the start',
+  },
   // Screens that are not built yet.
   comingSoon: {
     result: 'Reading results',
@@ -89,5 +105,7 @@ export const en = {
   progress: {
     part: (stage: number) => `Part ${stage}`,
     itemOf: (item: number, total: number) => `Question ${item} of ${total}`,
+    story: 'Story',
+    sentenceOf: (sentence: number, total: number) => `Sentence ${sentence} of ${total}`,
   },
 };

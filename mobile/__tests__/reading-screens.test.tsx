@@ -1,0 +1,263 @@
+// The reading screens, on the fake API with a stand-in recorder: a whole story, hands-free, built
+// from the UI kit, and nothing on screen says how a sentence was read.
+import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import * as Speech from 'expo-speech';
+
+import ResultRoute from '../app/result/[childId]';
+import * as api from '../src/api/client';
+import { FAKE_PASSAGE } from '../src/api/fake';
+import { startRecording } from '../src/audio/recorder';
+import { MicUnavailable, type RecorderOptions } from '../src/audio/types';
+import { PACING } from '../src/reading-session/pacing';
+import { ReadingSession } from '../src/reading-session/ReadingSession';
+import { strings } from '../src/strings';
+
+jest.mock('../src/api/config', () => ({
+  ...jest.requireActual('../src/api/config'),
+  FAKE_API: true,
+}));
+jest.mock('expo-speech', () => ({ speak: jest.fn(), stop: jest.fn() }));
+const mockPush = jest.fn();
+const mockReplace = jest.fn();
+jest.mock('expo-router', () => ({
+  useRouter: () => ({ push: mockPush, replace: mockReplace, canGoBack: () => false }),
+  useLocalSearchParams: () => ({ childId: '2' }),
+  Redirect: () => null,
+}));
+// Short screen timings, so a whole story runs in a moment.
+jest.mock('../src/reading-session/pacing', () => {
+  const actual = jest.requireActual('../src/reading-session/pacing');
+  return { ...actual, PACING: { ...actual.PACING, afterReadingMs: 5, cueMs: 5 } };
+});
+jest.mock('../src/audio/recorder', () => ({ startRecording: jest.fn() }));
+
+const speak = jest.mocked(Speech.speak);
+const record = jest.mocked(startRecording);
+
+/** The takes the screen opened, newest last. `end()` ends one as the reader's pause would. */
+let takes: { options: RecorderOptions; cancelled: boolean; end: () => void }[] = [];
+
+beforeEach(() => {
+  PACING.afterReadingMs = 5;
+  takes = [];
+  mockPush.mockReset();
+  mockReplace.mockReset();
+  // The app's voice finishes at once.
+  speak.mockReset().mockImplementation((_text, options) => options?.onDone?.());
+  record.mockReset().mockImplementation(fakeTake);
+});
+
+async function fakeTake(options: RecorderOptions = {}) {
+  const take = {
+    options,
+    cancelled: false,
+    end: () => options.onAutoStop?.(),
+  };
+  takes.push(take);
+  return {
+    stop: async () => 'UklGRg==',
+    cancel: () => {
+      take.cancelled = true;
+    },
+  };
+}
+
+afterEach(() => jest.restoreAllMocks());
+
+const words = (n: number) => FAKE_PASSAGE.sentences[n - 1].text;
+const NOT_SAID = /wrong|incorrect|correct|right|score|fail|✓|✗|✔|❌/i;
+
+/** Waits for sentence `n` to be listened to, then ends the take. */
+async function readSentence(n: number) {
+  expect(await screen.findByLabelText(words(n))).toBeTruthy();
+  expect(await screen.findByText(strings.listening)).toBeTruthy();
+  await act(async () => {
+    takes.at(-1)!.end();
+  });
+}
+
+test('a whole story, hands-free, from the first sentence to the end', async () => {
+  const listen = jest.spyOn(api, 'listenSegment');
+  await render(<ReadingSession sessionId={1} />);
+
+  // Sentence 1: the kit's pieces, and the instruction read aloud once.
+  expect(await screen.findByLabelText(words(1))).toBeTruthy();
+  expect(screen.getByText(strings.progress.story)).toBeTruthy();
+  expect(screen.getByLabelText(`${strings.progress.story}. ${strings.progress.sentenceOf(1, 3)}`)).toBeTruthy();
+  expect(screen.getByText(strings.reading.instruction)).toBeTruthy();
+  expect(screen.getByRole('button', { name: strings.speak.replay })).toBeTruthy();
+  expect(speak).toHaveBeenCalledWith(strings.reading.instruction, expect.anything());
+  expect(screen.queryByRole('button', { name: strings.reading.start })).toBeNull(); // no buttons
+
+  await readSentence(1);
+  expect(listen).toHaveBeenLastCalledWith(1, {
+    segment_id: 'FAKE-s01',
+    reference_text: words(1),
+    wav_base64: 'UklGRg==',
+  });
+
+  // Sentence 2 carries the syllable cue chosen after sentence 1: "little" split in parts.
+  await readSentence(2);
+  // Sentence 3: spacing, chosen after sentence 2, is on.
+  await readSentence(3);
+
+  expect(await screen.findByText(strings.reading.finished)).toBeTruthy();
+  await fireEvent.press(screen.getByText(strings.reading.home));
+  expect(mockReplace).toHaveBeenCalledWith('/');
+  expect(listen).toHaveBeenCalledTimes(3);
+});
+
+test('the support chosen after a sentence is drawn on the next one, not on it', async () => {
+  PACING.afterReadingMs = 400; // long enough to see the kind words
+  await render(<ReadingSession sessionId={1} />);
+  expect(await screen.findByLabelText(words(1))).toBeTruthy();
+  await act(async () => takes.at(-1)!.end());
+
+  // Still sentence 1, with the kind words: nothing drawn on it, no word marked.
+  expect(await screen.findByText(strings.feedback.neutral)).toBeTruthy();
+  expect(screen.getByLabelText(words(1))).toBeTruthy();
+  expect(screen.queryByText('·')).toBeNull();
+
+  // Sentence 2: "little" carries the syllable dots.
+  expect(await screen.findByLabelText(words(2))).toBeTruthy();
+  expect(screen.getAllByText('·').length).toBeGreaterThan(0);
+  expect(screen.getByText('litt')).toBeTruthy();
+});
+
+/** Every piece of text on screen, and every accessibility label. */
+function shownText(): string[] {
+  const out: string[] = [];
+  const walk = (node: unknown): void => {
+    if (typeof node === 'string') out.push(node);
+    else if (Array.isArray(node)) node.forEach(walk);
+    else if (node && typeof node === 'object') {
+      const { props, children } = node as { props?: Record<string, unknown>; children?: unknown };
+      if (typeof props?.accessibilityLabel === 'string') out.push(props.accessibilityLabel);
+      walk(children);
+    }
+  };
+  walk(screen.toJSON());
+  return out;
+}
+
+test('nothing on screen says how a sentence was read', async () => {
+  PACING.afterReadingMs = 400; // long enough to see the kind words
+  await render(<ReadingSession sessionId={1} />);
+  for (const n of [1, 2]) {
+    await readSentence(n);
+    expect(await screen.findByText(strings.feedback.neutral)).toBeTruthy();
+    const shown = shownText();
+    expect(shown.length).toBeGreaterThan(3);
+    expect(shown.filter((text) => NOT_SAID.test(text))).toEqual([]);
+  }
+});
+
+test('the microphone is off while the app speaks ("Hear it again"), then listens afresh', async () => {
+  let finish: (() => void) | undefined;
+  await render(<ReadingSession sessionId={1} />);
+  expect(await screen.findByText(strings.listening)).toBeTruthy();
+  const first = takes.at(-1)!;
+
+  speak.mockImplementationOnce((_text, options) => {
+    finish = options?.onDone;
+  });
+  await fireEvent.press(screen.getByRole('button', { name: strings.speak.replay }));
+  expect(speak).toHaveBeenLastCalledWith(words(1), expect.anything());
+  expect(first.cancelled).toBe(true);
+  const during = takes.length;
+
+  await act(async () => finish!());
+  expect(takes.length).toBe(during + 1); // a fresh take once the app is quiet
+});
+
+test('a reading that could not be used asks gently, and listens again after', async () => {
+  jest
+    .spyOn(api, 'listenSegment')
+    .mockRejectedValueOnce(new api.ApiError(422, 'analysis_failed', 'could not analyse'));
+  await render(<ReadingSession sessionId={1} />);
+  await readSentence(1);
+
+  expect(await screen.findByText(strings.tryAgain.title)).toBeTruthy();
+  expect(screen.getByText(strings.tryAgain.message)).toBeTruthy();
+  const before = takes.length;
+  await fireEvent.press(screen.getByText(strings.actions.ok));
+  expect(takes.length).toBe(before + 1);
+  expect(screen.getByLabelText(words(1))).toBeTruthy(); // the same sentence
+});
+
+test('a cue for a word not in the next sentence is shown on its own first', async () => {
+  jest.spyOn(api, 'listenSegment').mockResolvedValueOnce({
+    reading_session_id: 1,
+    segment_id: 'FAKE-s01',
+    position: 1,
+    replayed: false,
+    interventions: [
+      {
+        error_type: 'phonological_substitution',
+        intervention_id: 'pronunciation_playback',
+        word: 'garden',
+        label: 'Play the whole word',
+        modality: 'audio',
+        delivery: 'transient',
+      },
+    ],
+    analysis: { status: 'final', transcript: '', candidate_errors: [] },
+  });
+  PACING.cueMs = 400; // long enough to see the cue
+  try {
+    await render(<ReadingSession sessionId={1} />);
+    await readSentence(1);
+
+    expect(await screen.findByTestId('screen-cue')).toBeTruthy();
+    expect(screen.getByText(strings.reading.cueListen)).toBeTruthy();
+    expect(speak).toHaveBeenCalledWith('garden', expect.objectContaining({ rate: 0.9 }));
+    expect(await screen.findByLabelText(words(2))).toBeTruthy(); // then the sentence, by itself
+  } finally {
+    PACING.cueMs = 5;
+  }
+});
+
+test('no microphone: a grown-up is asked, with a way to try again', async () => {
+  record.mockRejectedValue(new MicUnavailable('NotAllowedError'));
+  await render(<ReadingSession sessionId={1} />);
+
+  expect(await screen.findByText(strings.reading.noMic)).toBeTruthy();
+  record.mockImplementation(fakeTake); // the grown-up turned it on
+  await fireEvent.press(screen.getByText(strings.actions.retry));
+  expect(await screen.findByText(strings.listening)).toBeTruthy();
+});
+
+test('an unknown reading session has the way back home', async () => {
+  jest
+    .spyOn(api, 'getReadingPassage')
+    .mockRejectedValueOnce(new api.ApiError(404, 'http_error', 'Reading session not found.'));
+
+  await render(<ReadingSession sessionId={77} />);
+  expect(await screen.findByText(strings.assessment.stuck)).toBeTruthy();
+  expect(screen.queryByText(strings.actions.retry)).toBeNull();
+  await fireEvent.press(screen.getByText(strings.assessment.back));
+  expect(mockReplace).toHaveBeenCalledWith('/');
+});
+
+describe('Start reading (the result page)', () => {
+  test('opens the reading session, and carries on with the open one next time', async () => {
+    await render(<ResultRoute />);
+    await fireEvent.press(screen.getByText(strings.reading.start));
+    expect(mockPush).toHaveBeenLastCalledWith('/reading-session/1');
+
+    await fireEvent.press(await screen.findByText(strings.reading.start));
+    expect(mockPush).toHaveBeenCalledTimes(2);
+    expect(mockPush).toHaveBeenLastCalledWith('/reading-session/1'); // 409: the open one
+  });
+
+  test('says so when the story cannot be opened', async () => {
+    jest
+      .spyOn(api, 'startReadingSession')
+      .mockRejectedValueOnce(new api.ApiError(409, 'assessment_required', 'x'));
+    await render(<ResultRoute />);
+    await fireEvent.press(screen.getByText(strings.reading.start));
+
+    expect(await screen.findByText(strings.reading.startProblem)).toBeTruthy();
+    expect(mockPush).not.toHaveBeenCalled();
+  });
+});

@@ -43,7 +43,6 @@ test('resumes the open session instead of starting a second one', () => {
 
 test.each<[string, Step, string]>([
   ['mic check', MIC, 'mic_check'],
-  ['repeated mic check', { ...MIC, kind: 'repeat_mic_check' }, 'mic_check'],
   ['practice item', PRACTICE, 'speech'],
   ['tap item', TAP, 'tap'],
   ['choice item', CHOICE, 'tap'],

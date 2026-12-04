@@ -14,6 +14,10 @@ from app.db.session import get_db
 from app.main import create_app
 from tests.test_migrations import TEST_DATABASE_URL, _alembic_config, _reset
 
+# No background eSpeak NG lookups at app startup during the tests (SCRUM-186): they would run
+# alongside tests that stand in for eSpeak NG. Tests that want the warm-up set it themselves.
+os.environ["ERIS_WARM_PHONES"] = "0"
+
 
 @pytest.fixture
 def client() -> TestClient:
@@ -79,13 +83,13 @@ def api(db_engine: Engine) -> Iterator[TestClient]:
         yield client
 
 
-# --- the demo's own database (SCRUM-133/147) ---------------------------------------------
+# --- the dev/debug tool's own database (SCRUM-133/147) -----------------------------------
 
 
 @pytest.fixture
 def demo_url(pg_engine: Engine) -> Iterator[str]:
-    """eris_test_demo on the test server: the demo wipes its database, so it gets its own.
-    Created by the demo itself, dropped afterwards."""
+    """eris_test_demo on the test server: the dev/debug tool wipes its database, so it gets its own.
+    Created by the tool itself, dropped afterwards."""
     url = make_url(TEST_DATABASE_URL).set(database="eris_test_demo")
     yield url.render_as_string(hide_password=False)
     admin = create_engine(url.set(database="postgres"), poolclass=NullPool,

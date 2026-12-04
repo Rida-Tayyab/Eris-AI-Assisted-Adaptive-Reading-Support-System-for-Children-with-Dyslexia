@@ -27,6 +27,7 @@ from app.config import get_config
 from app.db.enums import ReadingSessionStatus
 from app.db.models import Child, LearnerProfile, ReadingSession, SkillProfileSnapshot
 from app.interventions.persistence import create_reading_session, load_learner, save_learner
+from app.reading.passages import pick_passage
 
 
 class ChildNotFound(LookupError):
@@ -101,6 +102,9 @@ def start_reading_session(db: Session, child_id: int) -> StartedSession:
     row = create_reading_session(
         db, child_id, controller, config_version=get_config()["config_version"]
     )
+    # The passage it reads, by the child's passage level (SCRUM-186).
+    row.passage_id = pick_passage(db, child_id, exclude_session=row.id)
+    db.flush()
     if source == "assessment":
         save_learner(db, child_id, learner_state, learner_matrix, reading_session_id=row.id)
     return StartedSession(session=row, learner_state_source=source)

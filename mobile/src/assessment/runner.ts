@@ -78,7 +78,7 @@ function problemScreen(problem: Problem): 'waiting' | 'stuck' | 'problem' {
 
 /** Which screen shows a step that has an item. */
 export function itemScreen({ kind, item }: ItemStep): ItemScreenName {
-  if (kind === 'mic_check' || kind === 'repeat_mic_check') return 'mic_check';
+  if (kind === 'mic_check') return 'mic_check';
   if (item.target === 'question') return 'question';
   switch (item.response_type) {
     case 'speech':

@@ -99,7 +99,12 @@ only with the fake API for now.
 | `/children` | Pick a child: no finished assessment opens `/assessment/:childId`, otherwise `/result/:childId` |
 | `/children/new` | Add a child (name, birth date, grade, audio consent), then their assessment |
 | `/assessment/:childId` | The assessment; its item screens are placeholders until FE-6 to FE-10 |
-| `/result/:childId` | Placeholder until FE-11 |
+| `/result/:childId` | Placeholder until FE-11, with "Start reading" (opens the child's reading session) |
+| `/reading-session/:sessionId` | The story, read aloud sentence by sentence, hands-free ([`src/reading-session/README.md`](src/reading-session/README.md)) |
+
+The reading screen records from the browser microphone on Expo web (`src/audio/recorder.web.ts`);
+recording on a phone is its own ticket, so there it asks for a grown-up. It needs the speech-model
+worker running (backend README, "Recorded segments").
 
 Until ASM-13 exists, run with `EXPO_PUBLIC_FAKE_API=1`: the fake API has two sample children (Sam
 without an assessment, Mia with one). Children you add last until the page is reloaded. Against
