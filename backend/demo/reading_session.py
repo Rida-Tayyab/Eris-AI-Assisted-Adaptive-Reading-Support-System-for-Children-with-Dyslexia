@@ -356,6 +356,7 @@ def demo_server(database_url: str | URL, port: int = DEFAULT_PORT,
     env.pop("DEMO_ASR_URL", None)  # mic mode only when asked for, never inherited
     if asr_url is not None:
         env["DEMO_ASR_URL"] = asr_url
+    env["DEMO_WARM_PHONES"] = "1"  # the page app looks the passage's phones up at start
     process = subprocess.Popen(
         [sys.executable, "-m", "uvicorn", app_target, "--host", "127.0.0.1",
          "--port", str(port), "--log-level", "warning"],

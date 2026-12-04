@@ -27,6 +27,7 @@ from sqlalchemy.orm import Session
 from app.config import get_settings
 from app.db.session import get_db
 from app.main import create_app
+from demo import web_app
 from demo.reading_session import (
     PASSAGE_LIBRARY_DIR,
     Api,
@@ -95,6 +96,55 @@ def test_segments_json_is_the_terminal_demos_script_for_the_seeded_child(db_engi
     for page_number, image_file in expected_pages:
         assert (PASSAGE_LIBRARY_DIR / image_file).is_file(), image_file
         assert image_file == f"images/PASS_001/page_{page_number:02d}.png"
+
+
+@pytest.fixture
+def fresh_phones() -> Iterator[None]:
+    web_app.word_phones.cache_clear()
+    yield
+    web_app.word_phones.cache_clear()
+
+
+def test_every_word_carries_its_phones_for_same_sound_cues(
+    db_engine, demo_client, fresh_phones, monkeypatch,
+):
+    """A word cue with nothing to spread to goes on the words that hold the sound the child got
+    wrong (supports.js), so each word comes with its phones; the text between words has none."""
+    monkeypatch.setattr(web_app, "word_phones", lambda word: tuple(word.lower()))
+    seed_demo_child(db_engine)
+    for seg in demo_client.get("/demo/segments.json").json()["segments"]:
+        for token in seg["tokens"]:
+            if token["word_index"] is None:
+                assert token["phones"] is None
+            else:
+                assert token["phones"] == list(token["text"].lower())
+
+
+def test_word_phones_are_the_pipelines_own(fresh_phones, monkeypatch):
+    """The same two steps as eris/phone_branch.py: eSpeak NG phones, then refined - so a
+    word's phones and an error's `expected` phone are in one alphabet."""
+    from eris import classifier, utils
+    monkeypatch.setattr(utils, "espeak_word_phones", lambda word: ["d", "ʒ", "ʌ", "m"])
+    monkeypatch.setattr(classifier, "refine_reference_phones",
+                        lambda phones: ["ʤ", *phones[2:]])
+    assert web_app.word_phones("jump") == ("ʤ", "ʌ", "m")
+
+
+def test_without_espeak_words_have_no_phones_and_the_page_still_loads(
+    db_engine, demo_client, fresh_phones, monkeypatch,
+):
+    from eris import utils
+
+    def no_espeak(word):
+        raise FileNotFoundError("espeak-ng")
+
+    monkeypatch.setattr(utils, "espeak_word_phones", no_espeak)
+    assert web_app.word_phones("rat") is None
+    seed_demo_child(db_engine)
+    response = demo_client.get("/demo/segments.json")
+    assert response.status_code == 200
+    assert all(token["phones"] is None
+               for seg in response.json()["segments"] for token in seg["tokens"])
 
 
 def test_without_a_demo_child_segments_json_says_how_to_start(db_engine, demo_client):
@@ -173,6 +223,18 @@ def test_the_page_holds_no_copy_of_the_script():
 
 
 # --- the page's own logic, under node ---------------------------------------------------------
+
+
+def test_marked_letters_are_the_classifiers_reversal_letters():
+    """letter_anchoring marks, and is spread onto, words with these letters (display.js);
+    they must be the letters eris/classifier.py treats as visual reversals."""
+    from eris.classifier import VISUAL_REVERSAL_LETTER_PAIRS
+
+    source = (WEB_DIR / "display.js").read_text(encoding="utf-8")
+    found = re.search(r"const CONFUSABLE = new Set\(\[([^\]]*)\]\)", source)
+    assert found, "CONFUSABLE not found in display.js"
+    page_letters = set(re.findall(r'"(\w)"', found.group(1)))
+    assert page_letters == {letter for pair in VISUAL_REVERSAL_LETTER_PAIRS for letter in pair}
 
 
 def test_the_pages_session_logic_and_drawing_helpers():
