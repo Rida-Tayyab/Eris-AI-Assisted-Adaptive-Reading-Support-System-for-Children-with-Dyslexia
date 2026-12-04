@@ -19,4 +19,8 @@ ERROR_TYPE_NORMALIZATION: Dict[str, str] = {
 # word_substitution and insertion are NOT error types - they are internal diagnostic
 # categories emitted by the classifier but should not trigger interventions.
 # They are filtered out before error_profile tallying and intervention selection.
+# A substituted word is still never left uncounted: fuse() in eris/pipeline.py always
+# emits a phonological_substitution alongside each word_substitution - phone-confirmed
+# when phone-level evidence exists, otherwise a word-level-only one (evidence ["asr"],
+# reliability "low") - so dropping word_substitution here never drops the error itself.
 NON_ERROR_TYPES: Set[str] = {"word_substitution", "insertion"}
