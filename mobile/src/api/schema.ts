@@ -1280,7 +1280,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description `microphone_busy`: the worker's microphone is recording for another request. Also as for /responses: `session_finished`, `item_not_served`, `config_changed`, `mic_check_not_due`. */
+            /** @description `microphone_busy`: the worker's microphone is recording for another request. Also as for /responses: `session_finished`, `item_not_served`, `config_changed`, `mic_check_not_due`; and, as from next-item, `content_exhausted` when the answer was stored but there is no next item (call /finish). */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -1343,7 +1343,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description `microphone_busy`: the worker's microphone is recording for another request. Also as for /responses: `session_finished`, `item_not_served`, `config_changed`, `mic_check_not_due`. */
+            /** @description `microphone_busy`: the worker's microphone is recording for another request. Also as for /responses: `session_finished`, `item_not_served`, `config_changed`, `mic_check_not_due`; and, as from next-item, `content_exhausted` when the answer was stored but there is no next item (call /finish). */
             409: {
                 headers: {
                     [name: string]: unknown;
