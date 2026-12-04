@@ -130,6 +130,9 @@ class AssessmentSession(Base):
     passage_level: Mapped[int | None] = mapped_column(SmallInteger)
     # The state machine's final decision (D2-2 Decision), set when the session finishes.
     decision_json: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    # Live listening (ASM-9): {"move_closer": ["item:12:1", ...]}, the served items whose first
+    # listen heard nothing (the next "nothing heard" for one of them is stored as no_response).
+    listen_state_json: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
 
 
 class StageRun(Base):

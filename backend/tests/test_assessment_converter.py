@@ -339,18 +339,18 @@ def child(seeded):
 
 
 def test_a_converted_answer_is_stored_and_only_the_six_types_are_counted(seeded, api, child):
-    """A 1D answer converted from a saved worker answer: the phonological events are stored as
-    error events (the low one is below min_event_confidence), the word substitution only as
-    detail. The finished error profile counts the six types and nothing else."""
+    """A saved worker answer heard for a 1D item (through /listen, ASM-9): the phonological
+    events are stored as error events (the low one is below min_event_confidence), the word
+    substitution only as detail. The finished error profile counts the six types only."""
     script = {**sim.SCENARIOS["independent_good"]}
     first = sim.run_session(api, child, script, stop_after=9)  # MIC, PRACTICE, 1A-1C
     session_id = first["session_id"]
     step = api.get(f"/sessions/{session_id}/next-item").json()
     assert step["item"]["task_code"] == "1D"
-    converted = conv.speech_result("1D", answer("2B_substitution"), "ship", CONFIG)
-    body = {"item_id": step["item"]["item_id"], "target": "item", "attempt_no": 1,
-            "speech_result": converted.model_dump()}
-    assert api.post(f"/sessions/{session_id}/responses", json=body).status_code == 200
+    api.speech.queue.append({"raw": answer("2B_substitution")})
+    body = {"item_id": step["item"]["item_id"], "target": "item"}
+    got = api.post(f"/sessions/{session_id}/listen", json=body)
+    assert got.status_code == 200 and got.json()["status"] == "stored", got.text
     remaining = first["remaining"]
     remaining["1D"] = remaining["1D"][1:]
     out = sim.run_session(api, child, remaining, session_id=session_id)
@@ -360,7 +360,7 @@ def test_a_converted_answer_is_stored_and_only_the_six_types_are_counted(seeded,
     assert [e["error_type"] for e in row["events_json"]["error_events"]] == [
         "phonological_substitution", "phonological_substitution"]
     assert [d["type"] for d in row["events_json"]["error_detail"]] == ["word_substitution"]
-    assert row["asr_json"]["pipeline_version"] == converted.pipeline_version
+    assert row["asr_json"]["pipeline_version"] == conv.pipeline_version(answer("2B_substitution"))
 
     counts = out["result"]["error_profile"]["counts_json"]
     assert set(counts) == SIX
@@ -377,10 +377,13 @@ def test_guessing_without_recogniser_confidence_takes_the_candidate_confidence(s
     step = api.get(f"/sessions/{session_id}/next-item").json()
     assert step["item"]["task_code"] == "1A"
     words = [{"word": w} for w in ("bat", "mat", "hat")]  # no confidence, as Nemotron
-    body = {"item_id": step["item"]["item_id"], "target": "item", "attempt_no": 1,
-            "speech_result": {"words": words, "speech_duration_ms": 900,
-                              "asr_model": NEMOTRON, "pipeline_version": "x"}}
-    assert api.post(f"/sessions/{session_id}/responses", json=body).status_code == 200
+    heard = {"heard": True, "speech_ms": 900, "pipeline_version": "x",
+             "models": {"word": NEMOTRON, "phone": PASKETTI},
+             "task_result": {"correct": False, "evidence": {"heard": "bat mat hat",
+                                                              "words": words}}}
+    api.speech.queue.append({"raw": heard})
+    body = {"item_id": step["item"]["item_id"], "target": "item"}
+    assert api.post(f"/sessions/{session_id}/listen", json=body).status_code == 200
     row = next(r for r in _item_rows(seeded, session_id) if r["item_id"] == step["item"]["item_id"])
     (event,) = row["events_json"]["error_events"]
     assert event["error_type"] == "whole_word_guessing"
