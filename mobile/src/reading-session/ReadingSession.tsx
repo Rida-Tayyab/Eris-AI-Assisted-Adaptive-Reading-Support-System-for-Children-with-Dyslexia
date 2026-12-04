@@ -4,14 +4,13 @@ import { View } from 'react-native';
 import { MessageScreen } from '../assessment/screens/MessageScreen';
 import { StuckScreen } from '../assessment/screens/StuckScreen';
 import { strings } from '../strings';
-import { CueScreen } from './screens/CueScreen';
 import { FinishedScreen } from './screens/FinishedScreen';
 import { SentenceScreen } from './screens/SentenceScreen';
 import { useReadingSession } from './useReadingSession';
 
 /** Give it `key={sessionId}`: a different session is a different story. */
 export function ReadingSession({ sessionId }: { sessionId: number }) {
-  const { view, stepNo, following, retry, closePopup, persistent } = useReadingSession(sessionId);
+  const { view, following, retry, closePopup } = useReadingSession(sessionId);
 
   const tryAgain = { label: strings.actions.retry, onPress: retry };
 
@@ -27,12 +26,6 @@ export function ReadingSession({ sessionId }: { sessionId: number }) {
       return <StuckScreen />;
     case 'noMic':
       return <MessageScreen message={strings.reading.noMic} action={tryAgain} />;
-    case 'cue':
-      return (
-        <View key={stepNo} testID="screen-cue" style={{ flex: 1 }}>
-          <CueScreen cue={view.cue} persistent={persistent} />
-        </View>
-      );
     case 'closing':
       return <MessageScreen message={strings.reading.closing} />;
     case 'finished':

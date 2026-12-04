@@ -8,6 +8,7 @@ import { AppText } from './AppText';
 import { MicIcon } from './icons';
 
 const MIC = 104;
+const COMPACT_MIC = 56;
 // Sound bars: resting height, whether they use the deeper blue, and when they start moving.
 const BARS = [
   { height: 14, deep: false, delay: 0 },
@@ -54,29 +55,48 @@ function Bar({ height, deep, delay }: (typeof BARS)[number]) {
 
 /**
  * "I'm listening…": a clay microphone inside soft pulsing rings, with sound bars. Still when
- * motion is reduced. It shows that the app is listening; it is not a button.
+ * motion is reduced. It shows that the app is listening; it is not a button. `compact`: the same
+ * in one low row (small microphone, one ring), for under a story page.
  */
-export function ListeningIndicator({ active = true }: { active?: boolean }) {
+export function ListeningIndicator({
+  active = true,
+  compact = false,
+}: {
+  active?: boolean;
+  compact?: boolean;
+}) {
   const { colors, shadows, edgeWidth } = useTheme();
   if (!active) return null;
 
+  const mic = compact ? COMPACT_MIC : MIC;
+  const box = compact ? mic + 24 : 236;
   return (
     <View
       accessible
       accessibilityRole="text"
       accessibilityLabel={strings.listening}
       accessibilityLiveRegion="polite"
-      style={{ alignItems: 'center', gap: 18 }}
+      style={
+        compact
+          ? { flexDirection: 'row', alignItems: 'center', gap: 14 }
+          : { alignItems: 'center', gap: 18 }
+      }
     >
-      <View style={{ width: 236, height: 236, alignItems: 'center', justifyContent: 'center' }}>
-        <Ring size={220} color={colors.accentSoft} opacity={0.35} delay={400} />
-        <Ring size={176} color={colors.accentSoft} opacity={0.55} delay={200} />
-        <Ring size={134} color={colors.accentLight} opacity={0.6} delay={0} />
+      <View style={{ width: box, height: box, alignItems: 'center', justifyContent: 'center' }}>
+        {compact ? (
+          <Ring size={box - 4} color={colors.accentSoft} opacity={0.55} delay={0} />
+        ) : (
+          <>
+            <Ring size={220} color={colors.accentSoft} opacity={0.35} delay={400} />
+            <Ring size={176} color={colors.accentSoft} opacity={0.55} delay={200} />
+            <Ring size={134} color={colors.accentLight} opacity={0.6} delay={0} />
+          </>
+        )}
         <View
           style={{
-            width: MIC,
-            height: MIC,
-            borderRadius: MIC / 2,
+            width: mic,
+            height: mic,
+            borderRadius: mic / 2,
             alignItems: 'center',
             justifyContent: 'center',
             backgroundColor: colors.accent,
@@ -85,10 +105,10 @@ export function ListeningIndicator({ active = true }: { active?: boolean }) {
             boxShadow: shadows.accent,
           }}
         >
-          <AccentFill radius={MIC / 2} />
+          <AccentFill radius={mic / 2} />
           {/* In its own View so the web draws it above the gradient. */}
           <View>
-            <MicIcon size={40} color={colors.onAccent} />
+            <MicIcon size={compact ? 26 : 40} color={colors.onAccent} />
           </View>
         </View>
       </View>

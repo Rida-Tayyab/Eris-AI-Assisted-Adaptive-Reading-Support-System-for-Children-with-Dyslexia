@@ -54,10 +54,10 @@ const cuedWords = (sentence: PassageSentence, onWord: Record<number, Support>) =
 describe('deliver: what the next sentence is shown with', () => {
   test('a word cue goes on its word, wherever and however often it appears', () => {
     const sentence = sentenceOf('Ran and RAN, the cat ran.');
-    const { onWord, standalone, flow } = deliver(queued(item('pronunciation_playback', 'ran')), sentence);
+    const { onWord, unplaced, flow } = deliver(queued(item('pronunciation_playback', 'ran')), sentence);
 
     expect(cuedWords(sentence, onWord)).toEqual(['Ran', 'RAN', 'ran']);
-    expect(standalone).toEqual([]);
+    expect(unplaced).toEqual([]);
     expect(flow.queue).toEqual([]); // used up
   });
 
@@ -77,22 +77,22 @@ describe('deliver: what the next sentence is shown with', () => {
 
   test('with no such word, the cue goes on the words with the same sound', () => {
     const sentence = sentenceOf('Ten men ran.', { Ten: ['t', 'ɛ', 'n'], men: ['m', 'ɛ', 'n'] });
-    const { onWord, standalone } = deliver(
+    const { onWord, unplaced } = deliver(
       queued(item('syllable_highlight', 'pen', { sound: 'ɛ' })),
       sentence,
     );
 
     expect(cuedWords(sentence, onWord)).toEqual(['Ten', 'men']);
-    expect(standalone).toEqual([]);
+    expect(unplaced).toEqual([]);
   });
 
   test('the same-sound fallback is only for spreading cues, and only with a sound', () => {
     const sentence = sentenceOf('Ten men ran.', { Ten: ['t', 'ɛ', 'n'] });
 
     const audio = deliver(queued(item('pronunciation_playback', 'pen', { sound: 'ɛ' })), sentence);
-    expect(audio.standalone).toHaveLength(1);
+    expect(audio.unplaced).toHaveLength(1);
     const noSound = deliver(queued(item('syllable_highlight', 'pen')), sentence);
-    expect(noSound.standalone).toHaveLength(1);
+    expect(noSound.unplaced).toHaveLength(1);
   });
 
   test('a word without phones never matches a sound', () => {
@@ -102,12 +102,12 @@ describe('deliver: what the next sentence is shown with', () => {
     expect(hasSound({ ...token, phones: ['m', 'ɛ', 'n'] }, 'ɛ')).toBe(true);
   });
 
-  test('a cue that finds no word is shown on its own', () => {
+  test('a cue that finds no word is left unplaced (it is not shown)', () => {
     const sentence = sentenceOf('A cat sat.');
-    const { onWord, standalone } = deliver(queued(item('pronunciation_playback', 'dog')), sentence);
+    const { onWord, unplaced } = deliver(queued(item('pronunciation_playback', 'dog')), sentence);
 
     expect(onWord).toEqual({});
-    expect(standalone).toMatchObject([{ word: 'dog' }]);
+    expect(unplaced).toMatchObject([{ word: 'dog' }]);
   });
 
   test('a cue on its own word wins over one spread onto it; of two spread, the first wins', () => {

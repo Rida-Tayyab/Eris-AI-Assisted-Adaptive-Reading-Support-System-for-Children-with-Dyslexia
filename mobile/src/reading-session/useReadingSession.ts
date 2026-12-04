@@ -9,17 +9,16 @@ import { createWordFollower, isSpeech } from '../audio/levels';
 import { type Recording, startRecording } from '../audio/recorder';
 import { isReadingAloud, onReadingAloud, readAloud } from '../speech';
 import { strings } from '../strings';
-import { AUDIO_RATE, isAudioCue, PACING } from './pacing';
+import { PACING } from './pacing';
 import {
   initialState,
   isRecording,
   reducer,
   type Reply,
   type Request,
-  type State,
   viewOf,
 } from './runner';
-import { isOn, type OnWord } from './supports';
+import { isOn } from './supports';
 
 /** A reading the speech models could not use. Nothing was stored, so it is read again. */
 const NOT_HEARD = new Set(['recording_too_long', 'not_wav', 'analysis_failed']);
@@ -53,39 +52,6 @@ export async function send(request: Request): Promise<Reply> {
   }
 }
 
-type Say = { text: string; rate?: number };
-
-/** Reads each in turn. Stops if anything else is read aloud meanwhile. Returns a stop function. */
-function sayInTurn(items: Say[], onDone: () => void = () => {}): () => void {
-  let stop = () => {};
-  let stopped = false;
-  const next = (n: number) => {
-    if (stopped) return;
-    if (n >= items.length) return onDone();
-    stop = readAloud(items[n].text, () => {
-      if (!isReadingAloud()) next(n + 1); // replaced by another reading: that one wins
-    }, { rate: items[n].rate });
-  };
-  next(0);
-  return () => {
-    stopped = true;
-    stop();
-  };
-}
-
-/** The sound cues on a sentence's words, in reading order, each word once. */
-export function audioCuesOn(state: State): Say[] {
-  const sentence = state.passage?.sentences[state.index];
-  if (!sentence) return [];
-  const onWord: OnWord = state.onWord;
-  return sentence.tokens.flatMap((token) => {
-    const cue = token.word_index === null ? undefined : onWord[token.word_index];
-    return cue && isAudioCue(cue.intervention_id)
-      ? [{ text: token.text, rate: AUDIO_RATE[cue.intervention_id] }]
-      : [];
-  });
-}
-
 export function useReadingSession(sessionId: number) {
   const [state, dispatch] = useReducer(reducer, sessionId, initialState);
   const view = viewOf(state);
@@ -103,43 +69,15 @@ export function useReadingSession(sessionId: number) {
   // The app's own voice: the microphone is off while it speaks.
   useEffect(() => onReadingAloud((speaking) => dispatch({ type: 'speaking', speaking })), []);
 
-  // A sentence appears: the first one with the instruction, then any sound cues on its words.
+  // The first sentence appears: the instruction is read once. A sound cue on a word is never
+  // played by itself: only when the child taps that word's speaker.
   const sentenceStep = phase === 'listening' ? stepNo : null;
   const spokenFor = useRef<number | null>(null);
   useEffect(() => {
     if (sentenceStep === null || spokenFor.current === sentenceStep) return;
     spokenFor.current = sentenceStep;
-    const say: Say[] = index === 0 ? [{ text: strings.reading.instruction }] : [];
-    say.push(...audioCuesOn(state));
-    if (say.length) sayInTurn(say);
-    // Only when a sentence is newly shown; `state` is read as it was then.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sentenceStep]);
-
-  // A cue on its own: shown at least cueMs, and for a sound until it has played.
-  const cue = view.screen === 'cue' ? view.cue : null;
-  useEffect(() => {
-    if (!cue) return;
-    let live = true;
-    const shown: Promise<unknown>[] = [new Promise((r) => setTimeout(r, PACING.cueMs))];
-    let stop = () => {};
-    if (cue.word && isAudioCue(cue.intervention_id)) {
-      const word = cue.word;
-      shown.push(
-        Promise.race([
-          new Promise<void>((r) => {
-            stop = sayInTurn([{ text: word, rate: AUDIO_RATE[cue.intervention_id] }], r);
-          }),
-          new Promise((r) => setTimeout(r, PACING.cueAudioMaxMs)),
-        ]),
-      );
-    }
-    Promise.all(shown).then(() => live && dispatch({ type: 'cueShown', stepNo }));
-    return () => {
-      live = false;
-      stop();
-    };
-  }, [cue, stepNo]);
+    if (index === 0) readAloud(strings.reading.instruction);
+  }, [sentenceStep, index]);
 
   // The kind words after a reading, then on.
   useEffect(() => {
@@ -202,9 +140,7 @@ export function useReadingSession(sessionId: number) {
 
   return {
     view,
-    stepNo,
     following: follow ? following : null,
-    persistent: state.flow.persistent,
     retry,
     closePopup,
   };

@@ -109,7 +109,7 @@ Import from `src/components` (barrel file). Each one reads the theme, takes its 
 | `BigButton` | Clay button, `primary` (gradient) or `secondary` (outline) | No "skip" variant |
 | `ChoiceTile` | Clay answer tile, `kind="letter" \| "word"` | Selected = gradient + tick badge |
 | `ProgressDots` | "Part 2" and one dot per item | Takes the API `progress` object |
-| `ListeningIndicator` | Mic in pulsing rings, sound bars, "I'm listening…" | `active`. Not a button. |
+| `ListeningIndicator` | Mic in pulsing rings, sound bars, "I'm listening…" | `active`; `compact`: one low row (the reading page's bar). Not a button. |
 | `ThinkingIndicator` | Card with Pip, bouncing dots, "Let me think…" | `visible`. No numbers or spinner. |
 | `ThinkingDots` | The bouncing dots alone | Under a wait message that is already on screen. Hidden from screen readers. |
 | `FriendlyPopup` | Pip with a gentle message, in a modal | Reads itself aloud when it opens |

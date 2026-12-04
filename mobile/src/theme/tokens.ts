@@ -128,9 +128,20 @@ export const readingLayout = {
   lineGap: 14,
   /** The bar under the word being read (moving or paced highlight); shape as well as colour. */
   highlightBar: 4,
-  /** The page's picture above the sentence: shown whole (portrait or landscape) in this frame. */
-  pictureMaxWidth: 560,
-  pictureHeight: 200,
+  /**
+   * The story page, as in a picture book: the page's picture across the top, shown whole
+   * (portrait or landscape), the sentence under it, under a slim bar of controls. The picture
+   * gets the screen height the bar and the sentence do not need (reservedHeight), within these
+   * bounds; the page is as wide as a typical story picture of that height (pictureRatio), within
+   * pageMinWidth..pageMaxWidth and the screen.
+   */
+  reservedHeight: 290,
+  pictureMinHeight: 160,
+  pictureMaxHeight: 540,
+  pictureRatio: 1.73,
+  pageMinWidth: 640,
+  pageMaxWidth: 960,
+  screenPadding: 16,
 } as const;
 
 /**

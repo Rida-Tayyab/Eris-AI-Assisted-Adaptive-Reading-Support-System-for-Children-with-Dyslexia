@@ -1,7 +1,9 @@
 // One sentence of the story, hands-free: shown, listened to, then a few kind words. Nothing here
-// says how the sentence was read.
+// says how the sentence was read. A slim bar of controls on top (progress, "Hear it again", the
+// listening state), then the story page as in a picture book: its picture as big as the screen
+// allows, the sentence under it.
 import { useEffect, useState } from 'react';
-import { ScrollView } from 'react-native';
+import { ScrollView, useWindowDimensions, View } from 'react-native';
 
 import {
   AppText,
@@ -10,15 +12,16 @@ import {
   ProgressDots,
   ScreenBackground,
   SpeakButton,
-  ThinkingIndicator,
+  ThinkingDots,
 } from '../../components';
-import { Card } from '../../assessment/screens/parts';
 import { strings } from '../../strings';
+import { useTheme } from '../../theme';
+import { readingLayout } from '../../theme/tokens';
 import { PACING } from '../pacing';
 import type { SentenceView } from '../runner';
 import { isOn } from '../supports';
 import { SentenceText } from './SentenceText';
-import { StoryPicture } from './StoryPicture';
+import { StoryPicture, storyPageSize } from './StoryPicture';
 
 /**
  * "Word-by-word paced highlight": one word after another, then a short rest, round again. The
@@ -42,6 +45,9 @@ type Props = {
 };
 
 export function SentenceScreen({ view, following, onPopupClosed }: Props) {
+  const { colors, shadows, radius, edgeWidth } = useTheme();
+  const screenSize = useWindowDimensions();
+  const { pageWidth, pictureHeight } = storyPageSize(screenSize.width, screenSize.height);
   const { sentence, phase, persistent } = view;
   const wordCount = sentence.tokens.filter((token) => token.word_index !== null).length;
   const flow = { queue: [], persistent };
@@ -49,6 +55,13 @@ export function SentenceScreen({ view, following, onPopupClosed }: Props) {
     isOn(flow, 'paced_word_highlight') && phase === 'listening',
     wordCount,
   );
+  // The instruction is shown with the first sentence; later, only the gentle prompt after a
+  // long silence. (Every sentence is listened to the same way.)
+  const instruction = view.prompted
+    ? strings.reading.prompt
+    : view.number === 1
+      ? strings.reading.instruction
+      : null;
 
   return (
     <ScreenBackground>
@@ -57,34 +70,72 @@ export function SentenceScreen({ view, following, onPopupClosed }: Props) {
           flexGrow: 1,
           alignItems: 'center',
           justifyContent: 'center',
-          gap: 24,
-          padding: 24,
+          gap: 12,
+          padding: readingLayout.screenPadding,
         }}
       >
-        <ProgressDots
-          kind="story"
-          progress={{ stage: 1, item_number: view.number, items_in_stage: view.total }}
-        />
-        <StoryPicture url={sentence.image_url} />
-        <AppText variant="instruction" center accessibilityLiveRegion="polite">
-          {view.prompted ? strings.reading.prompt : strings.reading.instruction}
-        </AppText>
-        <SpeakButton text={sentence.text} />
-        <Card>
-          <SentenceText
-            sentence={sentence}
-            onWord={view.onWord}
-            persistent={persistent}
-            highlight={phase === 'listening' ? (following ?? paced) : null}
+        <View
+          testID="story-bar"
+          style={{
+            width: '100%',
+            maxWidth: readingLayout.pageMaxWidth,
+            flexDirection: 'row',
+            flexWrap: 'wrap',
+            alignItems: 'center',
+            justifyContent: 'center',
+            columnGap: 28,
+            rowGap: 8,
+            minHeight: 80,
+          }}
+        >
+          <ProgressDots
+            kind="story"
+            progress={{ stage: 1, item_number: view.number, items_in_stage: view.total }}
           />
-        </Card>
-        {phase === 'listening' ? <ListeningIndicator active={view.recording} /> : null}
-        {phase === 'sending' ? <ThinkingIndicator visible /> : null}
-        {phase === 'after' ? (
-          <AppText variant="title" center accessibilityLiveRegion="polite">
-            {strings.feedback.neutral}
+          <SpeakButton text={sentence.text} />
+          {phase === 'listening' ? <ListeningIndicator compact active={view.recording} /> : null}
+          {phase === 'sending' ? (
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 16 }}>
+              <ThinkingDots />
+              <AppText variant="title" accessibilityLiveRegion="polite">
+                {strings.thinking}
+              </AppText>
+            </View>
+          ) : null}
+          {phase === 'after' ? (
+            <AppText variant="title" center accessibilityLiveRegion="polite">
+              {strings.feedback.neutral}
+            </AppText>
+          ) : null}
+        </View>
+        {instruction ? (
+          <AppText variant="instruction" center accessibilityLiveRegion="polite">
+            {instruction}
           </AppText>
         ) : null}
+        <View
+          testID="story-page"
+          style={{
+            width: pageWidth,
+            maxWidth: '100%',
+            overflow: 'hidden',
+            borderRadius: radius.popup,
+            backgroundColor: colors.surface,
+            borderWidth: edgeWidth,
+            borderColor: colors.edge,
+            boxShadow: shadows.large,
+          }}
+        >
+          <StoryPicture url={sentence.image_url} height={pictureHeight} />
+          <View style={{ alignItems: 'center', paddingVertical: 20, paddingHorizontal: 20 }}>
+            <SentenceText
+              sentence={sentence}
+              onWord={view.onWord}
+              persistent={persistent}
+              highlight={phase === 'listening' ? (following ?? paced) : null}
+            />
+          </View>
+        </View>
         <FriendlyPopup
           visible={view.notHeard}
           title={strings.tryAgain.title}

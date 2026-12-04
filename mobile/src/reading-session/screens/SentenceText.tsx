@@ -93,7 +93,7 @@ export function CueWord({
   );
 
   if (!id || !isAudioCue(id)) return word;
-  // A sound cue: the word can be heard again, slowed for its sound.
+  // A sound cue: the word is heard only when tapped (never played by itself), slowed for its sound.
   return (
     <Pressable
       accessibilityRole="button"

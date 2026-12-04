@@ -9,8 +9,8 @@
 //     the next sentence they apply to (SPREAD): every multi-syllable word, or every word with a
 //     mirror-image letter (b, d, p, q). If none of those is in the next sentence, those cues go on
 //     the words that hold the same sound (the `expected` phone of what was heard, matched against
-//     each word's phones from the passage route). If still no word gets the cue, it is shown on
-//     its own just before the sentence;
+//     each word's phones from the passage route). If still no word gets the cue, it is not shown
+//     (never as a word on its own before the sentence);
 //   - a persistent support switches on from the next sentence and stays on.
 // A support chosen after the last sentence has nothing to be shown with: the engine closes it
 // when the session closes.
@@ -50,7 +50,8 @@ export function sameWord(a: string | null | undefined, b: string | null | undefi
   return norm(a) !== '' && norm(a) === norm(b);
 }
 
-export type Delivered = { flow: Flow; onWord: OnWord; standalone: Support[] };
+/** `unplaced`: the word cues no word of the sentence takes; they are not shown. */
+export type Delivered = { flow: Flow; onWord: OnWord; unplaced: Support[] };
 
 /**
  * A sentence is about to be shown: its supports are what was queued, and the queue is used up.
@@ -60,7 +61,7 @@ export type Delivered = { flow: Flow; onWord: OnWord; standalone: Support[] };
 export function deliver(flow: Flow, sentence: PassageSentence): Delivered {
   const onOwnWord: OnWord = {};
   const spread: OnWord = {};
-  const standalone: Support[] = [];
+  const unplaced: Support[] = [];
   const persistent = [...flow.persistent];
   const words = sentence.tokens.filter((token) => token.word_index !== null);
   for (const item of flow.queue) {
@@ -78,7 +79,7 @@ export function deliver(flow: Flow, sentence: PassageSentence): Delivered {
       others = words.filter((token) => hasSound(token, sound));
     }
     if (!own.length && !others.length) {
-      standalone.push(item);
+      unplaced.push(item);
       continue;
     }
     own.forEach((token) => {
@@ -89,7 +90,7 @@ export function deliver(flow: Flow, sentence: PassageSentence): Delivered {
       if (!(index in spread)) spread[index] = item;
     });
   }
-  return { flow: { queue: [], persistent }, onWord: { ...spread, ...onOwnWord }, standalone };
+  return { flow: { queue: [], persistent }, onWord: { ...spread, ...onOwnWord }, unplaced };
 }
 
 /** A heard slip, as the backend's candidate_errors report it. */

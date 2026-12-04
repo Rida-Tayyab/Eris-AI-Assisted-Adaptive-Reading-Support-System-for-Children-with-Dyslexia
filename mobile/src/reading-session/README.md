@@ -13,22 +13,24 @@ to `/reading-session/<reading session id>`.
 | `display.ts` | How a support changes a word or a sentence (syllable parts, letters, chunks) |
 | `pacing.ts` | Screen timings (not decisions) |
 | `start.ts`, `StartReadingButton.tsx` | "Start reading": a new session, or the one left open |
-| `screens/` | The sentence (under its page's picture, `StoryPicture.tsx`), a cue shown on its own, the end |
+| `screens/` | The story page (its picture, `StoryPicture.tsx`, and the sentence) under a bar of controls; the end |
 
 ## The flow (hands-free)
 
 1. `GET /reading-sessions/{id}/passage`: the sentences, each word numbered as the speech
    pipeline numbers it, with its phones.
-2. Each sentence is shown under the picture of its page (`image_url`, from the backend; none if
-   it has none or it cannot be loaded), in Lexend, and listened to at once. The take ends by itself after the reader's
+2. Each sentence is shown as a picture-book page: its page's picture (`image_url`, from the
+   backend; none if it has none or it cannot be loaded) as big as the screen allows, the sentence
+   in Lexend under it, and a slim bar on top (progress, "Hear it again", "I'm listening…"). It is
+   listened to at once. The take ends by itself after the reader's
    pause (`src/audio/levels.ts`), then `POST /reading-sessions/{id}/segments/listen` with the
    sentence's own `segment_id`.
 3. A few kind words ("Nice, let's keep going!"), then the next sentence. Nothing on screen says how
    a sentence was read.
 4. After the last sentence, `POST /reading-sessions/{id}/close`, then "You read the whole story!".
 
-The microphone is off whenever the app speaks (the first instruction, "Hear it again", a sound
-cue, a popup), so a take never holds the app's own voice; a fresh take starts after.
+The microphone is off whenever the app speaks (the first instruction, "Hear it again", a tapped
+sound cue, a popup), so a take never holds the app's own voice; a fresh take starts after.
 
 ## Supports
 
@@ -38,7 +40,9 @@ effect:
 - a word cue goes on that word in the next sentence. Syllable and word-part highlights also go on
   every multi-syllable word there, and letter marks on every word with b, d, p or q; failing
   those, on the words with the same sound as the one heard (the passage route's phones);
-  failing that, it is shown on its own just before the sentence (a sound cue plays to the end);
+  failing that, it is not shown at all (never a word on its own before the sentence; the engine
+  is not told, so it scores that reading as if the cue had been shown). A sound cue (target
+  sound, whole word) is never played by itself: the word carries a speaker and plays when tapped;
 - a layout or pacing support (spacing, bigger text, shorter chunks, moving or paced highlight)
   is on from the next sentence onwards. The moving highlight follows the reader's voice.
 

@@ -24,12 +24,12 @@ export type Call =
 export type Request = Call & { id: number };
 
 /**
- * loading: getting the passage. cue: a support shown on its own before the sentence.
+ * loading: getting the passage.
  * listening: the sentence is up and the microphone takes the reading. sending: the reading is
  * with the speech models. after: kind words, then the next sentence. closing: the session is
  * being closed. finished: the story is done.
  */
-export type Phase = 'loading' | 'cue' | 'listening' | 'sending' | 'after' | 'closing' | 'finished';
+export type Phase = 'loading' | 'listening' | 'sending' | 'after' | 'closing' | 'finished';
 
 export type State = {
   sessionId: number;
@@ -45,8 +45,6 @@ export type State = {
   flow: Flow;
   /** The word cues on the sentence on screen. */
   onWord: OnWord;
-  /** Cues still to be shown on their own before this sentence. */
-  cues: Support[];
   /** Nothing was heard for a while: a gentle prompt is shown. */
   prompted: boolean;
   /** The reading could not be used (nothing was stored): "One more time?" is up. */
@@ -78,7 +76,6 @@ export type Signal =
   | { type: 'spoke'; takeNo: number } // the reader's voice was heard
   | { type: 'silence'; takeNo: number } // no voice for a while
   | { type: 'micFailed'; takeNo: number }
-  | { type: 'cueShown'; stepNo: number }
   | { type: 'afterShown'; stepNo: number }
   | { type: 'speaking'; speaking: boolean } // the app started or stopped reading aloud
   | { type: 'popupClosed' }
@@ -106,7 +103,6 @@ export type View =
   | { screen: 'problem' } // any other call that did not go through
   | { screen: 'stuck' } // a refusal that a retry cannot change: the only way is back
   | { screen: 'noMic' }
-  | { screen: 'cue'; cue: Support }
   | SentenceView
   | { screen: 'closing' }
   | { screen: 'finished'; closed: ReadingSessionClosed | null };
@@ -134,7 +130,6 @@ export function initialState(sessionId: number): State {
     takeNo: 0,
     flow: emptyFlow(),
     onWord: {},
-    cues: [],
     prompted: false,
     notHeard: false,
     appSpeaking: false,
@@ -167,16 +162,15 @@ const listenAgain = (state: State): State => ({ ...state, takeNo: state.takeNo +
 /** Show sentence `index`, with what the last reading queued for it (supports.ts). */
 function present(state: State, index: number): State {
   const sentence = state.passage!.sentences[index];
-  const { flow, onWord, standalone } = deliver(state.flow, sentence);
-  // A cue with no word has nothing to show a child; the engine keeps its own record of it.
-  const cues = standalone.filter((cue) => cue.word);
+  // A word cue whose word is not in this sentence is not shown at all: no word on its own before
+  // the sentence. (The engine is not told; it scores it on this reading as if shown.)
+  const { flow, onWord } = deliver(state.flow, sentence);
   return {
     ...state,
     index,
     flow,
     onWord,
-    cues,
-    phase: cues.length ? 'cue' : 'listening',
+    phase: 'listening',
     stepNo: state.stepNo + 1,
     takeNo: state.takeNo + 1,
     prompted: false,
@@ -218,12 +212,6 @@ function signal(state: State, event: Signal): State {
     case 'micFailed':
       if (event.takeNo !== state.takeNo || state.phase !== 'listening') return state;
       return { ...state, noMic: true };
-    case 'cueShown': {
-      if (event.stepNo !== state.stepNo || state.phase !== 'cue') return state;
-      const cues = state.cues.slice(1);
-      const step = { ...state, cues, stepNo: state.stepNo + 1 };
-      return cues.length ? step : listenAgain({ ...step, phase: 'listening' });
-    }
     case 'afterShown': {
       if (event.stepNo !== state.stepNo || state.phase !== 'after') return state;
       const last = state.index >= state.passage!.sentences.length - 1;
@@ -294,8 +282,6 @@ export function viewOf(state: State): View {
   switch (phase) {
     case 'loading':
       return { screen: 'loading' };
-    case 'cue':
-      return { screen: 'cue', cue: state.cues[0] };
     case 'closing':
       return { screen: 'closing' };
     case 'finished':

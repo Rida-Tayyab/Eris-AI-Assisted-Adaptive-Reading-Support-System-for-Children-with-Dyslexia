@@ -323,46 +323,24 @@ test('a persistent support switches on from the next sentence and stays on', () 
   expect(sentenceView(third).persistent).toMatchObject([{ intervention_id: 'spacing' }]);
 });
 
-test('a cue whose word is not in the next sentence is shown on its own first', () => {
-  const after = reply(took(opened()), {
-    type: 'read',
-    result: listened([support('pronunciation_playback', 'garden')]),
-  });
-  const cue = reducer(after, { type: 'afterShown', stepNo: after.stepNo });
-
-  expect(viewOf(cue)).toMatchObject({ screen: 'cue', cue: { word: 'garden' } });
-  expect(isRecording(cue)).toBe(false);
-  expect(reducer(cue, { type: 'cueShown', stepNo: cue.stepNo - 1 })).toBe(cue);
-
-  const sentence = reducer(cue, { type: 'cueShown', stepNo: cue.stepNo });
-  expect(sentenceView(sentence)).toMatchObject({ number: 2, phase: 'listening' });
-  expect(isRecording(sentence)).toBe(true);
-});
-
-test('two cues on their own are shown one after the other', () => {
+test('a cue whose word is not in the next sentence is not shown: no word on its own first', () => {
   const after = reply(took(opened()), {
     type: 'read',
     result: listened([
       support('pronunciation_playback', 'garden'),
       support('phoneme_audio_cue', 'window'),
+      support('pronunciation_playback', null, 'transient', 'omission'),
     ]),
   });
-  const first = reducer(after, { type: 'afterShown', stepNo: after.stepNo });
-  const second = reducer(first, { type: 'cueShown', stepNo: first.stepNo });
+  const next = reducer(after, { type: 'afterShown', stepNo: after.stepNo });
 
-  expect(viewOf(first)).toMatchObject({ screen: 'cue', cue: { word: 'garden' } });
-  expect(viewOf(second)).toMatchObject({ screen: 'cue', cue: { word: 'window' } });
-});
-
-test('a cue with no word to show is left out', () => {
-  const after = reply(took(opened()), {
-    type: 'read',
-    result: listened([support('pronunciation_playback', null, 'transient', 'omission')]),
-  });
-
-  expect(viewOf(reducer(after, { type: 'afterShown', stepNo: after.stepNo })).screen).toBe(
-    'sentence',
-  );
+  // Straight to sentence 2, listening at once, with no cue anywhere on it.
+  expect(viewOf(next)).toMatchObject({ screen: 'sentence', number: 2, phase: 'listening' });
+  expect(sentenceView(next).onWord).toEqual({});
+  expect(isRecording(next)).toBe(true);
+  // And they are not held over for a later sentence either.
+  expect(next.flow.queue).toEqual([]);
+  expect(sentenceView(read(next)).onWord).toEqual({});
 });
 
 test('a syllable cue for a word not in the next sentence goes on its multi-syllable words', () => {

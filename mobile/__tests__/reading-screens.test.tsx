@@ -12,8 +12,9 @@ import { startRecording } from '../src/audio/recorder';
 import { MicUnavailable, type RecorderOptions } from '../src/audio/types';
 import { PACING } from '../src/reading-session/pacing';
 import { ReadingSession } from '../src/reading-session/ReadingSession';
+import { storyPageSize } from '../src/reading-session/screens/StoryPicture';
 import { strings } from '../src/strings';
-import { fonts } from '../src/theme/tokens';
+import { fonts, readingLayout } from '../src/theme/tokens';
 
 jest.mock('../src/api/config', () => ({
   ...jest.requireActual('../src/api/config'),
@@ -30,7 +31,7 @@ jest.mock('expo-router', () => ({
 // Short screen timings, so a whole story runs in a moment.
 jest.mock('../src/reading-session/pacing', () => {
   const actual = jest.requireActual('../src/reading-session/pacing');
-  return { ...actual, PACING: { ...actual.PACING, afterReadingMs: 5, cueMs: 5 } };
+  return { ...actual, PACING: { ...actual.PACING, afterReadingMs: 5 } };
 });
 jest.mock('../src/audio/recorder', () => ({ startRecording: jest.fn() }));
 
@@ -189,36 +190,58 @@ test('a reading that could not be used asks gently, and listens again after', as
   expect(screen.getByLabelText(words(1))).toBeTruthy(); // the same sentence
 });
 
-test('a cue for a word not in the next sentence is shown on its own first', async () => {
+/** Sentence 1's reading chooses these supports (for sentence 2). */
+function sentenceOneChooses(...items: [intervention_id: string, word: string][]) {
   jest.spyOn(api, 'listenSegment').mockResolvedValueOnce({
     reading_session_id: 1,
     segment_id: 'FAKE-s01',
     position: 1,
     replayed: false,
-    interventions: [
-      {
-        error_type: 'phonological_substitution',
-        intervention_id: 'pronunciation_playback',
-        word: 'garden',
-        label: 'Play the whole word',
-        modality: 'audio',
-        delivery: 'transient',
-      },
-    ],
+    interventions: items.map(([intervention_id, word]) => ({
+      error_type: 'phonological_substitution',
+      intervention_id,
+      word,
+      label: 'A support',
+      modality: 'audio',
+      delivery: 'transient',
+    })),
     analysis: { status: 'final', transcript: '', candidate_errors: [] },
   });
-  PACING.cueMs = 400; // long enough to see the cue
-  try {
-    await render(<ReadingSession sessionId={1} />);
-    await readSentence(1);
+}
 
-    expect(await screen.findByTestId('screen-cue')).toBeTruthy();
-    expect(screen.getByText(strings.reading.cueListen)).toBeTruthy();
-    expect(speak).toHaveBeenCalledWith('garden', expect.objectContaining({ rate: 0.9 }));
-    expect(await screen.findByLabelText(words(2))).toBeTruthy(); // then the sentence, by itself
-  } finally {
-    PACING.cueMs = 5;
-  }
+const spokenTexts = () => speak.mock.calls.map(([text]) => text);
+
+test('a cue whose word is not in the next sentence is not shown, nor its word spoken', async () => {
+  sentenceOneChooses(['pronunciation_playback', 'garden'], ['phoneme_audio_cue', 'window']);
+  await render(<ReadingSession sessionId={1} />);
+  await readSentence(1);
+
+  // Straight to sentence 2, listening.
+  expect(await screen.findByLabelText(words(2))).toBeTruthy();
+  expect(await screen.findByText(strings.listening)).toBeTruthy();
+  expect(screen.queryByText('garden')).toBeNull();
+  expect(screen.queryByText('window')).toBeNull();
+  expect(spokenTexts()).not.toContain('garden');
+  expect(spokenTexts()).not.toContain('window');
+});
+
+test('a sound cue on a word plays only when its speaker is tapped', async () => {
+  sentenceOneChooses(['pronunciation_playback', 'little']);
+  await render(<ReadingSession sessionId={1} />);
+  await readSentence(1);
+  expect(await screen.findByLabelText(words(2))).toBeTruthy();
+  expect(await screen.findByText(strings.listening)).toBeTruthy();
+
+  // On screen, with its speaker, but silent until tapped.
+  const button = screen.getByRole('button', { name: strings.reading.hearWord('little') });
+  expect(spokenTexts()).not.toContain('little');
+
+  const takesBefore = takes.length;
+  await fireEvent.press(button);
+  expect(speak).toHaveBeenLastCalledWith('little', expect.objectContaining({ rate: 0.9 }));
+  // The microphone was off while it played, and listens afresh after.
+  expect(takes.at(takesBefore - 1)!.cancelled).toBe(true);
+  expect(takes.length).toBe(takesBefore + 1);
 });
 
 test('no microphone: a grown-up is asked, with a way to try again', async () => {
@@ -315,5 +338,32 @@ describe('Start reading (the result page)', () => {
 
     expect(await screen.findByText(strings.reading.startProblem)).toBeTruthy();
     expect(mockPush).not.toHaveBeenCalled();
+  });
+});
+
+describe('the story page fits the screen, its picture as big as there is room for', () => {
+  const { reservedHeight, pictureMinHeight, screenPadding } = readingLayout;
+
+  test.each([
+    ['a laptop', 1280, 590],
+    ['a large screen', 1920, 1080],
+    ['a tablet', 768, 1024],
+    ['a phone', 390, 844],
+  ])('on %s (%i x %i)', (_name, width, height) => {
+    const { pageWidth, pictureHeight } = storyPageSize(width, height);
+    // The page is never wider than the screen, and leaves room for the bar and the sentence.
+    expect(pageWidth).toBeLessThanOrEqual(width - 2 * screenPadding);
+    expect(pictureHeight + reservedHeight).toBeLessThanOrEqual(Math.max(height, pictureMinHeight + reservedHeight));
+    expect(pictureHeight).toBeGreaterThanOrEqual(pictureMinHeight);
+  });
+
+  test('on a short laptop screen the picture takes all the height left over', () => {
+    expect(storyPageSize(1280, 590)).toEqual({ pageWidth: 640, pictureHeight: 590 - reservedHeight });
+  });
+
+  test('on a phone the picture is as wide as the page and not much taller than wide', () => {
+    const { pageWidth, pictureHeight } = storyPageSize(390, 844);
+    expect(pageWidth).toBe(390 - 2 * screenPadding);
+    expect(pictureHeight).toBeLessThan(pageWidth);
   });
 });
