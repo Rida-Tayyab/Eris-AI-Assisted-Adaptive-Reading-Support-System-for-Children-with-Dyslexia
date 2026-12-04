@@ -435,6 +435,23 @@ def test_stage3_with_a_silent_passage_is_a_technical_stop():
     _stopped(run({**S1_PASS, **S2_PASS, "S3": [silent]}), 3, StopReason.NO_SPEECH)
 
 
+@pytest.mark.parametrize("answers", ["nnnn", "wwww", "nwnw"])
+def test_stage5_is_always_decided_never_insufficient_data(answers):
+    # Stage 5 is taps only: it is not a spoken task, so the no-speech stop never applies, and
+    # it serves exactly its planned questions (no spares), so it always ends pass or fail. The
+    # profile builder relies on this: it rejects insufficient_data at Stage 5 (ASM-4).
+    assert BASE["technical_stop"]["stop_on_stage_without_speech"] is True
+    assert BASE["stage5"]["task_code"] not in sm.spoken_tasks(BASE)
+    r = run({**FULL, "S5": answers})
+    assert r.completed(5).outcome is StageOutcome.FAIL
+    assert r.decision.assessment_outcome is AssessmentOutcome.COMPLETED
+    assert (r.decision.reading_profile, r.decision.comprehension_status) == (
+        "independent_reader",
+        "needs_support",
+    )
+    assert not r.leftover
+
+
 def test_the_no_speech_rule_can_be_switched_off():
     cfg = make_cfg({"technical_stop.stop_on_stage_without_speech": False})
     r = run(ranked(0, BASE["stage1"]["item_counts"], "n"), cfg)

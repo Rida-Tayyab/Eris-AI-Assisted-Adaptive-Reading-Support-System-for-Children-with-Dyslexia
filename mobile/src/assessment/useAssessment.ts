@@ -30,14 +30,16 @@ export async function send(request: Request): Promise<Reply> {
       case 'next':
         return { id, type: 'step', step: usableStep(await api.getNextItem(request.sessionId)) };
       case 'micCheck': {
-        const { ok } = await api.micCheck(request.sessionId);
-        // Only a clear yes or no will do: anything else must neither pass nor look too quiet.
-        if (typeof ok !== 'boolean') throw badReply();
-        return { id, type: ok ? 'stored' : 'notHeard' };
+        const { status, next } = await api.micCheck(request.sessionId);
+        if (status === 'too_quiet') return { id, type: 'notHeard' };
+        // Only "passed" with its next step gets past the mic check.
+        if (status !== 'passed') throw badReply();
+        return { id, type: 'micPassed', next: usableStep(next) };
       }
       case 'listen': {
-        const { status } = await api.listen(request.sessionId, request.body);
-        return { id, type: status === 'move_closer' ? 'notHeard' : 'stored' };
+        const { status, next } = await api.listen(request.sessionId, request.body);
+        if (status === 'move_closer') return { id, type: 'notHeard' };
+        return next ? { id, type: 'step', step: next } : { id, type: 'stored' };
       }
       case 'tap':
         await api.submitTap(request.sessionId, request.body);
@@ -56,8 +58,9 @@ export async function send(request: Request): Promise<Reply> {
 
 /** What the screens can do. Each is tied to the step it was made for. */
 export type Actions = {
+  /** Ask the server to listen now (it records on its own microphone). */
   micCheck: () => void;
-  listen: (wav_base64: string, response_time_ms?: number) => void;
+  listen: () => void;
   tap: (chosen_option: string, response_time_ms?: number) => void;
   /** Moves on from a passed mic check. */
   carryOn: () => void;
@@ -78,8 +81,7 @@ export function useAssessment(childId: number) {
   const actions = useMemo<Actions>(
     () => ({
       micCheck: () => dispatch({ type: 'micCheck', stepNo }),
-      listen: (wav_base64, response_time_ms) =>
-        dispatch({ type: 'listen', stepNo, wav_base64, response_time_ms }),
+      listen: () => dispatch({ type: 'listen', stepNo }),
       tap: (chosen_option, response_time_ms) =>
         dispatch({ type: 'tap', stepNo, chosen_option, response_time_ms }),
       carryOn: () => dispatch({ type: 'carryOn', stepNo }),
@@ -93,7 +95,7 @@ export function useAssessment(childId: number) {
     stepNo,
     busy: request !== null,
     notHeard: state.notHeard,
-    micPassed: state.micPassed,
+    micPassed: state.afterMicCheck !== null,
     actions,
     retry,
   };

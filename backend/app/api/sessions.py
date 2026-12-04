@@ -49,9 +49,14 @@ class StartSession(_Strict):
 
 class SpeechWordIn(_Strict):
     word: str
-    start: float
-    end: float
-    confidence: float = Field(ge=0.0, le=1.0)
+    start: float | None = Field(None, description="Seconds; null when the recogniser gave no "
+                                "timing.")
+    end: float | None = None
+    confidence: float | None = Field(
+        None, ge=0.0, le=1.0,
+        description="The recogniser's confidence in the word; null when it gives none "
+        "(Nemotron does not).",
+    )
 
 
 class ErrorEventIn(_Strict):
@@ -64,7 +69,8 @@ class ErrorEventIn(_Strict):
 
 
 class SpeechResultIn(_Strict):
-    """Stand-in for the speech pipeline's result for one spoken item (audio upload: Day 3)."""
+    """The speech pipeline's result for one spoken item. Built by the server from the speech
+    worker's answer (app/speech/assessment_converter.py); never sent by a client (ASM-9)."""
 
     words: list[SpeechWordIn]
     speech_duration_ms: float = Field(ge=0)
@@ -73,10 +79,15 @@ class SpeechResultIn(_Strict):
     pipeline_version: str = Field(min_length=1)
     self_corrected: bool = False
     error_events: list[ErrorEventIn] = []
+    error_detail: list[dict[str, Any]] = Field(
+        [], description="What the pipeline found that is not one of the six error types (a "
+        "word read as another word, an extra word). Stored with the answer; never counted.",
+    )
 
 
 class PassageResultIn(_Strict):
-    """Stand-in for the speech pipeline's metrics for one read passage (Stage 3)."""
+    """The speech pipeline's metrics for one read passage (Stages 3 and 4). Built by the server
+    from the speech worker's answer; never sent by a client (ASM-9)."""
 
     words_total: int = Field(ge=0)
     words_correct: int = Field(ge=0)
@@ -88,11 +99,15 @@ class PassageResultIn(_Strict):
     asr_model: str = Field(min_length=1)
     pipeline_version: str = Field(min_length=1)
     error_events: list[ErrorEventIn] = []
+    error_detail: list[dict[str, Any]] = Field(
+        [], description="As in SpeechResultIn: stored with the reading, never counted."
+    )
 
 
 class ResponseBody(_Strict):
-    """One answer. Send chosen_option for tap and choice items, speech_result for spoken items,
-    passage_result for a passage; send none of them to skip."""
+    """One tapped or chosen answer (1B, 1C, 1E, S5): chosen_option, or nothing for no answer.
+    Spoken items, the passage and the mic check are listened for by the server instead
+    (POST /sessions/{id}/listen and /mic-check): a speech_result or passage_result is refused."""
 
     item_id: int
     target: TargetKind = Field(
@@ -102,15 +117,16 @@ class ResponseBody(_Strict):
     attempt_no: int = Field(1, ge=1)
     response_time_ms: int | None = Field(None, ge=0)
     chosen_option: str | None = None
-    speech_result: SpeechResultIn | None = None
-    passage_result: PassageResultIn | None = None
 
-    @model_validator(mode="after")
-    def _one_answer(self) -> "ResponseBody":
-        given = [self.chosen_option, self.speech_result, self.passage_result]
-        if sum(x is not None for x in given) > 1:
-            raise ValueError("send at most one of chosen_option, speech_result, passage_result")
-        return self
+    @model_validator(mode="before")
+    @classmethod
+    def _no_spoken_answers(cls, data: Any) -> Any:
+        if isinstance(data, dict) and ({"speech_result", "passage_result"} & set(data)):
+            raise ValueError(
+                "speech_result and passage_result are not taken from clients: spoken answers "
+                "are listened for by the server (POST /sessions/{id}/listen)"
+            )
+        return data
 
 
 # --- Responses ---------------------------------------------------------------------------------
@@ -202,7 +218,9 @@ _ERRORS = {
     service.ContentExhausted: status.HTTP_409_CONFLICT,
     service.ConfigChanged: status.HTTP_409_CONFLICT,
     service.SessionInProgress: status.HTTP_409_CONFLICT,
+    service.MicCheckNotDue: status.HTTP_409_CONFLICT,
     service.InvalidResponse: 422,
+    service.NotASpeechItem: 422,
 }
 
 _ERROR_DOCS = {
@@ -212,7 +230,9 @@ _ERROR_DOCS = {
         "`session_not_finished`, `content_exhausted` (the content bank has no more items of the "
         "requested kind) or `config_changed`."
     },
-    422: {"description": "Invalid body, or an answer of the wrong kind for the served item."},
+    422: {"description": "Invalid body, or an answer of the wrong kind for the served item "
+                         "(detail.code `invalid_response`, or `not_a_speech_item` for a spoken "
+                         "item: those go through /listen)."},
 }
 
 
@@ -256,29 +276,30 @@ def _result_out(result: service.SessionResult) -> SessionResultOut:
     )
 
 
+def speech_to_service(sr: SpeechResultIn) -> service.SpeechResultIn:
+    return service.SpeechResultIn(
+        words=[SpeechWord(w.word, w.start, w.end, w.confidence) for w in sr.words],
+        speech_duration_ms=sr.speech_duration_ms,
+        asr_model=sr.asr_model,
+        pipeline_version=sr.pipeline_version,
+        noise_flag=sr.noise_flag,
+        self_corrected=sr.self_corrected,
+        error_events=[e.model_dump() for e in sr.error_events],
+        error_detail=list(sr.error_detail),
+    )
+
+
+def passage_to_service(pr: PassageResultIn) -> service.PassageResultIn:
+    return service.PassageResultIn(**pr.model_dump())
+
+
 def _to_service(body: ResponseBody) -> service.ResponseIn:
-    speech = passage = None
-    if body.speech_result is not None:
-        sr = body.speech_result
-        speech = service.SpeechResultIn(
-            words=[SpeechWord(w.word, w.start, w.end, w.confidence) for w in sr.words],
-            speech_duration_ms=sr.speech_duration_ms,
-            asr_model=sr.asr_model,
-            pipeline_version=sr.pipeline_version,
-            noise_flag=sr.noise_flag,
-            self_corrected=sr.self_corrected,
-            error_events=[e.model_dump() for e in sr.error_events],
-        )
-    if body.passage_result is not None:
-        passage = service.PassageResultIn(**body.passage_result.model_dump())
     return service.ResponseIn(
         item_id=body.item_id,
         target=body.target,
         attempt_no=body.attempt_no,
         response_time_ms=body.response_time_ms,
         chosen_option=body.chosen_option,
-        speech_result=speech,
-        passage_result=passage,
     )
 
 
@@ -329,8 +350,10 @@ def next_item(session_id: int, db: DB) -> StepOut:
 
 @router.post("/{session_id}/responses", response_model=ResponseStored, responses=_ERROR_DOCS)
 def submit(session_id: int, body: ResponseBody, db: DB) -> ResponseStored:
-    """Score and store one answer. Sending the same item_id and attempt_no again returns the
-    stored result without adding a row."""
+    """Score and store one tapped or chosen answer (1B, 1C, 1E, S5). Sending the same item_id
+    and attempt_no again returns the stored result without adding a row. Spoken items, the
+    passage and the mic check are refused here (422 `not_a_speech_item`): the server listens
+    for them through /listen and /mic-check."""
     try:
         stored = service.submit_response(db, session_id, _to_service(body))
     except service.AssessmentError as exc:

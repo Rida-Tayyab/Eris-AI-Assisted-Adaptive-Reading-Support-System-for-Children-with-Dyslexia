@@ -22,7 +22,7 @@ const tap = (state: State, chosen_option = 'm'): State =>
   reducer(state, { type: 'tap', stepNo: state.stepNo, chosen_option });
 
 const listen = (state: State): State =>
-  reducer(state, { type: 'listen', stepNo: state.stepNo, wav_base64: 'AAAA' });
+  reducer(state, { type: 'listen', stepNo: state.stepNo });
 
 const micCheck = (state: State): State =>
   reducer(state, { type: 'micCheck', stepNo: state.stepNo });
@@ -46,7 +46,6 @@ test('resumes the open session instead of starting a second one', () => {
 
 test.each<[string, Step, string]>([
   ['mic check', MIC, 'mic_check'],
-  ['repeated mic check', { ...MIC, kind: 'repeat_mic_check' }, 'mic_check'],
   ['practice item', PRACTICE, 'speech'],
   ['tap item', TAP, 'tap'],
   ['choice item', CHOICE, 'tap'],
@@ -86,16 +85,36 @@ test.each<[string, Step, (state: State) => State, string]>([
   expect(stored.request).toMatchObject({ type: 'next', sessionId: 1 });
 });
 
-test('a passed mic check asks for the next item only when the screen carries on', () => {
-  const passed = reply(micCheck(showing(MIC)), { type: 'stored' });
-  expect(passed).toMatchObject({ micPassed: true, request: null });
-  expect(viewOf(passed).screen).toBe('mic_check');
+test('a spoken answer names the served item and sends no recording', () => {
+  const { item_id, target } = PRACTICE.item!;
+
+  expect(listen(showing(PRACTICE)).request).toMatchObject({ body: { item_id, target } });
+  expect(micCheck(showing(MIC)).request).toEqual(expect.not.objectContaining({ body: expect.anything() }));
+});
+
+test('a stored spoken reply that carries the next step shows it without another call', () => {
+  const shown = reply(listen(showing(PRACTICE)), { type: 'step', step: CHOICE });
+
+  expect(shown.request).toBeNull();
+  expect(viewOf(shown)).toEqual({ screen: 'tap', step: CHOICE });
+});
+
+test('a passed mic check holds the next step until the screen carries on', () => {
+  const passed = reply(micCheck(showing(MIC)), { type: 'micPassed', next: PRACTICE });
+  expect(passed.request).toBeNull();
+  expect(viewOf(passed)).toEqual({ screen: 'mic_check', step: MIC });
   expect(micCheck(passed)).toBe(passed);
 
-  const moving = carryOn(passed);
-  expect(moving.request).toMatchObject({ type: 'next', sessionId: 1 });
-  expect(carryOn(moving)).toBe(moving);
-  expect(reply(moving, { type: 'step', step: PRACTICE }).micPassed).toBe(false);
+  const moved = carryOn(passed);
+  expect(viewOf(moved)).toEqual({ screen: 'speech', step: PRACTICE });
+  expect(moved).toMatchObject({ request: null, afterMicCheck: null, stepNo: passed.stepNo + 1 });
+  expect(reducer(moved, { type: 'carryOn', stepNo: passed.stepNo })).toBe(moved);
+});
+
+test('carrying on to a finished step closes the session', () => {
+  const passed = reply(micCheck(showing(MIC)), { type: 'micPassed', next: FINISHED });
+
+  expect(carryOn(passed).request).toMatchObject({ type: 'finish', sessionId: 1 });
 });
 
 test('without a passed mic check there is no carrying on', () => {
@@ -103,7 +122,8 @@ test('without a passed mic check there is no carrying on', () => {
   expect(carryOn(fresh)).toBe(fresh);
 
   const quiet = reply(micCheck(fresh), { type: 'notHeard' });
-  expect(quiet.request).toBeNull();
+  expect(quiet).toMatchObject({ notHeard: 1, request: null });
+  expect(viewOf(quiet).screen).toBe('mic_check');
   expect(carryOn(quiet)).toBe(quiet);
   expect(micCheck(quiet).request).toMatchObject({ type: 'micCheck', sessionId: 1 });
 });
@@ -174,7 +194,7 @@ test('another call that does not go through is retried as it was', () => {
   expect(reducer(state, { type: 'retry' }).request).toMatchObject({ type: 'start', childId: 7 });
 });
 
-test.each(['item_not_served', 'assessment_done', 'session_finished'])(
+test.each(['item_not_served', 'mic_check_not_due', 'assessment_done', 'session_finished'])(
   'an answer refused with %s asks what is served now',
   (code) => {
     const state = refuse(tap(showing(CHOICE)), 409, code);

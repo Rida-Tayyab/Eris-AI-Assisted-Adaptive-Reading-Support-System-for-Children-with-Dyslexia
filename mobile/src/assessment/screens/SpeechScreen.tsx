@@ -13,7 +13,7 @@ export function SpeechScreen({ step, busy, actions }: ItemScreenProps) {
           <AppText variant="word">{shown}</AppText>
         </Card>
       ) : null}
-      <StartListening busy={busy} onStart={() => actions.listen('')} />
+      <StartListening busy={busy} onStart={() => actions.listen()} />
     </ItemFrame>
   );
 }

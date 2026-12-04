@@ -1,6 +1,6 @@
 // The mic check: the child says what the instruction asks, and the backend says whether it came
-// through. The speech worker records on the laptop, so the app sends no audio. Only the backend
-// moves the assessment past this step.
+// through. The server listens on its own microphone, so the app sends no audio. Only a "passed"
+// reply moves the assessment past this step.
 import { useEffect, useState } from 'react';
 
 import { AppText, FriendlyPopup } from '../../components';

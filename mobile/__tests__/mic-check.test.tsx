@@ -22,6 +22,10 @@ function reply(body: unknown) {
   return { ok: true, status: 200, json: async () => body };
 }
 
+// The two replies of POST /sessions/{id}/mic-check (ASM-9).
+const PASSED = { status: 'passed', next: PRACTICE };
+const TOO_QUIET = { status: 'too_quiet', next: null };
+
 /** The paths called so far, without the host. */
 const calls = () => fetchMock.mock.calls.map(([url]) => new URL(url).pathname);
 const spoken = () => speak.mock.calls.map(([text]) => text);
@@ -81,29 +85,30 @@ test('Start stops the read-aloud, calls the mic check and shows that it is liste
   // Nothing may talk into the open microphone.
   expect(screen.queryByRole('button', { name: strings.speak.replay })).toBeNull();
 
-  await answer({ ok: true });
+  await answer(PASSED);
   expect(screen.queryByLabelText(strings.listening)).toBeNull();
 });
 
-test('ok: says it can hear the child, then moves on', async () => {
+test('passed: says it can hear the child, then moves on', async () => {
   await open();
-  fetchMock.mockResolvedValueOnce(reply({ ok: true })).mockResolvedValueOnce(reply(PRACTICE));
+  fetchMock.mockResolvedValueOnce(reply(PASSED));
 
   await fireEvent.press(screen.getByText(start));
 
   expect(await screen.findByText(micHeard)).toBeTruthy();
   expect(spoken()).toContain(micHeard);
-  expect(calls()).not.toContain('/sessions/1/next-item');
+  expect(screen.queryByText(practice)).toBeNull();
 
   await wait(MIC_PASSED_PAUSE_MS);
 
   expect(await screen.findByText(practice)).toBeTruthy();
-  expect(calls()).toEqual(['/sessions', '/sessions/1/mic-check', '/sessions/1/next-item']);
+  // The reply carried the next step: nothing more was asked of the server.
+  expect(calls()).toEqual(['/sessions', '/sessions/1/mic-check']);
 });
 
 test('too_quiet: shows the popup and allows another try, as often as needed', async () => {
   await open();
-  const quiet = reply({ ok: false, reason: 'too_quiet' });
+  const quiet = reply(TOO_QUIET);
   fetchMock.mockResolvedValueOnce(quiet).mockResolvedValueOnce(quiet);
 
   for (const attempt of [1, 2]) {
@@ -120,7 +125,7 @@ test('too_quiet: shows the popup and allows another try, as often as needed', as
   expect(screen.getByTestId('screen-mic_check')).toBeTruthy();
   expect(calls()).not.toContain('/sessions/1/next-item');
 
-  fetchMock.mockResolvedValueOnce(reply({ ok: true })).mockResolvedValueOnce(reply(PRACTICE));
+  fetchMock.mockResolvedValueOnce(reply(PASSED));
   await fireEvent.press(screen.getByText(start));
   expect(await screen.findByText(micHeard)).toBeTruthy();
   await wait(MIC_PASSED_PAUSE_MS);

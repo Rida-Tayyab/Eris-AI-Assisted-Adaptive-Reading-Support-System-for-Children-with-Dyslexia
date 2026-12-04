@@ -1,0 +1,64 @@
+{
+  "heard": true,
+  "pipeline_version": "eris 0.1.0 / eris_assessment",
+  "models": {
+    "word": "nvidia/nemotron-speech-streaming-en-0.6b",
+    "phone": "drivendata/pasketti-phonetic"
+  },
+  "speech_ms": 400,
+  "task_result": {
+    "task_id": "2C",
+    "skill": "sight_word",
+    "item": "bad",
+    "correct": false,
+    "response_time_ms": null,
+    "signals": {
+      "level": 3,
+      "self_corrections": 0
+    },
+    "evidence": {
+      "word_events": [
+        {
+          "word_index": 0,
+          "word": "bad",
+          "status": "substituted",
+          "heard": "dad",
+          "start": 0.4,
+          "end": 0.8,
+          "pause_before_s": null,
+          "asr_confidence": null,
+          "similarity": 0.667,
+          "near_miss": true
+        }
+      ],
+      "asr_words": [
+        {
+          "word": "dad",
+          "start": 0.4,
+          "end": 0.8
+        }
+      ],
+      "extra_words": [],
+      "candidate_errors": [
+        {
+          "type": "visual_reversal",
+          "word": "bad",
+          "word_index": 0,
+          "heard": "dad",
+          "similarity": 0.667,
+          "start": 0.4,
+          "end": 0.8,
+          "evidence": [
+            "asr",
+            "orthographic"
+          ],
+          "reliability": "candidate",
+          "review_required": true,
+          "note": "b/d reversal"
+        }
+      ],
+      "asr_model": "nvidia/nemotron-speech-streaming-en-0.6b"
+    },
+    "scoring_source": "fused"
+  }
+}

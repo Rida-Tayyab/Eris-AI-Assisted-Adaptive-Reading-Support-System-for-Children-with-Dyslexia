@@ -1,0 +1,100 @@
+{
+  "heard": true,
+  "pipeline_version": "eris 0.1.0 / eris_assessment",
+  "models": {
+    "word": "nvidia/nemotron-speech-streaming-en-0.6b",
+    "phone": "drivendata/pasketti-phonetic"
+  },
+  "speech_ms": 400,
+  "task_result": {
+    "task_id": "2B",
+    "skill": "sight_word",
+    "item": "ship",
+    "correct": false,
+    "response_time_ms": null,
+    "signals": {
+      "level": 2,
+      "self_corrections": 0
+    },
+    "evidence": {
+      "word_events": [
+        {
+          "word_index": 0,
+          "word": "ship",
+          "status": "substituted",
+          "heard": "chip",
+          "start": 0.32,
+          "end": 0.72,
+          "pause_before_s": null,
+          "asr_confidence": null,
+          "similarity": 0.75,
+          "near_miss": true
+        }
+      ],
+      "asr_words": [
+        {
+          "word": "chip",
+          "start": 0.32,
+          "end": 0.72
+        }
+      ],
+      "extra_words": [],
+      "candidate_errors": [
+        {
+          "type": "word_substitution",
+          "word": "ship",
+          "word_index": 0,
+          "heard": "chip",
+          "similarity": 0.75,
+          "near_miss": true,
+          "start": 0.32,
+          "end": 0.72,
+          "evidence": [
+            "asr"
+          ],
+          "reliability": "medium",
+          "review_required": true,
+          "note": "word_level_substitution_without_specific_pattern"
+        },
+        {
+          "type": "phonological_substitution",
+          "word": "ship",
+          "word_index": 0,
+          "expected": "ʃ",
+          "observed": "tʃ",
+          "expected_confidence": 0.12,
+          "observed_confidence": 0.81,
+          "start": 0.32,
+          "end": 0.44,
+          "word_status": "substituted",
+          "evidence": [
+            "pasketti",
+            "asr"
+          ],
+          "reliability": "medium",
+          "review_required": true
+        },
+        {
+          "type": "phonological_omission",
+          "word": "ship",
+          "word_index": 0,
+          "expected": "p",
+          "observed": null,
+          "expected_confidence": 0.2,
+          "observed_confidence": null,
+          "start": 0.6,
+          "end": 0.72,
+          "word_status": "substituted",
+          "evidence": [
+            "pasketti",
+            "asr"
+          ],
+          "reliability": "low",
+          "review_required": true
+        }
+      ],
+      "asr_model": "nvidia/nemotron-speech-streaming-en-0.6b"
+    },
+    "scoring_source": "fused"
+  }
+}

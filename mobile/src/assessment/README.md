@@ -17,11 +17,13 @@ Decisions stay in the backend. The app holds no thresholds.
 Replace the placeholder file. An item screen gets `ItemScreenProps` (`screens/ItemFrame.tsx`):
 
 - `step`: what the backend served. Each new step mounts a fresh screen.
-- `actions.micCheck()`, `actions.listen(wav)`, `actions.tap(option)`: send the answer. The
-  runner fills in the item id, ignores a second send while a call is open, and asks for the next
-  item after a stored answer.
-- `micPassed` and `actions.carryOn()`: a passed mic check is the one answer that waits. The screen
-  says "We can hear you!", then calls `carryOn()` to get the next item.
+- `actions.micCheck()`, `actions.listen()`, `actions.tap(option)`: send the answer. The app does
+  not record: for the mic check and spoken items the server listens on its own microphone when
+  the call is made, so call it when the child is ready. The runner fills in the item id, ignores
+  a second send while a call is open, and shows the next step the server sends back (a tap asks
+  for it).
+- `micPassed` and `actions.carryOn()`: a passed mic check is the one step that waits. The screen
+  says "We can hear you!", then calls `carryOn()` to show the next step from the reply.
 - `busy`: a call is open.
 - `notHeard`: goes up when nothing was heard. Nothing was stored; show the popup and send again.
 
@@ -30,11 +32,11 @@ Replace the placeholder file. An item screen gets `ItemScreenProps` (`screens/It
 | The server says | The app does |
 | --- | --- |
 | `session_in_progress` on start | Resumes that session (this is how reopening the app works) |
-| mic check `ok` | "We can hear you!", then asks for the next item |
+| mic check `passed` | "We can hear you!", then shows the next step from the reply |
 | mic check `too_quiet` | Stays on the mic check: a gentle popup, then the same Start button |
 | step `finished` | Calls `finish`, then shows the result screen |
 | `503 speech_unavailable` | "Please wait, getting ready" with a retry button |
-| `item_not_served`, `session_finished` on an answer | Asks for the next item |
+| `item_not_served`, `mic_check_not_due`, `session_finished` on an answer | Asks for the next item |
 | `config_changed` | Closes the old session and starts a new one |
 | `content_exhausted` | Closes the session and shows the result screen |
 | `child_not_found`, `session_not_found`, `content_exhausted` on start | "Let's ask a grown-up" with a button back home (a retry would get the same answer) |
