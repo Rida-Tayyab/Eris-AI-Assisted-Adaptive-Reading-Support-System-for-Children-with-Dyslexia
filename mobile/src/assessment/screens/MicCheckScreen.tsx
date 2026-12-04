@@ -5,7 +5,7 @@ import { StartListening } from './parts';
 export function MicCheckScreen({ step, busy, actions }: ItemScreenProps) {
   return (
     <ItemFrame step={step} instruction={promptOf(step).instruction}>
-      <StartListening busy={busy} onStart={() => actions.micCheck('')} />
+      <StartListening busy={busy} onStart={() => actions.micCheck()} />
     </ItemFrame>
   );
 }

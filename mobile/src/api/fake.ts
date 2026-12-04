@@ -159,18 +159,33 @@ function refuse(code: string, message: string) {
   return reply({ detail: { code, message } }, 409);
 }
 
-/** Moves to the next step when the answer is for the step being shown. */
-function answer(isMicCheck: boolean, itemId?: number) {
+type Route = 'mic-check' | 'listen' | 'responses';
+
+/** Moves to the next step when the answer is for the step being shown. Like the server, the
+ * mic check and listen replies carry the next step; a tap reply does not. */
+function answer(route: Route, itemId?: number) {
   const current = FAKE_STEPS[position];
   if (!current) return refuse('assessment_done', 'This assessment has no more items.');
-  const served = isMicCheck ? current.kind === 'mic_check' : current.item.item_id === itemId;
+  const served = route === 'mic-check' ? current.kind === 'mic_check' : current.item.item_id === itemId;
   if (!served) return refuse('item_not_served', 'This is not the item that was served.');
   position += 1;
-  if (isMicCheck) return reply({ heard: true });
+  const next = FAKE_STEPS[position] ?? FINISHED;
+  if (route === 'mic-check') {
+    const passed: Schemas['MicCheckOut'] = { status: 'passed', next };
+    return reply(passed);
+  }
+  if (route === 'listen') {
+    const stored: Schemas['ListenOut'] = {
+      status: 'stored',
+      response_id: position,
+      duplicate: false,
+      next,
+    };
+    return reply(stored);
+  }
   const stored: Schemas['ResponseStored'] = {
     response_id: position,
     status: 'scored',
-    retry_needed: false,
     duplicate: false,
   };
   return reply(stored);
@@ -209,10 +224,11 @@ export async function fakeFetch(url: string, init: RequestInit = {}): Promise<Re
     case 'GET /sessions/:id/next-item':
       return reply(FAKE_STEPS[position] ?? FINISHED);
     case 'POST /sessions/:id/mic-check':
-      return answer(true);
+      return answer('mic-check');
     case 'POST /sessions/:id/listen':
+      return answer('listen', body.item_id);
     case 'POST /sessions/:id/responses':
-      return answer(false, body.item_id);
+      return answer('responses', body.item_id);
     case 'POST /sessions/:id/finish':
       sessionOpen = false;
       children = children.map((c) => (c.id === sessionChildId ? { ...c, has_assessment: true } : c));

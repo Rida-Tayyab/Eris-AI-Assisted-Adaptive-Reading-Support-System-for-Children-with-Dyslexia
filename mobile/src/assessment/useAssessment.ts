@@ -30,12 +30,15 @@ export async function send(request: Request): Promise<Reply> {
       case 'next':
         return { id, type: 'step', step: usableStep(await api.getNextItem(request.sessionId)) };
       case 'micCheck': {
-        const { heard } = await api.micCheck(request.sessionId, request.body);
-        return { id, type: heard ? 'stored' : 'notHeard' };
+        // passed: the reply carries the next step (no extra next-item call).
+        const { status, next } = await api.micCheck(request.sessionId);
+        if (status === 'too_quiet') return { id, type: 'notHeard' };
+        return next ? { id, type: 'step', step: next } : { id, type: 'stored' };
       }
       case 'listen': {
-        const { status } = await api.listen(request.sessionId, request.body);
-        return { id, type: status === 'move_closer' ? 'notHeard' : 'stored' };
+        const { status, next } = await api.listen(request.sessionId, request.body);
+        if (status === 'move_closer') return { id, type: 'notHeard' };
+        return next ? { id, type: 'step', step: next } : { id, type: 'stored' };
       }
       case 'tap':
         await api.submitTap(request.sessionId, request.body);
@@ -54,8 +57,9 @@ export async function send(request: Request): Promise<Reply> {
 
 /** What the screens can do. Each is tied to the step it was made for. */
 export type Actions = {
-  micCheck: (wav_base64: string) => void;
-  listen: (wav_base64: string, response_time_ms?: number) => void;
+  /** Ask the server to listen now (it records on its own microphone). */
+  micCheck: () => void;
+  listen: () => void;
   tap: (chosen_option: string, response_time_ms?: number) => void;
 };
 
@@ -73,9 +77,8 @@ export function useAssessment(childId: number) {
 
   const actions = useMemo<Actions>(
     () => ({
-      micCheck: (wav_base64) => dispatch({ type: 'micCheck', stepNo, wav_base64 }),
-      listen: (wav_base64, response_time_ms) =>
-        dispatch({ type: 'listen', stepNo, wav_base64, response_time_ms }),
+      micCheck: () => dispatch({ type: 'micCheck', stepNo }),
+      listen: () => dispatch({ type: 'listen', stepNo }),
       tap: (chosen_option, response_time_ms) =>
         dispatch({ type: 'tap', stepNo, chosen_option, response_time_ms }),
     }),

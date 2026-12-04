@@ -1,16 +1,8 @@
 // One function per backend route. Every failure is thrown as an ApiError.
 import { API_URL, FAKE_API, REQUEST_TIMEOUT_MS } from './config';
 import { fakeFetch } from './fake';
-import { MAX_RECORDING_S, MODEL_TIMEOUT_S } from './limits';
-import type {
-  Child,
-  ChildDetail,
-  ListenBody,
-  ListenResult,
-  MicCheckBody,
-  MicCheckResult,
-  NewChild,
-} from './provisional';
+import { LISTEN_TIMEOUT_S } from './limits';
+import type { Child, ChildDetail, NewChild } from './provisional';
 import type { components } from './schema';
 
 type Schemas = components['schemas'];
@@ -20,13 +12,18 @@ export type ResponseStored = Schemas['ResponseStored'];
 export type SessionResult = Schemas['SessionResultOut'];
 export type LearnerProfile = Schemas['LearnerProfile'];
 export type ReadingSessionStarted = Schemas['ReadingSessionStarted'];
+/** The server listens on its microphone: the app only says which served item it is for. */
+export type ListenBody = Schemas['ListenBody'];
+export type ListenResult = Schemas['ListenOut'];
+export type MicCheckResult = Schemas['MicCheckOut'];
 export type TapBody = Pick<
   Schemas['ResponseBody'],
   'item_id' | 'target' | 'attempt_no' | 'chosen_option' | 'response_time_ms'
 >;
 
-/** A recording can be a whole passage, and the speech models then need time to read it. */
-export const LISTEN_TIMEOUT_MS = (MAX_RECORDING_S + MODEL_TIMEOUT_S) * 1000;
+/** The server listens for up to a whole passage, then runs the speech models
+ * (LISTEN_TIMEOUT_S); the app waits that long plus an ordinary request's time. */
+export const LISTEN_TIMEOUT_MS = LISTEN_TIMEOUT_S * 1000 + REQUEST_TIMEOUT_MS;
 
 export type ApiErrorCode =
   | 'assessment_done'
@@ -35,7 +32,10 @@ export type ApiErrorCode =
   | 'config_changed'
   | 'content_exhausted'
   | 'item_not_served'
-  | 'speech_unavailable'
+  | 'speech_unavailable' // the server's speech worker is not running or not ready
+  | 'microphone_busy' // the server's microphone is recording for another request
+  | 'not_a_speech_item' // listen asked for a tapped item, or a spoken one sent as a tap
+  | 'analysis_rejected' // the speech worker's answer could not be used; nothing stored
   | 'network_error' // the server could not be reached
   | 'timeout' // no answer in time
   | 'http_error' // an error reply without a code
@@ -99,8 +99,8 @@ export const startSession = (childId: number) =>
 
 export const getNextItem = (sessionId: number) => request<Step>(`/sessions/${sessionId}/next-item`);
 
-export const micCheck = (sessionId: number, body: MicCheckBody) =>
-  request<MicCheckResult>(`/sessions/${sessionId}/mic-check`, body, LISTEN_TIMEOUT_MS);
+export const micCheck = (sessionId: number) =>
+  request<MicCheckResult>(`/sessions/${sessionId}/mic-check`, null, LISTEN_TIMEOUT_MS);
 
 export const listen = (sessionId: number, body: ListenBody) =>
   request<ListenResult>(`/sessions/${sessionId}/listen`, body, LISTEN_TIMEOUT_MS);
