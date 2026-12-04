@@ -59,6 +59,16 @@ def test_these_are_not_self_corrections(spoken):
     assert corrections("dog", *spoken) == 0
 
 
+@pytest.mark.xfail(
+    strict=True,
+    reason="known limitation (see count_self_corrections): a wrong word inside the target is "
+    "taken for a piece of it; a fix must change the scorer's guessing rule too",
+)
+@pytest.mark.parametrize("wrong", ["her", "here"])
+def test_a_wrong_word_inside_the_target_is_a_self_correction(wrong):
+    assert corrections("there", wrong, "there") == 1
+
+
 def test_the_same_wrong_word_twice_then_the_right_one_is_one_correction():
     assert corrections("dog", "bog", "bog", "dog") == 1
 

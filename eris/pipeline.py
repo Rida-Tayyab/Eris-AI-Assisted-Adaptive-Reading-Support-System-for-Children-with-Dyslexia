@@ -150,6 +150,13 @@ def count_self_corrections(word_events, extra_words, min_distinct_wrong_words):
     right word, is one self-correction. That many different wrong words is whole-word guessing
     (config guessing.min_distinct_wrong_words, the same rule the assessment scorer uses), and is
     not counted here.
+
+    Known limitation: "a piece of the target" is any run of letters inside it, so a real wrong
+    word that happens to sit inside the target is dropped too ("her ... there" and "here ...
+    there" count 0, not 1). Checking only the start of the word (startswith) is not enough:
+    sounding out "c ... a ... t" would then give two different wrong pieces, which is guessing.
+    The assessment scorer's guessing rule (backend scoring.score_speech_response) uses the same
+    substring test, so a fix (pieces that build the word in order) must change both together.
     """
     ref = {e["word_index"]: norm_word(e["word"]) for e in word_events}
     count = 0
