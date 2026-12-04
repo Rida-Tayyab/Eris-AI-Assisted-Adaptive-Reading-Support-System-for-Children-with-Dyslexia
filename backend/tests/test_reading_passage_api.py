@@ -100,6 +100,47 @@ def test_the_passage_route_gives_every_sentence_with_its_words_and_phones(
                 assert token["phones"] == list(token["text"].lower())
 
 
+def test_each_sentence_has_the_picture_of_the_page_it_starts_on(api, db_engine, child_id,
+                                                                 monkeypatch):
+    monkeypatch.setattr(passages, "word_phones", lambda word: None)
+    session_id = _start(api, db_engine, child_id)["reading_session_id"]
+    sentences = api.get(f"/reading-sessions/{session_id}/passage").json()["sentences"]
+    assert [s["image_url"] for s in sentences[:3]] == [
+        "/passage-images/PASS_001/page_01.png",  # "The cat saw a rat."
+        "/passage-images/PASS_001/page_02.png",  # "The rat saw the cat and RAN.": over a page turn
+        "/passage-images/PASS_001/page_04.png",  # page 4 starts the next sentence
+    ]
+    assert sentences[1]["text"] == "The rat saw the cat and RAN."
+
+
+@pytest.mark.parametrize("passage_id", [p["passage_id"] for p in passages.load_library()])
+def test_every_sentences_picture_is_served(client, passage_id, monkeypatch):
+    monkeypatch.setattr(passages, "word_phones", lambda word: None)
+    for sentence in passages.passage_payload(passage_id)["sentences"]:
+        response = client.get(sentence["image_url"])
+        assert response.status_code == 200, sentence["image_url"]
+        assert response.headers["content-type"] == "image/png"
+        file = sentence["image_url"].removeprefix("/passage-images/")
+        assert response.content == (passages.PASSAGE_IMAGES / file).read_bytes()
+
+
+def test_a_passage_without_pages_has_no_pictures(monkeypatch):
+    monkeypatch.setattr(passages, "word_phones", lambda word: None)
+    monkeypatch.setattr(passages, "load_passage", lambda passage_id: {
+        "passage_id": passage_id, "title": "Flat", "passage_level": "developing_decoder",
+        "text": "A cat sat. A dog ran."})
+    sentences = passages.passage_payload("FLAT")["sentences"]
+    assert [(s["text"], s["image_url"]) for s in sentences] == [("A cat sat.", None),
+                                                                ("A dog ran.", None)]
+
+
+def test_only_the_pictures_are_served(client):
+    # The library's other files (the JSON, the README) sit one folder up from the pictures.
+    assert client.get("/passage-images/passage_library.json").status_code == 404
+    assert client.get("/passage-images/README.md").status_code == 404
+    assert client.get("/passage-images/PASS_001/missing.png").status_code == 404
+
+
 def test_an_unknown_session_has_no_passage(api, db_engine):
     assert api.get("/reading-sessions/999999/passage").status_code == 404
 

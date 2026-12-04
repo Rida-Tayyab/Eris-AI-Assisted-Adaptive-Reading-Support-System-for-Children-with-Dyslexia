@@ -3,11 +3,12 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
 
 from app.api.reading_sessions import router as reading_sessions_router
 from app.api.sessions import router as assessment_sessions_router
 from app.config import get_settings
-from app.reading.passages import start_warming
+from app.reading.passages import IMAGES_URL, PASSAGE_IMAGES, start_warming
 
 
 @asynccontextmanager
@@ -30,6 +31,8 @@ def create_app() -> FastAPI:
     )
     app.include_router(assessment_sessions_router)
     app.include_router(reading_sessions_router)
+    # The story pages' pictures, shown above each sentence of a reading session (SCRUM-186).
+    app.mount(IMAGES_URL, StaticFiles(directory=PASSAGE_IMAGES), name="passage-images")
 
     @app.get("/health", tags=["health"])
     def health() -> dict[str, str]:

@@ -13,13 +13,14 @@ to `/reading-session/<reading session id>`.
 | `display.ts` | How a support changes a word or a sentence (syllable parts, letters, chunks) |
 | `pacing.ts` | Screen timings (not decisions) |
 | `start.ts`, `StartReadingButton.tsx` | "Start reading": a new session, or the one left open |
-| `screens/` | The sentence, a cue shown on its own, the end |
+| `screens/` | The sentence (under its page's picture, `StoryPicture.tsx`), a cue shown on its own, the end |
 
 ## The flow (hands-free)
 
 1. `GET /reading-sessions/{id}/passage`: the sentences, each word numbered as the speech
    pipeline numbers it, with its phones.
-2. Each sentence is shown and listened to at once. The take ends by itself after the reader's
+2. Each sentence is shown under the picture of its page (`image_url`, from the backend; none if
+   it has none or it cannot be loaded), in Lexend, and listened to at once. The take ends by itself after the reader's
    pause (`src/audio/levels.ts`), then `POST /reading-sessions/{id}/segments/listen` with the
    sentence's own `segment_id`.
 3. A few kind words ("Nice, let's keep going!"), then the next sentence. Nothing on screen says how

@@ -19,7 +19,7 @@ type Look = { size: number; letterSpacing: number };
 export function useSentenceLook(persistent: Support[]): Look & { wordGap: number } {
   const { textStyles, letterSpacing } = useTheme();
   const flow = { queue: [], persistent };
-  const base = textStyles.word.size;
+  const base = textStyles.story.size;
   const size = isOn(flow, 'font_size_increase') ? base * readingLayout.largerText : base;
   const wide = isOn(flow, 'spacing');
   return {
@@ -45,7 +45,7 @@ export function CueWord({
   const id = cue?.intervention_id;
   const style = { fontSize: look.size, letterSpacing: look.letterSpacing };
   const plain = (part: string, key?: number, extra = {}) => (
-    <AppText key={key} variant="word" style={[style, extra]}>
+    <AppText key={key} variant="story" style={[style, extra]}>
       {part}
     </AppText>
   );
@@ -143,7 +143,7 @@ export function SentenceText({ sentence, onWord, persistent, highlight }: Props)
         highlighted={highlight !== null && position(piece.token) === highlight}
       />
     ) : (
-      <AppText key={key} variant="word" style={{ fontSize: look.size, letterSpacing: look.letterSpacing }}>
+      <AppText key={key} variant="story" style={{ fontSize: look.size, letterSpacing: look.letterSpacing }}>
         {piece.text}
       </AppText>
     );

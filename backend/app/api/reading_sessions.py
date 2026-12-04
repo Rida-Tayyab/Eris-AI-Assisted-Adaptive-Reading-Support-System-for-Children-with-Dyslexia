@@ -119,6 +119,8 @@ class PassageSentence(BaseModel):
     segment_id: str
     text: str
     tokens: list[PassageToken]
+    # The picture of the page this sentence starts on (a path on this server), or None.
+    image_url: str | None
 
 
 class ReadingPassage(BaseModel):

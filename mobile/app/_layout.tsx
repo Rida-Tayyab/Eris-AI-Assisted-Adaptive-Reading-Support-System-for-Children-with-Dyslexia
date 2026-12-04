@@ -1,5 +1,6 @@
 import { Baloo2_700Bold } from '@expo-google-fonts/baloo-2/700Bold';
 import { Baloo2_800ExtraBold } from '@expo-google-fonts/baloo-2/800ExtraBold';
+import { Lexend_500Medium } from '@expo-google-fonts/lexend/500Medium';
 import { Nunito_700Bold } from '@expo-google-fonts/nunito/700Bold';
 import { Nunito_800ExtraBold } from '@expo-google-fonts/nunito/800ExtraBold';
 import { useFonts } from 'expo-font';
@@ -13,6 +14,7 @@ export default function RootLayout() {
   const [loaded, error] = useFonts({
     Baloo2_700Bold,
     Baloo2_800ExtraBold,
+    Lexend_500Medium,
     Nunito_700Bold,
     Nunito_800ExtraBold,
   });

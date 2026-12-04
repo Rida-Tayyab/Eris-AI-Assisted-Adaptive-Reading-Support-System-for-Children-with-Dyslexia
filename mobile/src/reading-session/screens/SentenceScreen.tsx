@@ -18,6 +18,7 @@ import { PACING } from '../pacing';
 import type { SentenceView } from '../runner';
 import { isOn } from '../supports';
 import { SentenceText } from './SentenceText';
+import { StoryPicture } from './StoryPicture';
 
 /**
  * "Word-by-word paced highlight": one word after another, then a short rest, round again. The
@@ -64,6 +65,7 @@ export function SentenceScreen({ view, following, onPopupClosed }: Props) {
           kind="story"
           progress={{ stage: 1, item_number: view.number, items_in_stage: view.total }}
         />
+        <StoryPicture url={sentence.image_url} />
         <AppText variant="instruction" center accessibilityLiveRegion="polite">
           {view.prompted ? strings.reading.prompt : strings.reading.instruction}
         </AppText>

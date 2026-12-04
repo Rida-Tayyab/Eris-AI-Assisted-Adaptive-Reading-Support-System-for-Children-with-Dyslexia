@@ -32,6 +32,10 @@ from app.config import get_config
 from app.db.models import LearnerProfile, ReadingSession
 
 PASSAGE_LIBRARY = Path(__file__).resolve().parents[3] / "passage_library" / "passage_library.json"
+# The pages' pictures. A page's image_file ("images/PASS_001/page_01.png") is relative to
+# passage_library/; the app gets them from IMAGES_URL (mounted in app/main.py).
+PASSAGE_IMAGES = PASSAGE_LIBRARY.parent / "images"
+IMAGES_URL = "/passage-images"
 # What eris/phone_branch.py strips from a word before it looks its phones up.
 _PHONE_STRIP = ".,!?“”\"'"
 
@@ -58,6 +62,49 @@ def full_passage_text(passage: dict[str, Any]) -> str:
 
 def split_sentences(passage_text: str) -> list[str]:
     return [s for s in re.split(r"(?<=[.!?])\s+", passage_text.strip()) if s]
+
+
+def pages_for_sentences(passage: dict[str, Any]) -> list[tuple[int, str] | None]:
+    """For each sentence `split_sentences(full_passage_text(passage))` returns, the
+    (page_number, image_file) of the page that sentence STARTS on - so a sentence is shown
+    with the picture of its own page (SCRUM-145, moved here for the app in SCRUM-186).
+
+    A picture-book sentence sometimes runs across a page turn (e.g. "The rat saw the cat"
+    on one page finishing "and RAN." on the next): full_passage_text() already joins those
+    into one sentence, and this keeps that - the earlier page's
+    illustration is used for the whole sentence, since that is what the child sees as they
+    start reading it.
+
+    None for every sentence of a pre-SCRUM-142 flat passage (no `pages[]` to map to)."""
+    sentences = split_sentences(full_passage_text(passage))
+    pages = passage.get("pages")
+    if not pages:
+        return [None] * len(sentences)
+    bounds: list[tuple[int, int, str]] = []  # (start_offset, page_number, image_file)
+    offset = 0
+    for page in pages:
+        if not page["text"]:
+            continue
+        if bounds:
+            offset += 1  # the " " full_passage_text() joins non-empty pages with
+        bounds.append((offset, page["page_number"], page["image_file"]))
+        offset += len(page["text"])
+    full_text = full_passage_text(passage)
+    result: list[tuple[int, str] | None] = []
+    cursor = 0
+    for sentence in sentences:
+        start = full_text.index(sentence, cursor)
+        cursor = start + len(sentence)
+        page_number, image_file = next(
+            (pn, img) for (page_offset, pn, img) in reversed(bounds) if page_offset <= start)
+        result.append((page_number, image_file))
+    return result
+
+
+def image_url(image_file: str) -> str:
+    """Where the app gets a page's picture: "images/PASS_001/page_01.png" ->
+    "/passage-images/PASS_001/page_01.png"."""
+    return f"{IMAGES_URL}/{image_file.removeprefix('images/')}"
 
 
 def segment_id(passage_id: str, number: int) -> str:
@@ -170,13 +217,16 @@ def start_warming() -> threading.Thread:
 def passage_payload(passage_id: str) -> dict[str, Any]:
     passage = load_passage(passage_id)
     sentences = split_sentences(full_passage_text(passage))
+    pages = pages_for_sentences(passage)
     return {
         "passage_id": passage_id,
         "title": passage["title"],
         "level": passage["passage_level"],
         "sentences": [
             {"number": n, "segment_id": segment_id(passage_id, n), "text": text,
-             "tokens": sentence_tokens(text)}
-            for n, text in enumerate(sentences, start=1)
+             "tokens": sentence_tokens(text),
+             # The picture of the page the sentence starts on; None for a passage without pages.
+             "image_url": image_url(page[1]) if page else None}
+            for n, (text, page) in enumerate(zip(sentences, pages, strict=True), start=1)
         ],
     }

@@ -108,7 +108,9 @@ tokens (numbered as `eris.pipeline.split_reference` numbers them, with eSpeak NG
 `null` without eSpeak NG). eSpeak NG runs once per word, so a passage's first lookup takes
 seconds (up to about 25 s); the server looks every passage up in a background thread at startup
 (about two minutes, the API usable meanwhile; `ERIS_WARM_PHONES=0` turns it off, as the tests do),
-and the app waits up to 60 s for this route. The page illustrations are not served by it.
+and the app waits up to 60 s for this route. Each sentence also has `image_url`, the picture of
+the page it starts on (a sentence running over a page turn takes the first page), served from
+`passage_library/images/` at `/passage-images/`; `null` for a passage without pages.
 
 ## Recorded segments: the speech-model worker (SCRUM-150)
 

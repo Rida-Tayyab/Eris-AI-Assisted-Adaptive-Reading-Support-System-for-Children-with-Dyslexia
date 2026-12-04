@@ -153,7 +153,9 @@ function sentence(number: number, text: string): Schemas['PassageSentence'] {
       phones: isWord ? [...part.toLowerCase()] : null,
     };
   });
-  return { number, segment_id: `FAKE-s${String(number).padStart(2, '0')}`, text, tokens };
+  const segment_id = `FAKE-s${String(number).padStart(2, '0')}`;
+  // No pictures: the fake has no server to serve them.
+  return { number, segment_id, text, tokens, image_url: null };
 }
 
 export const FAKE_PASSAGE: Schemas['ReadingPassage'] = {

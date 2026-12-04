@@ -34,7 +34,10 @@ from sqlalchemy.orm import Session
 from app.api.reading_sessions import SubmitSegment, submit
 from app.db.session import get_db
 from app.main import create_app
-from app.reading.passages import word_phones  # the backend's own lookup (SCRUM-186)
+from app.reading.passages import (  # the backend's own lookups (SCRUM-186)
+    pages_for_sentences,
+    word_phones,
+)
 from app.speech.client import AsrClient, AsrRejectedAudio, AsrUnavailable
 from demo.reading_session import (
     PASSAGE_LIBRARY_DIR,
@@ -42,7 +45,6 @@ from demo.reading_session import (
     find_demo_child,
     load_passage,
     not_acted_on_reason,
-    pages_for_sentences,
     sentence_tokens,
 )
 

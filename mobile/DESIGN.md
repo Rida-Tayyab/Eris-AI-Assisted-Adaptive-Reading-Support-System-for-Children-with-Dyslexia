@@ -71,7 +71,8 @@ Radius: tiles 20, buttons 22, speak button 26, cards and popups 30.
 
 ## Type
 
-Fonts: **Baloo 2** (headings, letters, words, buttons) and **Nunito** (instructions, labels),
+Fonts: **Baloo 2** (headings, letters, words, buttons), **Nunito** (instructions, labels) and
+**Lexend** (the story's text on the reading screen: wide, plain letters made for reading),
 bundled with the app and loaded in `app/_layout.tsx`. Text always uses `<AppText variant="...">`.
 Do not add `fontWeight`; the weight is part of the font name.
 
@@ -79,6 +80,7 @@ Do not add `fontWeight`; the weight is part of the font name.
 | --- | --- | --- | --- |
 | `letter` | 36 | A single letter, letter tiles | at least 32 |
 | `word` | 32 | A word the child reads | at least 24 |
+| `story` | 32 | A story sentence on the reading screen (Lexend) | at least 24 |
 | `choiceWord` | 24 | Text inside a word tile | at least 24 |
 | `title` | 22 | Headings, "I'm listening…" | |
 | `instruction` | 20 | Instructions and messages | |

@@ -72,6 +72,8 @@ export const fonts = {
   headingHeavy: 'Baloo2_800ExtraBold',
   body: 'Nunito_700Bold',
   bodyHeavy: 'Nunito_800ExtraBold',
+  /** The story's own words on the reading screen: wide, plain letters made for reading. */
+  story: 'Lexend_500Medium',
 } as const;
 
 /** Each text style: size in pt and which font. The smallest allowed sizes are in `minimumSize`. */
@@ -80,6 +82,8 @@ export const textStyles = {
   letter: { size: 36, font: fonts.headingHeavy },
   /** A word the child reads. */
   word: { size: 32, font: fonts.heading },
+  /** A story sentence on the reading screen (and a word from it shown on its own). */
+  story: { size: 32, font: fonts.story },
   /** The text inside a word ChoiceTile. */
   choiceWord: { size: 24, font: fonts.heading },
   title: { size: 22, font: fonts.heading },
@@ -124,6 +128,9 @@ export const readingLayout = {
   lineGap: 14,
   /** The bar under the word being read (moving or paced highlight); shape as well as colour. */
   highlightBar: 4,
+  /** The page's picture above the sentence: shown whole (portrait or landscape) in this frame. */
+  pictureMaxWidth: 560,
+  pictureHeight: 200,
 } as const;
 
 /**

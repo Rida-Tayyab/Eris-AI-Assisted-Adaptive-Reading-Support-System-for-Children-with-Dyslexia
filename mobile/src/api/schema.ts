@@ -632,6 +632,8 @@ export interface components {
             text: string;
             /** Tokens */
             tokens: components["schemas"]["PassageToken"][];
+            /** Image Url */
+            image_url: string | null;
         };
         /** PassageToken */
         PassageToken: {

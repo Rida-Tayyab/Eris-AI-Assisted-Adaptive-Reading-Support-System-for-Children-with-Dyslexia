@@ -29,7 +29,7 @@ function sentenceOf(text: string, phones: Record<string, string[]> = {}): Passag
         ? { text: part, word_index: n++, phones: phones[part] ?? [...part.toLowerCase()] }
         : { text: part, word_index: null, phones: null },
     );
-  return { number: 1, segment_id: 'P-s01', text, tokens };
+  return { number: 1, segment_id: 'P-s01', text, tokens, image_url: null };
 }
 
 const item = (

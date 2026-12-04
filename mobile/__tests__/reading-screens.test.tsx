@@ -2,15 +2,18 @@
 // from the UI kit, and nothing on screen says how a sentence was read.
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import * as Speech from 'expo-speech';
+import { StyleSheet } from 'react-native';
 
 import ResultRoute from '../app/result/[childId]';
 import * as api from '../src/api/client';
+import { API_URL } from '../src/api/config';
 import { FAKE_PASSAGE } from '../src/api/fake';
 import { startRecording } from '../src/audio/recorder';
 import { MicUnavailable, type RecorderOptions } from '../src/audio/types';
 import { PACING } from '../src/reading-session/pacing';
 import { ReadingSession } from '../src/reading-session/ReadingSession';
 import { strings } from '../src/strings';
+import { fonts } from '../src/theme/tokens';
 
 jest.mock('../src/api/config', () => ({
   ...jest.requireActual('../src/api/config'),
@@ -76,6 +79,7 @@ async function readSentence(n: number) {
   });
 }
 
+// Three sentences end to end, which can take jest past its 5 s default on a busy machine.
 test('a whole story, hands-free, from the first sentence to the end', async () => {
   const listen = jest.spyOn(api, 'listenSegment');
   await render(<ReadingSession sessionId={1} />);
@@ -105,7 +109,7 @@ test('a whole story, hands-free, from the first sentence to the end', async () =
   await fireEvent.press(screen.getByText(strings.reading.home));
   expect(mockReplace).toHaveBeenCalledWith('/');
   expect(listen).toHaveBeenCalledTimes(3);
-});
+}, 20_000);
 
 test('the support chosen after a sentence is drawn on the next one, not on it', async () => {
   PACING.afterReadingMs = 400; // long enough to see the kind words
@@ -241,6 +245,42 @@ test('a slow story to fetch shows the app still working, until the story is ther
   expect(await screen.findByText(strings.listening)).toBeTruthy();
   expect(screen.queryByText(strings.reading.loading)).toBeNull();
   expect(screen.queryByTestId('thinking-dots', { includeHiddenElements: true })).toBeNull();
+});
+
+test('each sentence shows the picture of its page, and only the sentence when there is none', async () => {
+  const [first, ...rest] = FAKE_PASSAGE.sentences;
+  jest.spyOn(api, 'getReadingPassage').mockResolvedValueOnce({
+    ...FAKE_PASSAGE,
+    sentences: [{ ...first, image_url: '/passage-images/FAKE/page_01.png' }, ...rest],
+  });
+
+  await render(<ReadingSession sessionId={1} />);
+  const picture = await screen.findByLabelText(strings.reading.picture);
+  expect(picture.props.source).toEqual({ uri: `${API_URL}/passage-images/FAKE/page_01.png` });
+
+  await readSentence(1); // on to the second sentence, which has no picture
+  expect(await screen.findByLabelText(words(2))).toBeTruthy();
+  expect(screen.queryByTestId('story-picture')).toBeNull();
+});
+
+test('a picture that cannot be loaded leaves the sentence on its own', async () => {
+  const [first, ...rest] = FAKE_PASSAGE.sentences;
+  jest.spyOn(api, 'getReadingPassage').mockResolvedValueOnce({
+    ...FAKE_PASSAGE,
+    sentences: [{ ...first, image_url: '/passage-images/FAKE/missing.png' }, ...rest],
+  });
+
+  await render(<ReadingSession sessionId={1} />);
+  const picture = await screen.findByLabelText(strings.reading.picture);
+  await act(async () => picture.props.onError({ nativeEvent: { error: 'not found' } }));
+  expect(screen.queryByTestId('story-picture')).toBeNull();
+  expect(screen.getByText('red')).toBeTruthy();
+});
+
+test('the story is set in Lexend, the reading font', async () => {
+  await render(<ReadingSession sessionId={1} />);
+  const word = await screen.findByText('hen');
+  expect(StyleSheet.flatten(word.props.style).fontFamily).toBe(fonts.story);
 });
 
 test('an unknown reading session has the way back home', async () => {

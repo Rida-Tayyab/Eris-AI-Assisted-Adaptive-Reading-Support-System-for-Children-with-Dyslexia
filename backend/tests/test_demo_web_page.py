@@ -27,6 +27,7 @@ from sqlalchemy.orm import Session
 from app.config import get_settings
 from app.db.session import get_db
 from app.main import create_app
+from app.reading.passages import pages_for_sentences
 from demo import web_app
 from demo.reading_session import (
     PASSAGE_LIBRARY_DIR,
@@ -35,7 +36,6 @@ from demo.reading_session import (
     load_passage,
     main,
     not_acted_on_reason,
-    pages_for_sentences,
     run_demo,
     seed_demo_child,
     sentence_words,

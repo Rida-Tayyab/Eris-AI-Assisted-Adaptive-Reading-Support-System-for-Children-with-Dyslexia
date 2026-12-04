@@ -73,6 +73,7 @@ export const en = {
     loading: 'Getting the story ready…',
     instruction: 'Read this sentence out loud.',
     prompt: 'Take your time. Read the sentence when you are ready.',
+    picture: 'A picture from the story',
     cueLook: 'Look at this word.',
     cueListen: 'Listen to this word.',
     hearWord: (word: string) => `Hear "${word}" again`,

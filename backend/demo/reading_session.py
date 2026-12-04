@@ -136,43 +136,6 @@ def load_passage(passage_id: str = PASSAGE_ID, path: Path = PASSAGE_LIBRARY) -> 
     raise LookupError(f"{passage_id} is not in {path}")
 
 
-def pages_for_sentences(passage: dict[str, Any]) -> list[tuple[int, str] | None]:
-    """SCRUM-145: for each sentence `split_sentences(full_passage_text(passage))` returns, the
-    (page_number, image_file) of the page that sentence STARTS on - so the reading view can
-    show that page's own illustration alongside its own text instead of one static cover image.
-
-    A picture-book sentence sometimes runs across a page turn (e.g. "The rat saw the cat"
-    on one page finishing "and RAN." on the next): full_passage_text() already joins those
-    into one sentence for scripted-error purposes, and this keeps that - the earlier page's
-    illustration is used for the whole sentence, since that is what the child sees as they
-    start reading it.
-
-    None for every sentence of a pre-SCRUM-142 flat passage (no `pages[]` to map to)."""
-    sentences = split_sentences(full_passage_text(passage))
-    pages = passage.get("pages")
-    if not pages:
-        return [None] * len(sentences)
-    bounds: list[tuple[int, int, str]] = []  # (start_offset, page_number, image_file)
-    offset = 0
-    for page in pages:
-        if not page["text"]:
-            continue
-        if bounds:
-            offset += 1  # the " " full_passage_text() joins non-empty pages with
-        bounds.append((offset, page["page_number"], page["image_file"]))
-        offset += len(page["text"])
-    full_text = full_passage_text(passage)
-    result: list[tuple[int, str] | None] = []
-    cursor = 0
-    for sentence in sentences:
-        start = full_text.index(sentence, cursor)
-        cursor = start + len(sentence)
-        page_number, image_file = next(
-            (pn, img) for (page_offset, pn, img) in reversed(bounds) if page_offset <= start)
-        result.append((page_number, image_file))
-    return result
-
-
 WORD = re.compile(r"[A-Za-z']+")
 
 
