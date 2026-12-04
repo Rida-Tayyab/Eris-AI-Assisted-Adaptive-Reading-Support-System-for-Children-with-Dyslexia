@@ -157,6 +157,7 @@ class SpeechResultIn:
     noise_flag: bool = False
     self_corrected: bool = False
     error_events: Sequence[Mapping[str, Any]] = ()
+    error_detail: Sequence[Mapping[str, Any]] = ()  # not an error type: stored, never counted
 
 
 @dataclass(frozen=True)
@@ -173,6 +174,7 @@ class PassageResultIn:
     self_correction_count: int = 0
     time_to_first_speech_ms: int | None = None
     error_events: Sequence[Mapping[str, Any]] = ()
+    error_detail: Sequence[Mapping[str, Any]] = ()  # not an error type: stored, never counted
 
 
 @dataclass(frozen=True)
@@ -776,9 +778,12 @@ def _error_events(raw: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
     ]
 
 
-def _guessing_event(verdict, expected: Mapping[str, Any], sr: SpeechResultIn) -> list[dict]:
+def _guessing_event(verdict, expected: Mapping[str, Any], sr: SpeechResultIn,
+                    cfg: Mapping[str, Any]) -> list[dict]:
     """A whole_word_guessing event when scoring saw several different words tried (see
-    `score_speech_response`), unless the speech pipeline already reported one."""
+    `score_speech_response`), unless the speech pipeline already reported one. With no
+    recogniser confidence for those words, the event takes the confidence of a "candidate"
+    (error_signals.reliability_confidence), as the pipeline's own guessing events do."""
     if not verdict.guessed_words:
         return []
     if any(e.get("error_type") == ErrorType.WHOLE_WORD_GUESSING for e in sr.error_events):
@@ -788,7 +793,11 @@ def _guessing_event(verdict, expected: Mapping[str, Any], sr: SpeechResultIn) ->
             "error_type": ErrorType.WHOLE_WORD_GUESSING.value,
             "expected": str(expected.get("answer", "")),
             "recognized": " ".join(verdict.guessed_words),
-            "confidence": verdict.guess_confidence,
+            "confidence": (
+                verdict.guess_confidence
+                if verdict.guess_confidence is not None
+                else cfg["error_signals"]["reliability_confidence"]["candidate"]
+            ),
         }
     ]
 
@@ -840,9 +849,11 @@ def _store_response(db: Session, loaded: _Loaded, served: ServedItem, body: Resp
                 str(expected.get("answer", "")), expected.get("accepted_variants", []), speech, cfg
             )
             asr_provenance = {"asr_model": sr.asr_model, "pipeline_version": sr.pipeline_version}
-            events = _error_events(sr.error_events) + _guessing_event(verdict, expected, sr)
+            events = _error_events(sr.error_events) + _guessing_event(verdict, expected, sr, cfg)
             if events:
                 extra_events["error_events"] = events
+            if sr.error_detail:
+                extra_events["error_detail"] = [dict(d) for d in sr.error_detail]
             if sr.self_corrected:
                 extra_events["self_corrected"] = True
     else:
@@ -894,6 +905,8 @@ def _passage_response(
             events["reason"] = ScoreReason.NO_RESPONSE.value
         if pr.error_events:
             events["error_events"] = _error_events(pr.error_events)
+        if pr.error_detail:
+            events["error_detail"] = [dict(d) for d in pr.error_detail]
         metrics = {
             "asr_model": pr.asr_model,
             "pipeline_version": pr.pipeline_version,

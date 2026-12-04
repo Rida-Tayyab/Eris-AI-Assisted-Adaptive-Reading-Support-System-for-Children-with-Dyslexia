@@ -1,0 +1,73 @@
+{
+  "heard": true,
+  "pipeline_version": "eris 0.1.0 / eris_assessment",
+  "models": {
+    "word": "nvidia/nemotron-speech-streaming-en-0.6b",
+    "phone": "drivendata/pasketti-phonetic"
+  },
+  "speech_ms": 700,
+  "task_result": {
+    "task_id": "2A",
+    "skill": "sight_word",
+    "item": "the",
+    "correct": true,
+    "response_time_ms": null,
+    "signals": {
+      "level": 1,
+      "self_corrections": 0
+    },
+    "evidence": {
+      "word_events": [
+        {
+          "word_index": 0,
+          "word": "the",
+          "status": "correct",
+          "heard": "the",
+          "start": 0.56,
+          "end": 0.72,
+          "pause_before_s": null,
+          "asr_confidence": null,
+          "similarity": 1.0,
+          "near_miss": false
+        }
+      ],
+      "asr_words": [
+        {
+          "word": "the",
+          "start": 0.24,
+          "end": 0.4
+        },
+        {
+          "word": "the",
+          "start": 0.56,
+          "end": 0.72
+        }
+      ],
+      "extra_words": [
+        {
+          "kind": "repetition",
+          "heard": "the",
+          "start": 0.24,
+          "end": 0.4,
+          "after_word_index": -1
+        }
+      ],
+      "candidate_errors": [
+        {
+          "type": "repetition",
+          "heard": "the",
+          "after_word_index": -1,
+          "start": 0.24,
+          "end": 0.4,
+          "evidence": [
+            "asr"
+          ],
+          "reliability": "medium",
+          "review_required": true
+        }
+      ],
+      "asr_model": "nvidia/nemotron-speech-streaming-en-0.6b"
+    },
+    "scoring_source": "fused"
+  }
+}

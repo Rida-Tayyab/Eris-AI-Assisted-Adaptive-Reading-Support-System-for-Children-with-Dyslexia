@@ -1,5 +1,5 @@
 {
-  "config_version": "1.10.0",
+  "config_version": "1.11.0",
   "review_status": "draft_pending_therapist_review",
   "language": "en",
   "provisional": [
@@ -33,6 +33,7 @@
     "live_mic.passage_end_silence_s",
     "live_mic.max_passage_s",
     "error_signals.enable_flap_tolerance",
+    "error_signals.reliability_confidence",
     "intervention.max_interventions_per_segment",
     "intervention.priority_weights",
     "profile_builder.confidence_rule",
@@ -152,7 +153,9 @@
   "error_signals": {
     "reversal_groups": [["b", "d", "p", "q"]],
     "substitution_max_edit_distance": 1,
-    "enable_flap_tolerance": false
+    "enable_flap_tolerance": false,
+    "reliability_confidence_note": "The speech pipeline labels each error candidate with a reliability, not a number. ASM-8 stores it as this confidence. With profile_builder.error_profile.min_event_confidence 0.5, high, medium and candidate count and low does not: the same rule the reading-session error profile uses (medium and up, plus visual_reversal and whole_word_guessing, which the pipeline always labels candidate). A guessing event found by scoring, with no recogniser confidence, takes the candidate value.",
+    "reliability_confidence": {"high": 1.0, "medium": 0.75, "candidate": 0.5, "low": 0.25}
   },
   "intervention": {
     "max_interventions_per_segment": 1,

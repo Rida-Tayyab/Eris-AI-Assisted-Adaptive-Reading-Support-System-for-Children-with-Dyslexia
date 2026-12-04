@@ -212,7 +212,8 @@ def test_reading_the_passage_gives_stage3_and_stage4_from_one_model_run(fake_wor
     assert body["speech_ms"] == 7300
     assert r["wpm"] == round(11 * 60000 / 7300, 1)
     assert (r["self_correction_count"], r["time_to_first_speech_ms"]) == (0, 0)
-    assert (r["asr_model"], r["pipeline_version"]) == ("fake", "fake")
+    assert (r["asr_model"], r["pipeline_version"]) == (worker.FakeEngine.MODELS["word"], "fake")
+    assert body["models"] == worker.FakeEngine.MODELS  # ASM-8: both models are named
     assert body["candidate_errors"] == [] and len(body["word_events"]) == 11
 
 
