@@ -124,7 +124,10 @@ skip. Long rows wrap. During the practice round screen readers hear only "Part 1
 
 - The screen reads the instruction (`prompt.tts_text`) automatically when an item appears. That is a
   screen's job, not `SpeakButton`'s.
-- **Every item screen has a `SpeakButton`** so the child can hear it again.
+- **Every item screen has a `SpeakButton`** so the child can hear it again. The exception is while
+  the microphone is open: pass `replay={false}` to `ItemFrame`, so the app does not hear itself.
+- **The microphone opens only when the app is quiet.** `ItemFrame`'s `onRead` says when the item
+  has been read out; anything else that waits for the voice uses `whenQuiet` in `src/speech.ts`.
 - `FriendlyPopup` reads its own title and message when it opens.
 - **All read-aloud goes through `readAloud` in `src/speech.ts`.** Do not call `expo-speech` directly:
   it queues readings, and its `stop()` silences whoever is speaking. A new reading replaces the old

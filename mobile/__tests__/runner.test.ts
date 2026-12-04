@@ -71,7 +71,6 @@ test('a session that is already finished has its result read instead', () => {
 
 test.each<[string, Step, (state: State) => State, string]>([
   ['mic check', MIC, micCheck, 'micCheck'],
-  ['spoken item', PRACTICE, listen, 'listen'],
   ['passage', PASSAGE, listen, 'listen'],
   ['tap item', CHOICE, tap, 'tap'],
   ['question', QUESTION, tap, 'tap'],
@@ -92,12 +91,43 @@ test('a spoken answer names the served item and sends no recording', () => {
 
 test.each<[string, Step, (state: State) => State]>([
   ['mic check', MIC, micCheck],
-  ['spoken item', PRACTICE, listen],
-])('a stored %s reply that carries the next step shows it without another call', (_name, step, send) => {
+  ['passage', PASSAGE, listen],
+])('a %s reply that carries the next step shows it without another call', (_name, step, send) => {
   const shown = reply(send(showing(step)), { type: 'step', step: CHOICE });
 
   expect(shown.request).toBeNull();
   expect(viewOf(shown)).toEqual({ screen: 'tap', step: CHOICE });
+});
+
+const carryOn = (state: State, stepNo = state.stepNo): State =>
+  reducer(state, { type: 'carryOn', stepNo });
+
+test('a stored spoken word waits for the screen before the next step', () => {
+  const heard = reply(listen(showing(PRACTICE)), { type: 'stored', next: CHOICE });
+
+  expect(heard).toMatchObject({ stored: { next: CHOICE }, request: null });
+  expect(viewOf(heard)).toEqual({ screen: 'speech', step: PRACTICE });
+  expect(listen(heard)).toBe(heard);
+  expect(carryOn(heard, heard.stepNo - 1)).toBe(heard);
+
+  const moved = carryOn(heard);
+  expect(moved).toMatchObject({ stored: null, request: null });
+  expect(viewOf(moved)).toEqual({ screen: 'tap', step: CHOICE });
+  expect(carryOn(moved)).toBe(moved);
+});
+
+test('without the next step in the reply, carrying on asks for it once', () => {
+  const asked = carryOn(reply(listen(showing(PRACTICE)), { type: 'stored' }));
+
+  expect(asked.request).toMatchObject({ type: 'next', sessionId: 1 });
+  expect(carryOn(asked)).toBe(asked);
+  expect(listen(asked)).toBe(asked);
+});
+
+test('carrying on past the last spoken word finishes the session', () => {
+  const last = carryOn(reply(listen(showing(PRACTICE)), { type: 'stored', next: FINISHED }));
+
+  expect(last.request).toMatchObject({ type: 'finish', sessionId: 1 });
 });
 
 test('a quiet mic check keeps the mic check up and asks to move closer', () => {

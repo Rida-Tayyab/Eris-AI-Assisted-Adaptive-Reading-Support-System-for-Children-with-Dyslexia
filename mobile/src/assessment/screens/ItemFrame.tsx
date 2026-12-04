@@ -1,11 +1,12 @@
 // What every item screen shares: progress, the practice label, the instruction read aloud when the
 // item appears, and a button to hear it again.
 import { type ReactNode, useEffect } from 'react';
-import { ScrollView } from 'react-native';
+import { ScrollView, View } from 'react-native';
 
 import { AppText, ProgressDots, ScreenBackground, SpeakButton } from '../../components';
-import { readAloud } from '../../speech';
+import { readAloud, whenQuiet } from '../../speech';
 import { strings } from '../../strings';
+import { useTheme } from '../../theme';
 import type { Actions } from '../useAssessment';
 import type { ItemStep } from '../runner';
 
@@ -15,6 +16,8 @@ export type ItemScreenProps = {
   busy: boolean;
   /** Goes up each time nothing was heard; nothing was stored and the same item stays. */
   notHeard: number;
+  /** The spoken answer is in: say so, then call actions.carryOn(). */
+  stored: boolean;
   actions: Actions;
 };
 
@@ -36,15 +39,30 @@ type Props = {
   step: ItemStep;
   /** Shown and read aloud. */
   instruction?: string;
+  /** Read aloud before the instruction. The screen shows it itself. */
+  cue?: string;
+  /** False takes "Hear it again" away, for example while the microphone is open. */
+  replay?: boolean;
+  /** Called once the item has been read out and the app is quiet. Keep it the same function. */
+  onRead?: () => void;
   children: ReactNode;
 };
 
-export function ItemFrame({ step, instruction, children }: Props) {
-  const spoken = [...new Set([instruction, promptOf(step).audio?.tts_text])]
+export function ItemFrame({ step, instruction, cue, replay = true, onRead, children }: Props) {
+  const { touchTarget } = useTheme();
+  const spoken = [...new Set([cue, instruction, promptOf(step).audio?.tts_text])]
     .filter(Boolean)
     .join(' ');
 
-  useEffect(() => readAloud(spoken), [spoken]);
+  useEffect(() => {
+    const stop = readAloud(spoken);
+    const cancel = onRead && whenQuiet(onRead);
+    return () => {
+      // Cancelled first: leaving the screen is not the item having been read.
+      cancel?.();
+      stop();
+    };
+  }, [spoken, onRead]);
 
   return (
     <ScreenBackground>
@@ -66,7 +84,8 @@ export function ItemFrame({ step, instruction, children }: Props) {
             {instruction}
           </AppText>
         ) : null}
-        <SpeakButton text={spoken} />
+        {/* The space stays, so the words below do not jump when the button goes. */}
+        {replay ? <SpeakButton text={spoken} /> : <View style={{ height: touchTarget.speakButton }} />}
         {children}
       </ScrollView>
     </ScreenBackground>

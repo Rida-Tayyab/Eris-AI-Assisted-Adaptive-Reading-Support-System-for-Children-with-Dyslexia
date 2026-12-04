@@ -145,6 +145,14 @@ let position = 0;
 let sessionChildId = 1;
 let sessionOpen = false;
 let children = [...FAKE_CHILDREN];
+// Listens still to hear nothing, and the item already asked to move closer.
+let quietListens = 0;
+let movedCloser: number | null = null;
+
+/** For tests: nothing is heard at the next `times` listens. */
+export function fakeQuietListens(times: number) {
+  quietListens = times;
+}
 
 /** The shape GET /children and POST /children reply with: no has_assessment. */
 function listed({ has_assessment, ...child }: ChildDetail): Child {
@@ -168,6 +176,20 @@ function answer(route: Route, itemId?: number) {
   if (!current) return refuse('assessment_done', 'This assessment has no more items.');
   const served = route === 'mic-check' ? current.kind === 'mic_check' : current.item.item_id === itemId;
   if (!served) return refuse('item_not_served', 'This is not the item that was served.');
+  if (route === 'listen' && quietListens > 0) {
+    quietListens -= 1;
+    // Like the server: the first silence for an item stores nothing, the next one is stored.
+    if (movedCloser !== current.item.item_id) {
+      movedCloser = current.item.item_id;
+      const closer: Schemas['ListenOut'] = {
+        status: 'move_closer',
+        response_id: null,
+        duplicate: false,
+        next: null,
+      };
+      return reply(closer);
+    }
+  }
   position += 1;
   const next = FAKE_STEPS[position] ?? FINISHED;
   if (route === 'mic-check') {
@@ -210,6 +232,7 @@ export async function fakeFetch(url: string, init: RequestInit = {}): Promise<Re
       }
       sessionOpen = true;
       position = 0;
+      movedCloser = null;
       sessionChildId = body.child_id;
       const started: Schemas['SessionStarted'] = {
         session_id: SESSION_ID,

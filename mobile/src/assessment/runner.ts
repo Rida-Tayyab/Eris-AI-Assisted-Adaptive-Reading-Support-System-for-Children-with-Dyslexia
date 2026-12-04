@@ -27,6 +27,8 @@ export type State = {
   lastId: number;
   /** How many times nothing was heard for the step on screen. */
   notHeard: number;
+  /** The spoken answer on screen is stored; the app moves on when the screen says so. */
+  stored: { next?: Step } | null;
   /** The call that did not go through, waiting for a retry. */
   problem: { call: Call; error: ApiError } | null;
   /** Start a new session once the one being closed is gone. */
@@ -45,13 +47,13 @@ export type Answer = { stepNo: number } & (
 /** What comes back from a call. `id` names the request it answers. */
 export type Reply = { id: number } & (
   | { type: 'step'; step: Step }
-  | { type: 'stored' }
+  | { type: 'stored'; next?: Step } // next: the following step, if the reply carried it
   | { type: 'notHeard' }
   | { type: 'result'; result: SessionResult }
   | { type: 'failed'; error: ApiError }
 );
 
-export type Event = Answer | Reply | { type: 'retry' };
+export type Event = Answer | Reply | { type: 'carryOn'; stepNo: number } | { type: 'retry' };
 
 export type ItemScreenName = 'mic_check' | 'speech' | 'tap' | 'passage' | 'question';
 
@@ -112,6 +114,7 @@ export function initialState(childId: number): State {
     request: null,
     lastId: 0,
     notHeard: 0,
+    stored: null,
     problem: null,
     restart: false,
     result: null,
@@ -125,8 +128,9 @@ function isAnswer(call: Call) {
 
 /** Turns what a screen sent into a call, or ignores it. */
 function answer(state: State, event: Answer): State {
-  // One call at a time (double taps, double "listen"), and only for the step on screen.
-  if (state.request || event.stepNo !== state.stepNo) return state;
+  // One call at a time (double taps, double "listen"), and only for the step on screen while it
+  // still wants an answer.
+  if (state.request || state.stored || event.stepNo !== state.stepNo) return state;
   const view = viewOf(state);
   if (!('step' in view)) return state;
   const sessionId = view.step.session_id;
@@ -182,12 +186,36 @@ function failed(state: State, call: Call, error: ApiError): State {
   return { ...state, request: null, problem: { call, error } };
 }
 
+/** Puts a step on screen. After the last one, the session is closed. */
+function show(state: State, step: Step): State {
+  const next: State = {
+    ...state,
+    step,
+    stepNo: state.stepNo + 1,
+    request: null,
+    notHeard: 0,
+    stored: null,
+  };
+  if (step.kind !== 'finished') return next;
+  return open(next, { type: 'finish', sessionId: step.session_id });
+}
+
+/** After a stored answer: the step that came with the reply, or else ask for it. */
+function moveOn(state: State, sessionId: number, next?: Step): State {
+  return next ? show(state, next) : open(state, { type: 'next', sessionId });
+}
+
 export function reducer(state: State, event: Event): State {
   switch (event.type) {
     case 'micCheck':
     case 'listen':
     case 'tap':
       return answer(state, event);
+    case 'carryOn': {
+      const { step, stored, request, stepNo } = state;
+      if (!step || !stored || request || event.stepNo !== stepNo) return state;
+      return moveOn(state, step.session_id, stored.next);
+    }
     case 'retry': {
       if (!state.problem || isFinal(state.problem)) return state;
       const { call } = state.problem;
@@ -204,22 +232,16 @@ export function reducer(state: State, event: Event): State {
   if (!call || event.id !== call.id) return state;
 
   switch (event.type) {
-    case 'step': {
-      const next: State = {
-        ...state,
-        step: event.step,
-        stepNo: state.stepNo + 1,
-        request: null,
-        notHeard: 0,
-      };
-      if (event.step.kind !== 'finished') return next;
-      return open(next, { type: 'finish', sessionId: event.step.session_id });
-    }
+    case 'step':
+      return show(state, event.step);
     case 'stored':
+      if (!('sessionId' in call)) return state;
+      // A spoken word waits, so the screen can say it is in before it moves on (carryOn).
+      if (call.type === 'listen' && viewOf(state).screen === 'speech') {
+        return { ...state, request: null, stored: { next: event.next } };
+      }
       // The screen stays up (and blocked) until the next step arrives.
-      return 'sessionId' in call
-        ? open(state, { type: 'next', sessionId: call.sessionId })
-        : state;
+      return moveOn(state, call.sessionId, event.next);
     case 'notHeard':
       // Nothing was stored (a quiet mic check, or the first time nothing was heard for an
       // item): the same step stays, and the screen asks the child to move closer.
