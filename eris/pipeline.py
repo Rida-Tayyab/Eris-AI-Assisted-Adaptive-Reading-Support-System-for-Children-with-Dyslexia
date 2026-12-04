@@ -176,6 +176,64 @@ def count_self_corrections(word_events, extra_words, min_distinct_wrong_words):
     return count
 
 
+def passage_reading_metrics(passage_text, word_events, extra_words, long_pause_ms,
+                            min_distinct_wrong_words, fallback_speech_ms=None, filler_words=()):
+    """Stage 3 accuracy and Stage 4 speed and pauses from ONE reading of a passage (ASM-7).
+
+    word_events / extra_words are `word_events_from_alignment` output for the whole passage.
+      words_total     every word of the passage; words the child did not reach come back from
+                      the alignment as omitted, so they count as not read correctly
+      words_correct   reference words read correctly
+      speech_ms       first heard word's start to the last heard word's end (every heard word:
+                      read, misread or extra). With no word timings, fallback_speech_ms.
+      wpm             words correct per minute of speech_ms (0 when there is no speech time)
+      long_pauses     silences between consecutive heard words strictly over long_pause_ms
+                      (config stage4.long_pause_ms); long_pause_total_ms is their total
+      self_correction_count  count_self_corrections, the same rule as sight words
+      first_word_start_s     start of the first heard word in the audio (None: no timings)
+
+    Nothing heard but filler words (config asr.filler_words), or nothing at all, gives
+    words_total 0 and every count 0: the backend's sign that the pipeline heard no reading
+    (no_response), the same rule as a spoken item. A cough is not a reading of 0%.
+    """
+    fillers = {norm_word(f) for f in filler_words}
+    said = [e["heard"] for e in word_events if e["status"] == "substituted"]
+    said += [x["heard"] for x in extra_words]
+    if not any(e["status"] == "correct" for e in word_events) and all(
+        norm_word(w) in fillers or not norm_word(w) for w in said
+    ):
+        return {"words_total": 0, "words_correct": 0, "speech_ms": 0, "wpm": 0.0,
+                "long_pauses": 0, "long_pause_total_ms": 0, "self_correction_count": 0,
+                "first_word_start_s": None}
+    words_correct = sum(1 for e in word_events if e["status"] == "correct")
+    heard = [e for e in word_events if e["status"] in ("correct", "substituted")] + list(extra_words)
+    timed = sorted((w for w in heard if w.get("start") is not None and w.get("end") is not None),
+                   key=lambda w: w["start"])
+    long_pauses, long_pause_total_ms = 0, 0
+    if timed:
+        speech_ms = round(1000 * (max(w["end"] for w in timed) - timed[0]["start"]))
+        last_end = timed[0]["end"]
+        for w in timed[1:]:
+            gap_ms = round(1000 * (w["start"] - last_end))
+            if gap_ms > long_pause_ms:
+                long_pauses += 1
+                long_pause_total_ms += gap_ms
+            last_end = max(last_end, w["end"])
+    else:
+        speech_ms = int(fallback_speech_ms or 0)
+    return {
+        "words_total": len(split_reference(passage_text)),
+        "words_correct": words_correct,
+        "speech_ms": speech_ms,
+        "wpm": round(60000 * words_correct / speech_ms, 1) if speech_ms > 0 else 0.0,
+        "long_pauses": long_pauses,
+        "long_pause_total_ms": long_pause_total_ms,
+        "self_correction_count": count_self_corrections(word_events, extra_words,
+                                                        min_distinct_wrong_words),
+        "first_word_start_s": timed[0]["start"] if timed else None,
+    }
+
+
 # ----------------------------------------------------------------------------- fusion
 def _span(evs):
     return (min(e["start"] for e in evs), max(e["end"] for e in evs)) if evs else None

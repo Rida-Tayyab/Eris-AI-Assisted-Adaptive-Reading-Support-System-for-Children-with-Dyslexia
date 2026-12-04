@@ -94,6 +94,8 @@ def test_app_origins_come_from_environment(monkeypatch):
 def test_live_mic_settings_are_in_config():
     live = load_config()["live_mic"]
     assert {"sample_rate", "rms_threshold", "no_speech_timeout_s", "end_of_speech_silence_s",
-            "max_item_s", "mic_check_s", "block_s"} <= set(live)
+            "max_item_s", "mic_check_s", "block_s", "passage_end_silence_s",
+            "max_passage_s"} <= set(live)
+    assert live["passage_end_silence_s"] == 5  # ASM-7
     assert live["no_speech_timeout_s"] == 5
     assert live["sample_rate"] == 16000  # what eris_assessment expects

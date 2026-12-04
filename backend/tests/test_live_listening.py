@@ -288,6 +288,7 @@ def test_no_audio_files_are_written(fake_worker, tmp_path, monkeypatch):
     post(url, "/mic-check")
     post(url, "/listen-item", item())
     post(url, "/listen-item", item())
+    post(url, "/listen-passage", {"passage_text": "The cat sat.", "item_id": "S3_01"})  # ASM-7
     assert list(tmp_path.rglob("*")) == []
 
 
