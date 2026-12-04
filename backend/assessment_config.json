@@ -1,5 +1,5 @@
 {
-  "config_version": "1.8.0",
+  "config_version": "1.9.0",
   "review_status": "draft_pending_therapist_review",
   "language": "en",
   "provisional": [
@@ -25,6 +25,11 @@
     "reliability.min_word_confidence",
     "reliability.max_unreliable_share",
     "guessing.min_distinct_wrong_words",
+    "live_mic.rms_threshold",
+    "live_mic.no_speech_timeout_s",
+    "live_mic.end_of_speech_silence_s",
+    "live_mic.max_item_s",
+    "live_mic.mic_check_s",
     "error_signals.enable_flap_tolerance",
     "intervention.max_interventions_per_segment",
     "intervention.priority_weights",
@@ -129,6 +134,16 @@
   "guessing": {
     "note": "A spoken answer with at least min_distinct_wrong_words different real words that are not the target (and not pieces of it, as in sounding out) records a whole_word_guessing event, whatever the verdict. The event's confidence is the recogniser's mean confidence in those wrong words.",
     "min_distinct_wrong_words": 2
+  },
+  "live_mic": {
+    "note": "The speech worker's laptop microphone (ASM-6). A block of block_s is speech when its RMS is at or above rms_threshold (0.01, as scripts/test_live.py; asr.silence_rms is not read by any code). The mic check records mic_check_s and passes when any block is speech. An item waits up to no_speech_timeout_s for speech (none: heard false, scored as no response), then records until end_of_speech_silence_s of quiet or max_item_s.",
+    "sample_rate": 16000,
+    "rms_threshold": 0.01,
+    "no_speech_timeout_s": 5,
+    "end_of_speech_silence_s": 1.0,
+    "max_item_s": 5,
+    "mic_check_s": 2,
+    "block_s": 0.1
   },
   "error_signals": {
     "reversal_groups": [["b", "d", "p", "q"]],
