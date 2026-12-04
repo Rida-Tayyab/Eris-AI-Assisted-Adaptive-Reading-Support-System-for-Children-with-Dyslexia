@@ -87,9 +87,10 @@ network address and start the backend with `--host 0.0.0.0`.
 npm run gen:api     # rewrites src/api/schema.ts and src/api/limits.ts; commit both
 ```
 
-`src/api/provisional.ts` holds placeholders for what the backend does not serve yet: mic check,
-assessment listen and learner profile (ASM-9), and the children routes (ASM-13). Those calls work
-only with the fake API for now.
+`src/api/provisional.ts` holds placeholders for what the backend does not serve yet: the
+`/children` routes. Those calls work only with the fake API for now. The mic check and listen
+calls use the real ASM-9 routes: the app sends no audio; the server listens on its own microphone
+and answers with the next step (or "move closer" when nothing was heard).
 
 ## Screens
 

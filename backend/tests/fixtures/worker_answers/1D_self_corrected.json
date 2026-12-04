@@ -1,0 +1,73 @@
+{
+  "heard": true,
+  "pipeline_version": "eris 0.1.0 / eris_assessment",
+  "models": {
+    "word": "nvidia/nemotron-speech-streaming-en-0.6b",
+    "phone": "drivendata/pasketti-phonetic"
+  },
+  "speech_ms": 1300,
+  "task_result": {
+    "task_id": "1D",
+    "skill": "sight_word",
+    "item": "dog",
+    "correct": true,
+    "response_time_ms": null,
+    "signals": {
+      "level": null,
+      "self_corrections": 1
+    },
+    "evidence": {
+      "word_events": [
+        {
+          "word_index": 0,
+          "word": "dog",
+          "status": "correct",
+          "heard": "dog",
+          "start": 1.12,
+          "end": 1.44,
+          "pause_before_s": null,
+          "asr_confidence": null,
+          "similarity": 1.0,
+          "near_miss": false
+        }
+      ],
+      "asr_words": [
+        {
+          "word": "bog",
+          "start": 0.4,
+          "end": 0.72
+        },
+        {
+          "word": "dog",
+          "start": 1.12,
+          "end": 1.44
+        }
+      ],
+      "extra_words": [
+        {
+          "kind": "insertion",
+          "heard": "bog",
+          "start": 0.4,
+          "end": 0.72,
+          "after_word_index": -1
+        }
+      ],
+      "candidate_errors": [
+        {
+          "type": "insertion",
+          "heard": "bog",
+          "after_word_index": -1,
+          "start": 0.4,
+          "end": 0.72,
+          "evidence": [
+            "asr"
+          ],
+          "reliability": "medium",
+          "review_required": true
+        }
+      ],
+      "asr_model": "nvidia/nemotron-speech-streaming-en-0.6b"
+    },
+    "scoring_source": "fused"
+  }
+}

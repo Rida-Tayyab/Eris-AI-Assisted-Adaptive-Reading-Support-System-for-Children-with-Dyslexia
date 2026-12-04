@@ -22,10 +22,10 @@ const tap = (state: State, chosen_option = 'm'): State =>
   reducer(state, { type: 'tap', stepNo: state.stepNo, chosen_option });
 
 const listen = (state: State): State =>
-  reducer(state, { type: 'listen', stepNo: state.stepNo, wav_base64: 'AAAA' });
+  reducer(state, { type: 'listen', stepNo: state.stepNo });
 
 const micCheck = (state: State): State =>
-  reducer(state, { type: 'micCheck', stepNo: state.stepNo, wav_base64: 'AAAA' });
+  reducer(state, { type: 'micCheck', stepNo: state.stepNo });
 
 test('begins by starting a session for the child', () => {
   const state = initialState(7);
@@ -81,6 +81,30 @@ test.each<[string, Step, (state: State) => State, string]>([
 
   const stored = reply(sent, { type: 'stored' });
   expect(stored.request).toMatchObject({ type: 'next', sessionId: 1 });
+});
+
+test('a spoken answer names the served item and sends no recording', () => {
+  const { item_id, target } = PRACTICE.item!;
+
+  expect(listen(showing(PRACTICE)).request).toMatchObject({ body: { item_id, target } });
+  expect(micCheck(showing(MIC)).request).toEqual(expect.not.objectContaining({ body: expect.anything() }));
+});
+
+test.each<[string, Step, (state: State) => State]>([
+  ['mic check', MIC, micCheck],
+  ['spoken item', PRACTICE, listen],
+])('a stored %s reply that carries the next step shows it without another call', (_name, step, send) => {
+  const shown = reply(send(showing(step)), { type: 'step', step: CHOICE });
+
+  expect(shown.request).toBeNull();
+  expect(viewOf(shown)).toEqual({ screen: 'tap', step: CHOICE });
+});
+
+test('a quiet mic check keeps the mic check up and asks to move closer', () => {
+  const state = reply(micCheck(showing(MIC)), { type: 'notHeard' });
+
+  expect(state).toMatchObject({ notHeard: 1, request: null });
+  expect(viewOf(state).screen).toBe('mic_check');
 });
 
 test('an answer names the served item', () => {

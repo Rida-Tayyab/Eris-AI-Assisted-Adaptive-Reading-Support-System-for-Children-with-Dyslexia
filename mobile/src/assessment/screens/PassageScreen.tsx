@@ -14,7 +14,7 @@ export function PassageScreen({ step, busy, actions }: ItemScreenProps) {
         </AppText>
         <AppText variant="choiceWord">{text}</AppText>
       </Card>
-      <StartListening busy={busy} onStart={() => actions.listen('')} />
+      <StartListening busy={busy} onStart={() => actions.listen()} />
     </ItemFrame>
   );
 }

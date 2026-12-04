@@ -1,0 +1,53 @@
+{
+  "heard": true,
+  "pipeline_version": "eris 0.1.0 / eris_assessment",
+  "models": {
+    "word": "nvidia/nemotron-speech-streaming-en-0.6b",
+    "phone": "drivendata/pasketti-phonetic"
+  },
+  "speech_ms": 560,
+  "task_result": {
+    "task_id": "2D",
+    "skill": "sight_word",
+    "item": "because",
+    "correct": true,
+    "response_time_ms": null,
+    "signals": {
+      "level": 4,
+      "self_corrections": 0
+    },
+    "evidence": {
+      "word_events": [
+        {
+          "word_index": 0,
+          "word": "because",
+          "status": "correct",
+          "heard": "because",
+          "start": 0.48,
+          "end": 1.04,
+          "pause_before_s": null,
+          "asr_confidence": null,
+          "similarity": 1.0,
+          "near_miss": false
+        }
+      ],
+      "asr_words": [
+        {
+          "word": "because",
+          "start": 0.48,
+          "end": 1.04
+        }
+      ],
+      "extra_words": [],
+      "candidate_errors": [
+        {
+          "type": "mumbling",
+          "word": "because",
+          "reliability": "high"
+        }
+      ],
+      "asr_model": "nvidia/nemotron-speech-streaming-en-0.6b"
+    },
+    "scoring_source": "fused"
+  }
+}

@@ -1,16 +1,8 @@
 // One function per backend route. Every failure is thrown as an ApiError.
 import { API_URL, FAKE_API, REQUEST_TIMEOUT_MS } from './config';
 import { fakeFetch } from './fake';
-import { MAX_RECORDING_S, MODEL_TIMEOUT_S } from './limits';
-import type {
-  Child,
-  ChildDetail,
-  ListenBody,
-  ListenResult,
-  MicCheckBody,
-  MicCheckResult,
-  NewChild,
-} from './provisional';
+import { LISTEN_TIMEOUT_S } from './limits';
+import type { Child, ChildDetail, NewChild } from './provisional';
 import type { components } from './schema';
 
 type Schemas = components['schemas'];
@@ -27,13 +19,18 @@ export type ListenSegmentBody = Schemas['ListenSegment'];
 export type SegmentListened = Schemas['SegmentListened'];
 export type TriggeredIntervention = Schemas['TriggeredIntervention'];
 export type ReadingSessionClosed = Schemas['ReadingSessionClosed'];
+/** The server listens on its microphone: the app only says which served item it is for. */
+export type ListenBody = Schemas['ListenBody'];
+export type ListenResult = Schemas['ListenOut'];
+export type MicCheckResult = Schemas['MicCheckOut'];
 export type TapBody = Pick<
   Schemas['ResponseBody'],
   'item_id' | 'target' | 'attempt_no' | 'chosen_option' | 'response_time_ms'
 >;
 
-/** A recording can be a whole passage, and the speech models then need time to read it. */
-export const LISTEN_TIMEOUT_MS = (MAX_RECORDING_S + MODEL_TIMEOUT_S) * 1000;
+/** The server listens for up to a whole passage, then runs the speech models
+ * (LISTEN_TIMEOUT_S); the app waits that long plus an ordinary request's time. */
+export const LISTEN_TIMEOUT_MS = LISTEN_TIMEOUT_S * 1000 + REQUEST_TIMEOUT_MS;
 
 export type ApiErrorCode =
   | 'assessment_done'
@@ -42,7 +39,10 @@ export type ApiErrorCode =
   | 'config_changed'
   | 'content_exhausted'
   | 'item_not_served'
-  | 'speech_unavailable'
+  | 'speech_unavailable' // the server's speech worker is not running or not ready
+  | 'microphone_busy' // the server's microphone is recording for another request
+  | 'not_a_speech_item' // listen asked for a tapped item, or a spoken one sent as a tap
+  | 'analysis_rejected' // the speech worker's answer could not be used; nothing stored
   | 'session_not_in_progress' // a reading session that is already closed
   | 'recording_too_long' // a reading: nothing was stored, read it again
   | 'not_wav'
@@ -110,8 +110,8 @@ export const startSession = (childId: number) =>
 
 export const getNextItem = (sessionId: number) => request<Step>(`/sessions/${sessionId}/next-item`);
 
-export const micCheck = (sessionId: number, body: MicCheckBody) =>
-  request<MicCheckResult>(`/sessions/${sessionId}/mic-check`, body, LISTEN_TIMEOUT_MS);
+export const micCheck = (sessionId: number) =>
+  request<MicCheckResult>(`/sessions/${sessionId}/mic-check`, null, LISTEN_TIMEOUT_MS);
 
 export const listen = (sessionId: number, body: ListenBody) =>
   request<ListenResult>(`/sessions/${sessionId}/listen`, body, LISTEN_TIMEOUT_MS);
@@ -152,7 +152,10 @@ export const getReadingPassage = (readingSessionId: number) =>
     PASSAGE_TIMEOUT_MS,
   );
 
-/** One sentence as the child read it. Same segment_id again: the stored result, not analysed twice. */
+/**
+ * One sentence as the child read it (recorded on the device, then sent). Same segment_id again:
+ * the stored result, not analysed twice. Waits as long as an assessment listen (LISTEN_TIMEOUT_MS).
+ */
 export const listenSegment = (readingSessionId: number, body: ListenSegmentBody) =>
   request<SegmentListened>(
     `/reading-sessions/${readingSessionId}/segments/listen`,

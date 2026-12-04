@@ -10,8 +10,16 @@ session, because nothing lives in memory between calls.
 Stage 1 starts with the preamble from config (stage1.preamble: mic check, then the practice
 item). Those answers are stored but never enter a score. Every answer is scored (correct or
 wrong): no answer counts as wrong with reason no_response, and no item is ever offered again.
-A silent mic check, or a stage with no speech in any spoken answer, is a technical problem: the
-state machine ends the session as insufficient_data and the learner profile is left unchanged.
+A stage with no speech in any spoken answer is a technical problem: the state machine ends the
+session as insufficient_data and the learner profile is left unchanged.
+
+Spoken answers are listened for by the speech worker (ASM-9, app/api/session_listen.py): the
+mic check is passed or not (a quiet one stores nothing and is asked again, so Stage 1 is only
+served after one passes; a silent mic check stored before this rule still stops the session),
+and each spoken item or passage is heard and stored here, never sent by the client. The first
+"nothing heard" for a served item stores nothing and asks the child to move closer (remembered
+in assessment_sessions.listen_state_json, as nothing lives in memory); the second is stored as
+wrong with reason no_response.
 
 Only word-level results and metrics are stored, never audio.
 """
@@ -39,6 +47,7 @@ from app.assessment.scoring import (
     ScoreReason,
     SpeechInput,
     SpeechWord,
+    Verdict,
     make_item_result,
     score_speech_response,
     score_tap_response,
@@ -143,6 +152,19 @@ class SessionInProgress(AssessmentError):
     code = "session_in_progress"
 
 
+class NotASpeechItem(AssessmentError):
+    """Listen was asked for an item that is tapped (or the mic check, which has its own route);
+    or a spoken answer was sent to /responses, which takes taps and choices only."""
+
+    code = "not_a_speech_item"
+
+
+class MicCheckNotDue(AssessmentError):
+    """The mic check was asked for when the session is not at the mic check step."""
+
+    code = "mic_check_not_due"
+
+
 # --- Inputs and outputs ------------------------------------------------------------------------
 
 
@@ -157,6 +179,7 @@ class SpeechResultIn:
     noise_flag: bool = False
     self_corrected: bool = False
     error_events: Sequence[Mapping[str, Any]] = ()
+    error_detail: Sequence[Mapping[str, Any]] = ()  # not an error type: stored, never counted
 
 
 @dataclass(frozen=True)
@@ -173,6 +196,7 @@ class PassageResultIn:
     self_correction_count: int = 0
     time_to_first_speech_ms: int | None = None
     error_events: Sequence[Mapping[str, Any]] = ()
+    error_detail: Sequence[Mapping[str, Any]] = ()  # not an error type: stored, never counted
 
 
 @dataclass(frozen=True)
@@ -186,6 +210,9 @@ class ResponseIn:
     chosen_option: str | None = None
     speech_result: SpeechResultIn | None = None
     passage_result: PassageResultIn | None = None
+    # True only when the speech worker heard (or did not hear) the answer: spoken items and the
+    # passage are never answered by the client (ASM-9).
+    listened: bool = False
 
 
 @dataclass(frozen=True)
@@ -764,6 +791,122 @@ def _find_any_duplicate(loaded: _Loaded, body: ResponseIn) -> _Row | None:
     return None
 
 
+# --- Live listening (ASM-9) --------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class ListenTarget:
+    """What the speech worker must listen for, or the stored answer when this is a resend."""
+
+    served: ServedItem | None = None
+    text: str = ""  # the word to say (its expected answer) or the passage text
+    level: int | None = None
+    stored: Submitted | None = None
+
+
+@dataclass(frozen=True)
+class Listened:
+    status: str  # "stored" or "move_closer" (nothing stored: listen again)
+    submitted: Submitted | None = None
+
+
+def _served_now(db: Session, loaded: _Loaded) -> Step:
+    if loaded.session.status != IN_PROGRESS:
+        raise SessionFinished("This assessment session has already finished.")
+    return _advance(db, loaded)
+
+
+def listen_target(db: Session, session_id: int, item_id: int, target: str) -> ListenTarget:
+    """Checks that (target, item_id) is the served spoken item or passage. A resend of an
+    answer already stored returns it (nothing to listen to). The caller commits, so no lock is
+    held while the worker records."""
+    loaded = _load(db, session_id, lock=True)
+    probe = ResponseIn(item_id=item_id, attempt_no=1, target=target)
+    step = None if loaded.session.status != IN_PROGRESS else _advance(db, loaded)
+    served = step.item if step else None
+    if served is None or (served.item_id, served.target) != (item_id, target):
+        dup = _find_any_duplicate(loaded, probe)
+        if dup is not None:
+            return ListenTarget(stored=_as_submitted(dup, loaded, duplicate=True))
+        if served is None:
+            raise SessionFinished("This assessment has no more items; call finish.")
+        raise ItemNotServed(
+            "This is not the item that was served.",
+            served_item_id=served.item_id, served_attempt_no=served.attempt_no,
+        )
+    if step.kind == MIC_CHECK:
+        raise NotASpeechItem("The mic check has its own route: POST /sessions/{id}/mic-check.")
+    if served.response_type == "passage":
+        return ListenTarget(served, db.get(Passage, served.item_id).text)
+    if served.response_type != "speech":
+        raise NotASpeechItem("This item is tapped: POST /sessions/{id}/responses.")
+    item = db.get(Item, served.item_id)
+    return ListenTarget(served, str((item.expected_json or {}).get("answer", "")), item.level)
+
+
+def store_listened(
+    db: Session, session_id: int, item_id: int, target: str, *, heard: bool,
+    speech: SpeechResultIn | None = None, passage: PassageResultIn | None = None,
+) -> Listened:
+    """Store what the worker heard. Nothing heard: the first time for a served item stores
+    nothing (move_closer); the second time stores the answer as wrong (no_response)."""
+    loaded = _load(db, session_id, lock=True)
+    if not heard and loaded.session.status == IN_PROGRESS:
+        served = _advance(db, loaded).item
+        if served is not None and (served.item_id, served.target) == (item_id, target):
+            key = f"{target}:{item_id}:{served.attempt_no}"
+            state = dict(loaded.session.listen_state_json or {})
+            asked = list(state.get("move_closer", []))
+            if key not in asked:
+                loaded.session.listen_state_json = {**state, "move_closer": [*asked, key]}
+                db.flush()
+                return Listened("move_closer")
+    body = ResponseIn(
+        item_id=item_id, attempt_no=1, target=target, listened=True,
+        speech_result=speech if heard else None, passage_result=passage if heard else None,
+    )
+    return Listened("stored", submit_response(db, session_id, body))
+
+
+def mic_check_due(db: Session, session_id: int) -> bool:
+    """True when the session is at the mic check step; False when it has already passed. The
+    caller commits before the worker listens."""
+    loaded = _load(db, session_id, lock=True)
+    step = _served_now(db, loaded)
+    if step.kind == MIC_CHECK:
+        return True
+    if _mic_check_heard(loaded):
+        return False
+    raise MicCheckNotDue("This session is not at the mic check.", step_kind=step.kind)
+
+
+def store_mic_check(db: Session, session_id: int, *, passed: bool,
+                    peak_rms: float | None = None) -> bool:
+    """A passed mic check is stored (the preamble then moves on to the practice item); a quiet
+    one stores nothing, so the mic check is served again. Returns whether it is passed now."""
+    loaded = _load(db, session_id, lock=True)
+    step = _served_now(db, loaded)
+    if step.kind != MIC_CHECK:
+        if _mic_check_heard(loaded):
+            return True  # passed meanwhile (a resend)
+        raise MicCheckNotDue("This session is not at the mic check.", step_kind=step.kind)
+    if not passed:
+        return False
+    served = step.item
+    item = db.get(Item, served.item_id)
+    result = make_item_result(
+        Verdict(status=ResponseStatus.SCORED, correct=True), item_id=item.id,
+        stage_run_id=served.stage_run_id, task_code=item.task_code, stage_no=1, level=None,
+        response_time_ms=None, attempt_no=served.attempt_no,
+    )
+    values = to_item_response_row(result)
+    values["events_json"] = {**(values["events_json"] or {}), "mic_check": "passed",
+                             "peak_rms": peak_rms}
+    db.add(ItemResponse(**_sql_nulls(values)))
+    db.flush()
+    return True
+
+
 def _error_events(raw: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
     return [
         {
@@ -776,9 +919,12 @@ def _error_events(raw: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
     ]
 
 
-def _guessing_event(verdict, expected: Mapping[str, Any], sr: SpeechResultIn) -> list[dict]:
+def _guessing_event(verdict, expected: Mapping[str, Any], sr: SpeechResultIn,
+                    cfg: Mapping[str, Any]) -> list[dict]:
     """A whole_word_guessing event when scoring saw several different words tried (see
-    `score_speech_response`), unless the speech pipeline already reported one."""
+    `score_speech_response`), unless the speech pipeline already reported one. With no
+    recogniser confidence for those words, the event takes the confidence of a "candidate"
+    (error_signals.reliability_confidence), as the pipeline's own guessing events do."""
     if not verdict.guessed_words:
         return []
     if any(e.get("error_type") == ErrorType.WHOLE_WORD_GUESSING for e in sr.error_events):
@@ -788,7 +934,11 @@ def _guessing_event(verdict, expected: Mapping[str, Any], sr: SpeechResultIn) ->
             "error_type": ErrorType.WHOLE_WORD_GUESSING.value,
             "expected": str(expected.get("answer", "")),
             "recognized": " ".join(verdict.guessed_words),
-            "confidence": verdict.guess_confidence,
+            "confidence": (
+                verdict.guess_confidence
+                if verdict.guess_confidence is not None
+                else cfg["error_signals"]["reliability_confidence"]["candidate"]
+            ),
         }
     ]
 
@@ -800,6 +950,11 @@ def _store_response(db: Session, loaded: _Loaded, served: ServedItem, body: Resp
     if len(given) > 1:
         raise InvalidResponse("Send at most one of chosen_option, speech_result, passage_result.")
 
+    if served.response_type in ("speech", "passage") and not body.listened:
+        raise NotASpeechItem(
+            "Spoken answers are listened for by the server: POST /sessions/{id}/listen (the mic "
+            "check: POST /sessions/{id}/mic-check)."
+        )
     if served.target == PASSAGE:
         passage = db.get(Passage, served.item_id)
         response = _passage_response(served, body, run, passage)
@@ -840,9 +995,11 @@ def _store_response(db: Session, loaded: _Loaded, served: ServedItem, body: Resp
                 str(expected.get("answer", "")), expected.get("accepted_variants", []), speech, cfg
             )
             asr_provenance = {"asr_model": sr.asr_model, "pipeline_version": sr.pipeline_version}
-            events = _error_events(sr.error_events) + _guessing_event(verdict, expected, sr)
+            events = _error_events(sr.error_events) + _guessing_event(verdict, expected, sr, cfg)
             if events:
                 extra_events["error_events"] = events
+            if sr.error_detail:
+                extra_events["error_detail"] = [dict(d) for d in sr.error_detail]
             if sr.self_corrected:
                 extra_events["self_corrected"] = True
     else:
@@ -894,6 +1051,8 @@ def _passage_response(
             events["reason"] = ScoreReason.NO_RESPONSE.value
         if pr.error_events:
             events["error_events"] = _error_events(pr.error_events)
+        if pr.error_detail:
+            events["error_detail"] = [dict(d) for d in pr.error_detail]
         metrics = {
             "asr_model": pr.asr_model,
             "pipeline_version": pr.pipeline_version,
