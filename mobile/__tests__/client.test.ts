@@ -24,6 +24,8 @@ function reply(status: number, body: unknown) {
 const spoken = { item_id: 3, target: 'item' as const };
 const tap = { item_id: 3, target: 'item' as const, attempt_no: 1, chosen_option: 'm' };
 const child = { display_name: 'Sam', birth_date: '2018-05-01', grade: 2, consent_audio: false };
+// A reading session's sentence is still sent as audio (the assessment's listen is not).
+const wav = { wav_base64: 'AAAA' };
 const sentence = { segment_id: 'PASS_001-s01', reference_text: 'The rat sat.', ...wav };
 
 type Case = [string, () => Promise<unknown>, 'GET' | 'POST', string, object | undefined];
