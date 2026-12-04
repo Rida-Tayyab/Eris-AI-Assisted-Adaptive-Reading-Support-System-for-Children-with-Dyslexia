@@ -2,12 +2,22 @@
 // grades and the oldest age) into src/api/limits.ts. Part of `npm run gen:api`.
 import { readFileSync, writeFileSync } from 'node:fs';
 
-const config = new URL('../../backend/assessment_config.json', import.meta.url);
-const { reading_speech, stage4, child_setup } = JSON.parse(readFileSync(config, 'utf8'));
+const config = JSON.parse(
+  readFileSync(new URL('../../backend/assessment_config.json', import.meta.url), 'utf8'),
+);
+const { reading_speech, stage4, child_setup } = config;
 // The backend accepts exactly the grades in its reading-speed benchmark table.
 const grades = Object.keys(stage4.wpm_benchmark_by_grade)
   .map(Number)
   .sort((a, b) => a - b);
+const live = config.live_mic;
+// The longest a listen can take on the server (backend app/speech/client.py listen_timeout_s):
+// waiting for speech, the longest recording (a passage) and its closing silence, then the models.
+const listen_timeout_s =
+  live.no_speech_timeout_s +
+  live.max_passage_s +
+  live.passage_end_silence_s +
+  reading_speech.worker_timeout_s;
 
 writeFileSync(
   new URL('../src/api/limits.ts', import.meta.url),
@@ -16,5 +26,6 @@ export const MAX_RECORDING_S = ${reading_speech.max_recording_s};
 export const MODEL_TIMEOUT_S = ${reading_speech.worker_timeout_s};
 export const GRADES: readonly number[] = [${grades.join(', ')}];
 export const MAX_CHILD_AGE_YEARS = ${child_setup.max_age_years};
+export const LISTEN_TIMEOUT_S = ${listen_timeout_s};
 `,
 );

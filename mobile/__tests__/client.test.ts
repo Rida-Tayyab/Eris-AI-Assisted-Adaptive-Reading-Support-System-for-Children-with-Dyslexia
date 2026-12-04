@@ -1,7 +1,7 @@
-import { child_setup, reading_speech, stage4 } from '../../backend/assessment_config.json';
+import { child_setup, stage4 } from '../../backend/assessment_config.json';
 import * as api from '../src/api/client';
 import { API_URL, REQUEST_TIMEOUT_MS } from '../src/api/config';
-import { GRADES, MAX_CHILD_AGE_YEARS } from '../src/api/limits';
+import { GRADES, LISTEN_TIMEOUT_S, MAX_CHILD_AGE_YEARS } from '../src/api/limits';
 
 const fetchMock = jest.fn();
 const realFetch = globalThis.fetch;
@@ -21,8 +21,7 @@ function reply(status: number, body: unknown) {
   return { ok: status < 300, status, json: async () => body };
 }
 
-const wav = { wav_base64: 'AAAA' };
-const spoken = { item_id: 3, target: 'item' as const, attempt_no: 1, ...wav };
+const spoken = { item_id: 3, target: 'item' as const };
 const tap = { item_id: 3, target: 'item' as const, attempt_no: 1, chosen_option: 'm' };
 const child = { display_name: 'Sam', birth_date: '2018-05-01', grade: 2, consent_audio: false };
 
@@ -31,7 +30,7 @@ type Case = [string, () => Promise<unknown>, 'GET' | 'POST', string, object | un
 test.each<Case>([
   ['startSession', () => api.startSession(7), 'POST', '/sessions', { child_id: 7 }],
   ['getNextItem', () => api.getNextItem(5), 'GET', '/sessions/5/next-item', undefined],
-  ['micCheck', () => api.micCheck(5, wav), 'POST', '/sessions/5/mic-check', wav],
+  ['micCheck', () => api.micCheck(5), 'POST', '/sessions/5/mic-check', undefined],
   ['listen', () => api.listen(5, spoken), 'POST', '/sessions/5/listen', spoken],
   ['submitTap', () => api.submitTap(5, tap), 'POST', '/sessions/5/responses', tap],
   ['finish', () => api.finish(5), 'POST', '/sessions/5/finish', undefined],
@@ -94,10 +93,9 @@ test('a failed connection is a network_error', async () => {
   await expect(api.listChildren()).rejects.toMatchObject({ status: 0, code: 'network_error' });
 });
 
-test('listen waits for the longest recording plus model time, other calls do not', async () => {
-  const { max_recording_s, worker_timeout_s } = reading_speech;
-  // Fails when limits.ts is stale: run `npm run gen:api`.
-  expect(api.LISTEN_TIMEOUT_MS).toBe((max_recording_s + worker_timeout_s) * 1000);
+test('listen waits for the server to record and score, other calls do not', async () => {
+  // LISTEN_TIMEOUT_S is the server's own longest listen (backend client.listen_timeout_s).
+  expect(api.LISTEN_TIMEOUT_MS).toBe(LISTEN_TIMEOUT_S * 1000 + REQUEST_TIMEOUT_MS);
 
   jest.useFakeTimers();
   fetchMock.mockImplementation(

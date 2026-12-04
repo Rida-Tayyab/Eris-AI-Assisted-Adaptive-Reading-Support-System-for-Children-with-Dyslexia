@@ -1,8 +1,7 @@
 // The assessment loop as a pure reducer: no UI, no network, no timers. It says which call to make
 // next (state.request) and which screen to show (viewOf). useAssessment.ts makes the calls.
 // What comes next in the assessment is always the backend's decision.
-import type { ApiError, SessionResult, Step, TapBody } from '../api/client';
-import type { ListenBody, MicCheckBody } from '../api/provisional';
+import type { ApiError, ListenBody, SessionResult, Step, TapBody } from '../api/client';
 
 export type Item = NonNullable<Step['item']>;
 export type ItemStep = Step & { item: Item };
@@ -10,7 +9,7 @@ export type ItemStep = Step & { item: Item };
 export type Call =
   | { type: 'start'; childId: number }
   | { type: 'next'; sessionId: number }
-  | { type: 'micCheck'; sessionId: number; body: MicCheckBody }
+  | { type: 'micCheck'; sessionId: number }
   | { type: 'listen'; sessionId: number; body: ListenBody }
   | { type: 'tap'; sessionId: number; body: TapBody }
   | { type: 'finish'; sessionId: number }
@@ -35,10 +34,11 @@ export type State = {
   result: SessionResult | null;
 };
 
-/** What a screen can send. `stepNo` names the step it was shown for. */
+/** What a screen can send. `stepNo` names the step it was shown for. The app never records:
+ * micCheck and listen ask the server to listen now, on its microphone. */
 export type Answer = { stepNo: number } & (
-  | { type: 'micCheck'; wav_base64: string }
-  | { type: 'listen'; wav_base64: string; response_time_ms?: number }
+  | { type: 'micCheck' }
+  | { type: 'listen' }
   | { type: 'tap'; chosen_option: string; response_time_ms?: number }
 );
 
@@ -78,7 +78,7 @@ function problemScreen(problem: Problem): 'waiting' | 'stuck' | 'problem' {
 
 /** Which screen shows a step that has an item. */
 export function itemScreen({ kind, item }: ItemStep): ItemScreenName {
-  if (kind === 'mic_check' || kind === 'repeat_mic_check') return 'mic_check';
+  if (kind === 'mic_check') return 'mic_check';
   if (item.target === 'question') return 'question';
   switch (item.response_type) {
     case 'speech':
@@ -136,20 +136,10 @@ function answer(state: State, event: Answer): State {
   switch (event.type) {
     case 'micCheck':
       if (view.screen !== 'mic_check') return state;
-      return open(state, {
-        type: 'micCheck',
-        sessionId,
-        body: { wav_base64: event.wav_base64 },
-      });
-    case 'listen': {
+      return open(state, { type: 'micCheck', sessionId });
+    case 'listen':
       if (view.screen !== 'speech' && view.screen !== 'passage') return state;
-      const { wav_base64, response_time_ms } = event;
-      return open(state, {
-        type: 'listen',
-        sessionId,
-        body: { ...served, wav_base64, response_time_ms },
-      });
-    }
+      return open(state, { type: 'listen', sessionId, body: { item_id, target } });
     case 'tap': {
       if (view.screen !== 'tap' && view.screen !== 'question') return state;
       const { chosen_option, response_time_ms } = event;
@@ -231,7 +221,8 @@ export function reducer(state: State, event: Event): State {
         ? open(state, { type: 'next', sessionId: call.sessionId })
         : state;
     case 'notHeard':
-      // Nothing was stored: the same item stays, and the screen asks again.
+      // Nothing was stored (a quiet mic check, or the first time nothing was heard for an
+      // item): the same step stays, and the screen asks the child to move closer.
       return { ...state, request: null, notHeard: state.notHeard + 1 };
     case 'result':
       if (state.restart) {
