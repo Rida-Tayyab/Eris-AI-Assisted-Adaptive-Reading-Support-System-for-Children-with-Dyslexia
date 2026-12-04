@@ -17,7 +17,8 @@ export function ReadingSession({ sessionId }: { sessionId: number }) {
 
   switch (view.screen) {
     case 'loading':
-      return <MessageScreen message={strings.reading.loading} />;
+      // The first passage after a server start can take a while (its phones are looked up).
+      return <MessageScreen message={strings.reading.loading} thinking />;
     case 'waiting':
       return <MessageScreen message={strings.assessment.waiting} action={tryAgain} />;
     case 'problem':

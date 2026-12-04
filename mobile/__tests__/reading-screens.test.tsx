@@ -227,6 +227,22 @@ test('no microphone: a grown-up is asked, with a way to try again', async () => 
   expect(await screen.findByText(strings.listening)).toBeTruthy();
 });
 
+test('a slow story to fetch shows the app still working, until the story is there', async () => {
+  let arrive: (passage: api.ReadingPassage) => void = () => {};
+  jest
+    .spyOn(api, 'getReadingPassage')
+    .mockReturnValueOnce(new Promise((resolve) => (arrive = resolve)));
+
+  await render(<ReadingSession sessionId={1} />);
+  expect(screen.getByText(strings.reading.loading)).toBeTruthy();
+  expect(screen.getByTestId('thinking-dots', { includeHiddenElements: true })).toBeTruthy();
+
+  await act(async () => arrive(FAKE_PASSAGE));
+  expect(await screen.findByText(strings.listening)).toBeTruthy();
+  expect(screen.queryByText(strings.reading.loading)).toBeNull();
+  expect(screen.queryByTestId('thinking-dots', { includeHiddenElements: true })).toBeNull();
+});
+
 test('an unknown reading session has the way back home', async () => {
   jest
     .spyOn(api, 'getReadingPassage')

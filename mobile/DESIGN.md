@@ -109,6 +109,7 @@ Import from `src/components` (barrel file). Each one reads the theme, takes its 
 | `ProgressDots` | "Part 2" and one dot per item | Takes the API `progress` object |
 | `ListeningIndicator` | Mic in pulsing rings, sound bars, "I'm listening…" | `active`. Not a button. |
 | `ThinkingIndicator` | Card with Pip, bouncing dots, "Let me think…" | `visible`. No numbers or spinner. |
+| `ThinkingDots` | The bouncing dots alone | Under a wait message that is already on screen. Hidden from screen readers. |
 | `FriendlyPopup` | Pip with a gentle message, in a modal | Reads itself aloud when it opens |
 | `SpeakButton` | Reads `prompt.tts_text` with `expo-speech` | `compact` is the square gradient button |
 | `Pip` | The mascot | Decoration; hidden from screen readers |
