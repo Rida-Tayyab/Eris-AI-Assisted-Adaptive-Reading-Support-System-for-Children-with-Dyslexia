@@ -1,0 +1,44 @@
+{
+  "heard": true,
+  "pipeline_version": "eris 0.1.0 / eris_assessment",
+  "models": {
+    "word": "nvidia/nemotron-speech-streaming-en-0.6b",
+    "phone": "drivendata/pasketti-phonetic"
+  },
+  "speech_ms": 2000,
+  "task_result": {
+    "task_id": "1A",
+    "skill": "blending",
+    "item": "cat",
+    "correct": true,
+    "response_time_ms": null,
+    "signals": {},
+    "evidence": {
+      "heard": "c a t cat",
+      "words": [
+        {
+          "word": "c",
+          "start": 0.24,
+          "end": 0.4
+        },
+        {
+          "word": "a",
+          "start": 0.72,
+          "end": 0.88
+        },
+        {
+          "word": "t",
+          "start": 1.2,
+          "end": 1.36
+        },
+        {
+          "word": "cat",
+          "start": 1.84,
+          "end": 2.16
+        }
+      ],
+      "asr_model": "nvidia/nemotron-speech-streaming-en-0.6b"
+    },
+    "scoring_source": "word_branch"
+  }
+}

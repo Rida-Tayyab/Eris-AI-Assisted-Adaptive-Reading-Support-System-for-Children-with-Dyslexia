@@ -6,15 +6,20 @@ passage readings and the error events) into:
 * the skill profile snapshot (blueprint section 4),
 * the error profile snapshot (counts and rates of the six error types, evidence level, top types),
 * the learner profile (blueprint section 3), or the previous one unchanged when the session gave
-  insufficient data.
+  insufficient data (only a technical stop: no speech heard at all, see the state machine).
 
 Pure logic: no database, speech model, network or clock. Speech-derived values arrive as plain
 input objects; ids and timestamps are passed in by the caller. Every threshold and lookup
 (confidence rule, error evidence, instructional focus, reading environment) is read from the
 config (assessment_config.json, section "profile_builder").
 
-Every response is scored (correct or wrong). A response stored before that rule with another
-status never enters a score, an n_scorable or an error count; n_unscorable counts those only.
+Rules since ASM-2 and ASM-3 (ASM-4):
+* Every response is scored (correct or wrong), so n_scorable counts every item, confidence is
+  computed from it, and n_unscorable (per skill and in total) is always 0. A row stored before
+  that rule with another status never enters a score or a count.
+* A no-response answer counts in the score and in n_scorable as wrong, but adds nothing to the
+  error profile: silence is not one of the six error types, so any event linked to it is dropped.
+* No extra items are served, so stage_outcomes.sN.extra_items_used is always false.
 The profiles describe current reading behaviour only.
 """
 import math
@@ -50,6 +55,7 @@ from app.assessment.profile_models import (
 from app.assessment.scoring import (
     ItemPool,
     ItemResult,
+    ScoreReason,
     Summary,
     counted_results,
     is_unreliable,
@@ -234,7 +240,7 @@ def _common(results: Sequence[ItemResult], config: Mapping[str, Any]) -> dict[st
     return {
         "score": _round3(summary.score),
         "n_scorable": summary.n_scorable,
-        "n_unscorable": summary.n_unscorable,
+        "n_unscorable": 0,  # every answer is scored
         "confidence": confidence_for(summary.n_scorable, summary.score, config, n_unreliable),
         "mean_response_time_ms": _ms(summary.mean_response_time_ms),
         "n_unreliable": n_unreliable,
@@ -286,14 +292,17 @@ def _counted_events(
     evidence: AssessmentEvidence, counted: Sequence[ItemResult], config: Mapping[str, Any]
 ) -> list[ErrorEvent]:
     """Events that count: confident enough, and from the answer that counts for its item (a
-    scored one: same run and attempt, see counted_results) or from a usable passage."""
+    scored one: same run and attempt, see counted_results) or from a usable passage. An answer
+    with no response, or a passage with no speech, produces none: silence is not an error type."""
     min_conf = config["profile_builder"]["error_profile"]["min_event_confidence"]
     scored = {
         (r.stage_no, r.item_id, r.stage_run_id, r.attempt_no)
         for r in counted
-        if r.status is ResponseStatus.SCORED
+        if r.status is ResponseStatus.SCORED and r.reason is not ScoreReason.NO_RESPONSE
     }
-    usable_passages = {p.passage_id for p in _usable(evidence.passages)}
+    usable_passages = {
+        p.passage_id for p in _usable(evidence.passages) if not p.metrics.no_speech
+    }
     kept = []
     for e in evidence.error_events:
         if e.confidence is None or e.confidence < min_conf:
@@ -435,7 +444,7 @@ def _connected_text(evidence, config) -> ConnectedTextSkill | None:
     return ConnectedTextSkill(
         score=_round3(score),
         n_scorable=words_read,
-        n_unscorable=len(passages) - len(usable),
+        n_unscorable=0,
         confidence=confidence_for(words_read, score, config),
         mean_response_time_ms=_ms(sum(times) / len(times)) if times else None,
         words_read=words_read,
@@ -466,7 +475,7 @@ def _fluency(evidence, child, events, config) -> FluencySkill | None:
     return FluencySkill(
         score=_round3(score),
         n_scorable=words,
-        n_unscorable=len(evidence.passages) - len(usable),
+        n_unscorable=0,
         confidence=confidence_for(words, score, config),
         mean_response_time_ms=None,
         wpm=round(float(wpm), 1),
@@ -515,9 +524,6 @@ def build_skill_profile(
         if s in evidence.stage_results
         and evidence.stage_results[s].outcome in (StageOutcome.PASS, StageOutcome.FAIL)
     ]
-    n_unscorable = sum(1 for r in counted if r.status is not ResponseStatus.SCORED) + sum(
-        1 for p in evidence.passages if not p.metrics.usable
-    )
     return SkillProfileSnapshot(
         id=session.skill_profile_snapshot_id,
         session_id=session.session_id,
@@ -526,7 +532,7 @@ def build_skill_profile(
         config_version=config["config_version"],
         pipeline_version=session.pipeline_version,
         stages_completed=completed,
-        n_unscorable_total=n_unscorable,
+        n_unscorable_total=0,  # every answer is scored
         stage_outcomes=_stage_outcomes(evidence),
         skills=skills,
     )
@@ -707,13 +713,14 @@ def _check_skills(s: SkillProfileSnapshot, outcomes: Mapping[int, str], config, 
             problems.append(f"skills.{name}.score is outside 0.0-1.0")
         if obj.score is None and obj.confidence is not None:
             problems.append(f"skills.{name} has a confidence but no score")
+        if obj.n_unscorable != 0:
+            problems.append(f"skills.{name}.n_unscorable must be 0: every answer is scored")
         basis = obj.n_scorable
         if obj.confidence != confidence_for(basis, obj.score, config, obj.n_unreliable):
             problems.append(f"skills.{name}.confidence does not follow the confidence rule")
     for stage, name in ((2, "sight_word"), (3, "connected_text"), (4, "fluency")):
         obj = getattr(skills, name)
-        # An undecided stage (insufficient_data) has no stage score, while its skill may still
-        # have one from the answers that could be scored.
+        # A stage ended by a technical stop (insufficient_data) has no stage score.
         if outcomes[stage] not in ("pass", "fail"):
             continue
         stage_score = getattr(s.stage_outcomes, f"s{stage}").score
@@ -734,8 +741,12 @@ def _check_stages(s: SkillProfileSnapshot, outcomes: Mapping[int, str], problems
         entry = getattr(s.stage_outcomes, f"s{n}")
         if entry.score is not None and not 0.0 <= entry.score <= 1.0:
             problems.append(f"stage_outcomes.s{n}.score is outside 0.0-1.0")
-        if entry.outcome == _NOT_REACHED and (entry.score is not None or entry.extra_items_used):
-            problems.append(f"stage_outcomes.s{n} is not_reached but has a score or extra items")
+        if entry.outcome == _NOT_REACHED and entry.score is not None:
+            problems.append(f"stage_outcomes.s{n} is not_reached but has a score")
+        if entry.extra_items_used:
+            problems.append(f"stage_outcomes.s{n}.extra_items_used must be false: none are served")
+    if s.n_unscorable_total != 0:
+        problems.append("n_unscorable_total must be 0: every answer is scored")
     completed = [n for n in STAGES if outcomes[n] in ("pass", "fail")]
     if s.stages_completed != completed:
         problems.append("stages_completed must list the stages with outcome pass or fail")
@@ -792,17 +803,15 @@ def _check_learner(
                 "stages 2-5"
             )
 
-    # Independent reader (and only the independent reader) carries a comprehension value.
-    # D2-2 gives not_assessed when Stage 5 itself had insufficient data; that is allowed.
+    # Independent reader (and only the independent reader) carries a comprehension value. Stage 5
+    # (taps only) is always decided, so it is always good or needs_support.
     if lp.reading_profile == config["stage4"]["reading_profile_on_pass"]:
         if lp.failed_stage is not None or lp.stage_reached != 5:
             problems.append(f"{lp.reading_profile} requires failed_stage null and stage_reached 5")
-        s5_undecided = outcomes[5] == "insufficient_data"
-        allowed = {c5["status_not_assessed"]} if s5_undecided else owns_comprehension
-        if lp.comprehension_status not in allowed:
+        if lp.comprehension_status not in owns_comprehension:
             problems.append(
                 f"{lp.reading_profile} has comprehension_status {lp.comprehension_status}, "
-                f"expected one of {sorted(allowed)}"
+                f"expected one of {sorted(owns_comprehension)}"
             )
     elif lp.comprehension_status != c5["status_not_assessed"]:
         problems.append("only independent_reader may have comprehension good or needs_support")
@@ -857,6 +866,10 @@ def validate_profiles(profiles: AssessmentProfiles, config: Mapping[str, Any]) -
     _check_skills(s, outcomes, config, problems)
     _check_error_profile(s, e, config, problems)
 
+    # insufficient_data now comes only from a technical stop (no speech heard at all; ASM-2).
+    # Stage 5 (taps only) never gives it.
+    if outcomes[5] == "insufficient_data":
+        problems.append("stage 5 is always decided: insufficient_data is not allowed there")
     insufficient = any(outcomes[n] == "insufficient_data" for n in _GATE_STAGES)
     if insufficient:
         # The previous profile is kept as it was: last_session_id does not move.

@@ -34,3 +34,15 @@ def flap_tolerance_enabled(config: dict[str, Any] | None = None) -> bool:
             f"error_signals.enable_flap_tolerance must be true or false, got {value!r}"
         )
     return value
+
+
+def guessing_min_distinct_wrong_words(config: dict[str, Any] | None = None) -> int:
+    """guessing.min_distinct_wrong_words - this many different wrong words before an answer is
+    whole-word guessing, fewer is a self-correction (ASM-2, ASM-5)."""
+    config = load_assessment_config() if config is None else config
+    value = config["guessing"]["min_distinct_wrong_words"]
+    if isinstance(value, bool) or not isinstance(value, int) or value < 1:
+        raise TypeError(
+            f"guessing.min_distinct_wrong_words must be a whole number of at least 1, got {value!r}"
+        )
+    return value

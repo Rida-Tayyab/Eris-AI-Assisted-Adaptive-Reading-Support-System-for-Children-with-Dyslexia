@@ -6,7 +6,11 @@ Each function reuses the SAME model singletons as the reading-session pipeline
 reading session in the same process share warm models.
 """
 from eris import models, phone_branch, service
-from eris.pipeline import norm_word  # reuse the existing normalizer, don't reimplement it
+from eris.assessment_config import guessing_min_distinct_wrong_words
+from eris.pipeline import (  # reuse the existing pipeline helpers, don't reimplement them
+    count_self_corrections,
+    norm_word,
+)
 
 from .types import TaskResult
 
@@ -22,7 +26,8 @@ def score_blending(audio_16k, expected_word: str, item_id: str, response_time_ms
     return TaskResult(
         task_id="1A", skill="blending", item=expected_word, correct=correct,
         response_time_ms=response_time_ms,
-        evidence={"heard": heard},
+        # words: the recogniser's timed words, from the same run (ASM-8 converts them for the API)
+        evidence={"heard": heard, "words": asr.get("words", []), "asr_model": asr.get("model")},
         scoring_source="word_branch",
     )
 
@@ -105,12 +110,23 @@ def score_sight_word(audio_16k, word: str, item_id: str, level=None, response_ti
     result = service.assess(audio_16k, word, item_id)
     word_events = result["word_events"]
     correct = bool(word_events) and word_events[0]["status"] == "correct"
-    self_corrections = sum(1 for e in result.get("extra_words", []) if e.get("type") == "repetition")
+    # A wrong word followed by the right one (not a repetition): see count_self_corrections.
+    self_corrections = count_self_corrections(
+        word_events, result.get("extra_words", []), guessing_min_distinct_wrong_words()
+    )
     return TaskResult(
         task_id="1D", skill="sight_word", item=word, correct=correct,
         response_time_ms=response_time_ms,
         signals={"level": level, "self_corrections": self_corrections},
-        evidence={"word_events": word_events},
+        # Everything else the backend stores comes from this same run (ASM-8): the timed words
+        # in the order said, the extra words and the error candidates.
+        evidence={
+            "word_events": word_events,
+            "asr_words": (result.get("asr") or {}).get("words", []),
+            "extra_words": result.get("extra_words", []),
+            "candidate_errors": result.get("candidate_errors", []),
+            "asr_model": (result.get("asr") or {}).get("model"),
+        },
         scoring_source="fused",
     )
 
@@ -119,13 +135,20 @@ def score_sight_word(audio_16k, word: str, item_id: str, level=None, response_ti
 # S3 - Connected-text accuracy: reuse the main reading pipeline, just summarized differently.
 # ---------------------------------------------------------------------------
 def score_connected_text(audio_16k, passage_text: str, item_id: str) -> TaskResult:
+    # The one model run for a passage (ASM-7): Stage 4 speed and pauses, self-corrections and
+    # the error candidates are all worked out from this evidence, never from a second run.
     result = service.assess(audio_16k, passage_text, item_id)
     s = result["summary"]
     accuracy_pct = round(100 * s["words_correct"] / max(1, s["reference_words"]), 2)
     return TaskResult(
         task_id="S3", skill="connected_text", item=item_id,
         signals={"accuracy_pct": accuracy_pct, "words_read": s["reference_words"], "wer": s["wer"]},
-        evidence={"word_events": result["word_events"]},
+        evidence={
+            "word_events": result["word_events"],
+            "extra_words": result.get("extra_words", []),
+            "candidate_errors": result.get("candidate_errors", []),
+            "asr_model": (result.get("asr") or {}).get("model"),
+        },
         scoring_source="fused",
     )
 

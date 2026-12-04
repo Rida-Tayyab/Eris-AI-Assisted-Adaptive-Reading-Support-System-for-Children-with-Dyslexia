@@ -4,8 +4,13 @@ word_substitution and insertion are raw pipeline labels (eris/error_types.NON_ER
 not error types, so they must not appear in the error profile - the same rule the
 intervention layer applies. Drives the real ReadingSession with a fake pipeline that
 returns canned segment results, so no ASR/phone models are loaded.
+
+fuse() never leaves a substituted word with only word_substitution: with no phone-level
+candidate for the word, it also emits a word-level-only phonological_substitution, so the
+mistake still reaches the error profile.
 """
-from eris.pipeline import ReadingSession
+from eris.error_types import NON_ERROR_TYPES
+from eris.pipeline import DEFAULT_CFG, ReadingSession, fuse, word_events_from_alignment
 from eris_intervention.types import DEFAULT_ERROR_TYPES
 
 
@@ -67,17 +72,110 @@ def test_insertion_is_not_counted():
     assert dict(profile["error_profile"]) == {"repetition": 1}
 
 
-def test_far_substitution_alone_leaves_error_profile_empty():
-    """A far substitution with no specific pattern emits only word_substitution - nothing
-    in the error profile, but the word is still in word_status."""
+def test_substitution_without_phone_evidence_is_counted_once():
+    """A substitution with no phone-level evidence used to emit only word_substitution, so
+    it vanished from the error profile. fuse() now pairs it with a word-level-only
+    phonological_substitution (no expected/observed phones), which counts it exactly once
+    and adds nothing to phone_pairs."""
     profile = _run(_result(
-        candidate_errors=[{"type": "word_substitution", "word": "quick", "heard": "quiet",
-                           "reliability": "medium"}],
+        candidate_errors=[
+            {"type": "word_substitution", "word": "quick", "heard": "quiet",
+             "reliability": "medium"},
+            {"type": "phonological_substitution", "word": "quick", "heard": "quiet",
+             "evidence": ["asr"], "reliability": "low"},
+        ],
         word_events=[{"word": "quick", "word_index": 0, "status": "substituted",
                       "near_miss": False}],
     ))
-    assert dict(profile["error_profile"]) == {}
+    assert dict(profile["error_profile"]) == {"phonological_substitution": 1}
     assert profile["word_status"]["substituted"] == 1
+    assert dict(profile["phone_pairs"]) == {}
+
+
+# --- fuse(): every substituted word leaves a counted error type -----------------------------
+
+_REF = ["we", "jump", "high"]
+
+
+def _phone_report():
+    """Pasketti evidence for "jump" (word_index 1): /ʌ/ heard as /æ/."""
+    phones = [("dʒ", "match"), ("ʌ", "substitution"), ("m", "match"), ("p", "match")]
+    return {
+        "phone_events": [{"word": "jump", "word_index": 1, "expected_phone": p, "category": c,
+                          "start": 0.5, "end": 0.9} for p, c in phones],
+        "candidate_errors": [{"word": "jump", "word_index": 1, "expected": "ʌ", "observed": "æ",
+                              "expected_confidence": 0.3, "observed_confidence": 0.7,
+                              "start": 0.5, "end": 0.9}],
+    }
+
+
+def _fuse(heard, phone_report=None):
+    hyp = [{"word": w, "start": i * 0.5, "end": i * 0.5 + 0.4, "confidence": 0.9}
+           for i, w in enumerate(heard.split())]
+    events, extra = word_events_from_alignment(_REF, hyp, DEFAULT_CFG)
+    return fuse(_REF, events, extra, phone_report, DEFAULT_CFG)
+
+
+def _for_word(cands, word_index=1):
+    return [c for c in cands if c.get("word_index") == word_index]
+
+
+def _counted(cands):
+    return [c for c in cands if c["type"] not in NON_ERROR_TYPES]
+
+
+def _assert_word_level_only(c):
+    assert c["type"] == "phonological_substitution"
+    assert c["evidence"] == ["asr"]
+    assert c["reliability"] == "low"
+    assert c["review_required"] is True
+    assert "no phone-level evidence" in c["note"]
+    assert "expected" not in c and "observed" not in c
+
+
+def test_fuse_far_substitution_without_phone_report_emits_word_level_error():
+    cands, _ = _fuse("we dog high")
+    word = _for_word(cands)
+    assert [c["type"] for c in word] == ["word_substitution", "phonological_substitution"]
+    assert len(_counted(word)) == 1
+    _assert_word_level_only(_counted(word)[0])
+
+
+def test_fuse_far_substitution_with_suppressed_phone_evidence_emits_word_level_error():
+    """Phone candidates for a far substitution are suppressed, so none reach candidate_errors -
+    the word-level-only error stands in for them."""
+    cands, suppressed = _fuse("we dog high", _phone_report())
+    assert [s["suppressed_reason"] for s in suppressed] == [
+        "different_word_heard_phone_alignment_unreliable"]
+    counted = _counted(_for_word(cands))
+    assert len(counted) == 1
+    _assert_word_level_only(counted[0])
+
+
+def test_fuse_near_miss_without_phone_report_emits_word_level_error():
+    cands, _ = _fuse("we jumps high")
+    counted = _counted(_for_word(cands))
+    assert len(counted) == 1
+    _assert_word_level_only(counted[0])
+
+
+def test_fuse_near_miss_with_phone_evidence_is_unchanged():
+    """Phone-level candidates present: only the phone-confirmed error is counted, and no
+    word-level-only one is added (no double count)."""
+    cands, suppressed = _fuse("we jamp high", _phone_report())
+    word = _for_word(cands)
+    assert [c["type"] for c in word] == ["word_substitution", "phonological_substitution"]
+    counted = _counted(word)
+    assert len(counted) == 1
+    assert counted[0]["evidence"] == ["pasketti", "asr"]
+    assert counted[0]["reliability"] == "medium"
+    assert (counted[0]["expected"], counted[0]["observed"]) == ("ʌ", "æ")
+    assert suppressed == []
+
+
+def test_fuse_correct_words_get_no_word_level_error():
+    cands, _ = _fuse("we jump high")
+    assert cands == []
 
 
 def test_six_error_types_still_counted_and_match_intervention_taxonomy():

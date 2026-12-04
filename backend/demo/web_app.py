@@ -17,8 +17,10 @@ production route for recorded segments (SCRUM-150) is /reading-sessions/{id}/seg
 which takes it from the client. Both reach the worker through app/speech/client.py. Run it
 through `python -m demo.reading_session --web [--mic]`.
 """
+import functools
 import mimetypes
 import os
+import threading
 from pathlib import Path
 from typing import Annotated, Any
 
@@ -68,6 +70,36 @@ def _segments_by_id() -> dict[str, Any]:
     return {seg.segment_id: seg for seg in build_segments(load_passage())}
 
 
+@functools.lru_cache(maxsize=4096)
+def word_phones(word: str) -> tuple[str, ...] | None:
+    """The word's phones exactly as the speech pipeline expects them (eris/phone_branch.py:
+    eSpeak NG, canonicalised, then refined), so a word cue can find the words that hold the
+    sound a phonological error was about. None when eSpeak NG is not installed: the page then
+    falls back to showing the cue on its own."""
+    try:
+        from eris import classifier, utils
+        return tuple(classifier.refine_reference_phones(utils.espeak_word_phones(word)))
+    except (OSError, ImportError):  # no espeak-ng binary (FileNotFoundError) or no eris
+        return None
+
+
+WARM_PHONES_ENV = "DEMO_WARM_PHONES"  # set by the reading-session script (demo_server)
+
+
+def _warm_phones() -> None:
+    """Look every word of the passage up once, so the page's first segments.json does not
+    wait on eSpeak NG (one process per word: seconds for a whole passage)."""
+    for seg in build_segments(load_passage()):
+        page_tokens(seg.sentence)
+
+
+def page_tokens(sentence: str) -> list[dict[str, Any]]:
+    """sentence_tokens(), with each word's phones (None for the text between words)."""
+    return [{**token, "phones": None if token["word_index"] is None
+             else (list(p) if (p := word_phones(token["text"])) is not None else None)}
+            for token in sentence_tokens(sentence)]
+
+
 def page_payload(db: Session, mic_available: bool = False) -> dict[str, Any]:
     child_id = find_demo_child(db)
     if child_id is None:
@@ -91,7 +123,9 @@ def page_payload(db: Session, mic_available: bool = False) -> dict[str, Any]:
                 "number": seg.number,
                 "segment_id": seg.segment_id,
                 "sentence": seg.sentence,
-                "tokens": sentence_tokens(seg.sentence),
+                # Each word with its phones, for putting a word cue on words with the sound
+                # the child got wrong (supports.js).
+                "tokens": page_tokens(seg.sentence),
                 "candidate_errors": seg.candidate_errors,
                 # Same reasons the terminal report prints, from the controller's own rules.
                 "not_acted_on": [not_acted_on_reason(e) for e in seg.candidate_errors],
@@ -154,6 +188,8 @@ def listen(db: Session, asr: AsrClient | None, reading_session_id: int, segment_
 
 def create_demo_app() -> FastAPI:
     app = create_app()
+    if os.environ.get(WARM_PHONES_ENV) == "1":  # in the background: the server is up at once
+        threading.Thread(target=_warm_phones, name="warm-phones", daemon=True).start()
 
     @app.get("/demo/segments.json", tags=["demo"])
     def demo_segments(db: Annotated[Session, Depends(get_db)],
