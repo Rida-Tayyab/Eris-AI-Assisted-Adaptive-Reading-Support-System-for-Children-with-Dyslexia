@@ -17,10 +17,12 @@ from sqlalchemy import text
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session
 
+from app.config import get_config
 from app.db.session import get_db
 from app.main import create_app
 from app.seed.loader import load_seed
 from app.seed.validate import load_seed_data
+from app.speech.client import get_speech_client
 
 _SCRIPT = Path(__file__).resolve().parents[2] / "scripts" / "simulate_session.py"
 _spec = importlib.util.spec_from_file_location("simulate_session", _SCRIPT)
@@ -44,14 +46,19 @@ def api(seeded: Engine) -> Iterator[TestClient]:
         yield client
 
 
-def _client(engine: Engine) -> TestClient:
+def _client(engine: Engine, speech=None) -> TestClient:
+    """The app, with the speech worker scripted by the simulator (client.speech)."""
     def test_db() -> Iterator[Session]:
         with Session(engine, expire_on_commit=False) as db:
             yield db
 
+    speech = speech if speech is not None else sim.ScriptedWorker()
     app = create_app()
     app.dependency_overrides[get_db] = test_db
-    return TestClient(app)
+    app.dependency_overrides[get_speech_client] = lambda: speech
+    client = TestClient(app)
+    client.speech = speech
+    return client
 
 
 def _rows(engine: Engine, sql: str, **params) -> list:
@@ -138,7 +145,7 @@ def test_a_borderline_stage1_takes_the_lower_level_without_extra_items(api, chil
 
 
 # The no-speech scenarios stop the session (a technical stop); they have their own tests below.
-TECHNICAL_STOPS = {"no_response", "silent_reading", "silent_mic"}
+TECHNICAL_STOPS = {"no_response", "silent_reading"}
 
 
 @pytest.mark.parametrize(
@@ -191,7 +198,7 @@ def test_no_response_is_scored_wrong_and_never_offered_again(seeded, api, child)
     script = {**sim.SCENARIOS["stage2_fail"], "1A": "nc", "1B": "nc"}
     out = sim.run_session(api, child, script)
     stored = [r["stored"] for r in out["responses"]]
-    assert {r["status"] for r in stored} == {"scored"}
+    assert {r["status"] for r in stored} <= {"scored", "stored", "passed"}
     assert all("retry_needed" not in r for r in stored)
     served = [(r["step"]["item"]["target"], r["step"]["item"]["item_id"]) for r in out["responses"]]
     assert len(served) == len(set(served))  # nothing is served twice
@@ -209,18 +216,8 @@ def test_no_response_is_scored_wrong_and_never_offered_again(seeded, api, child)
     no_response = [r for r in rows if (r["events_json"] or {}).get("reason") == "no_response"]
     assert len(no_response) == 2
     assert all(r["correct"] is False for r in no_response)
-    # The spoken one keeps which recogniser listened, but no word; the tap has no asr_json.
-    assert [r["asr_json"] and r["asr_json"].get("said_word") for r in no_response] == [None, None]
-
-
-def test_a_missing_speech_result_also_counts_as_no_response(seeded, api, child):
-    started = _start(api, child)
-    sid, mic = started["session_id"], started["step"]["item"]
-    body = {"item_id": mic["item_id"], "target": mic["target"], "attempt_no": 1}
-    got = api.post(f"/sessions/{sid}/responses", json=body)
-    assert got.status_code == 200 and got.json()["status"] == "scored"
-    row = _item_rows(seeded, sid)[0]
-    assert (row["correct"], row["events_json"]) == (False, {"reason": "no_response"})
+    # Nothing was heard (twice) for the spoken one, and nothing tapped: neither has a word.
+    assert [r["asr_json"] for r in no_response] == [None, None]
 
 
 @pytest.mark.parametrize(
@@ -260,24 +257,17 @@ def _assert_placed_nobody(seeded, result: dict, child: int, stop_reason: str) ->
     assert _rows(seeded, "SELECT * FROM learner_profiles WHERE child_id = :c", c=child) == []
 
 
-def test_a_silent_mic_check_stops_the_session_without_a_placement(seeded, api, child):
-    out = sim.run_session(api, child, sim.SCENARIOS["silent_mic"])
-    assert [s["kind"] for s in out["steps"]] == ["mic_check", "finished"]  # no practice, no item
-    assert out["responses"][0]["stored"]["status"] == "scored"
-    _assert_placed_nobody(seeded, out["result"], child, "silent_mic_check")
-
-
-def test_a_silent_mic_check_keeps_the_previous_learner_profile(seeded, api, child):
-    sim.run_session(api, child, sim.SCENARIOS["stage4_fail"])
-    result = sim.run_session(api, child, sim.SCENARIOS["silent_mic"])["result"]
-    assert result["learner_profile_updated"] is False
-    assert result["learner_profile"]["reading_profile"] == "growing_fluency"
-
-
-def test_a_mic_check_that_heard_a_different_word_goes_on(api, child):
-    out = sim.run_session(api, child, {**sim.SCENARIOS["stage1_fail"], "MIC": ["w"]})
-    assert [s["kind"] for s in out["steps"][:3]] == ["mic_check", "practice", "item"]
+def test_a_quiet_mic_check_is_asked_again_and_stage1_waits_for_a_passed_one(seeded, api, child):
+    out = sim.run_session(api, child, sim.SCENARIOS["quiet_mic_then_ok"])
+    kinds = [s["kind"] for s in out["steps"]]
+    assert kinds[:4] == ["mic_check", "mic_check", "mic_check", "practice"]
+    assert [r["stored"]["status"] for r in out["responses"][:3]] == [
+        "too_quiet", "too_quiet", "passed"]
     assert out["result"]["decision"]["reading_profile"] == "emerging_decoder"
+    # Only the passed mic check is stored.
+    mic = [r for r in _item_rows(seeded, out["session_id"])
+           if (r["events_json"] or {}).get("mic_check")]
+    assert len(mic) == 1 and mic[0]["correct"] is True
 
 
 def test_no_speech_in_all_of_stage1_places_nobody(seeded, api, child):
@@ -307,8 +297,10 @@ def test_trying_several_words_records_a_guessing_event(seeded, api, child):
             if (r["events_json"] or {}).get("error_events")]
     assert len(rows) == 1 and rows[0]["correct"] is True
     event = rows[0]["events_json"]["error_events"][0]
+    # Nemotron gives no word confidence: the event takes the "candidate" confidence (ASM-8).
+    candidate = get_config()["error_signals"]["reliability_confidence"]["candidate"]
     assert (event["error_type"], event["recognized"], event["confidence"]) == (
-        "whole_word_guessing", "qqq zzz", 0.95
+        "whole_word_guessing", "qqq zzz", candidate
     )
     counts = out["result"]["error_profile"]["counts_json"]
     assert counts["whole_word_guessing"]["count"] == 1
@@ -323,13 +315,24 @@ def _start(api, child) -> dict:
     return started.json()
 
 
-def _mic_answer(step: dict, word: str = "hello") -> dict:
-    return {
-        "item_id": step["item"]["item_id"],
-        "target": step["item"]["target"],
-        "attempt_no": step["item"]["attempt_no"],
-        "speech_result": sim._speech(word),
-    }
+def _pass_mic(api, sid: int) -> dict:
+    api.speech.queue.append("c")
+    got = api.post(f"/sessions/{sid}/mic-check")
+    assert got.status_code == 200 and got.json()["status"] == "passed", got.text
+    return got.json()
+
+
+def _first_tap(api, child) -> tuple[int, dict]:
+    """A session at its first tapped item (1B): mic check, practice and 1A done."""
+    out = sim.run_session(api, child, sim.SCENARIOS["independent_good"], stop_after=4)
+    step = out["steps"][-1]
+    assert step["item"]["task_code"] == "1B"
+    return out["session_id"], step["item"]
+
+
+def _tap(item: dict, option: str = "1") -> dict:
+    return {"item_id": item["item_id"], "target": item["target"], "attempt_no": 1,
+            "chosen_option": option}
 
 
 def test_start_returns_the_mic_check_first(api, child):
@@ -348,15 +351,15 @@ def test_next_item_is_repeatable(api, child):
 
 
 def test_duplicate_submit_is_idempotent(seeded, api, child):
-    started = _start(api, child)
-    sid = started["session_id"]
-    body = _mic_answer(started["step"])
+    sid, item = _first_tap(api, child)
+    before = len(_rows(seeded, "SELECT id FROM item_responses"))
+    body = _tap(item)
     first = api.post(f"/sessions/{sid}/responses", json=body)
     second = api.post(f"/sessions/{sid}/responses", json=body)
     assert first.status_code == second.status_code == 200
     assert first.json()["duplicate"] is False and second.json()["duplicate"] is True
     assert first.json()["response_id"] == second.json()["response_id"]
-    assert len(_rows(seeded, "SELECT id FROM item_responses")) == 1
+    assert len(_rows(seeded, "SELECT id FROM item_responses")) == before + 1
 
 
 def test_response_for_an_item_that_was_not_served_is_409(api, child):
@@ -380,14 +383,21 @@ def test_unknown_child_is_404(api):
 def test_invalid_bodies_are_422(api, child):
     started = _start(api, child)
     sid = started["session_id"]
-    both = {**_mic_answer(started["step"]), "chosen_option": "a"}
-    assert api.post(f"/sessions/{sid}/responses", json=both).status_code == 422
     assert api.post("/sessions", json={"child": 1}).status_code == 422
-    # A tap answer to a spoken item.
+    # Any answer sent for a spoken step (here the mic check) is refused: the server listens.
     tap = {"item_id": started["step"]["item"]["item_id"], "target": "item",
            "chosen_option": "hello"}
     got = api.post(f"/sessions/{sid}/responses", json=tap)
-    assert got.status_code == 422 and got.json()["detail"]["code"] == "invalid_response"
+    assert got.status_code == 422 and got.json()["detail"]["code"] == "not_a_speech_item"
+
+
+@pytest.mark.parametrize("field", ["speech_result", "passage_result"])
+def test_responses_refuse_speech_and_passage_results_from_clients(seeded, api, child, field):
+    sid, item = _first_tap(api, child)
+    before = len(_rows(seeded, "SELECT id FROM item_responses"))
+    got = api.post(f"/sessions/{sid}/responses", json={**_tap(item), field: {}})
+    assert got.status_code == 422 and "listen" in got.text
+    assert len(_rows(seeded, "SELECT id FROM item_responses")) == before
 
 
 def test_a_finished_session_takes_no_more_responses(api, child):
@@ -413,7 +423,7 @@ def test_result_of_a_session_in_progress_is_409(api, child):
 def test_finishing_early_stores_no_profiles(seeded, api, child):
     started = _start(api, child)
     sid = started["session_id"]
-    api.post(f"/sessions/{sid}/responses", json=_mic_answer(started["step"]))
+    _pass_mic(api, sid)
     result = api.post(f"/sessions/{sid}/finish").json()
     assert result["status"] == "stopped_early"
     assert result["decision"] is None and result["skill_profile"] is None
@@ -492,7 +502,7 @@ def test_finish_closes_a_session_whose_rules_changed(monkeypatch, seeded, api, c
     first = sim.run_session(api, child, sim.SCENARIOS["stage4_fail"])
     started = _start(api, child)
     sid = started["session_id"]
-    api.post(f"/sessions/{sid}/responses", json=_mic_answer(started["step"]))
+    _pass_mic(api, sid)
     _patched_config(monkeypatch, config_version="9.9.9")
     got = api.get(f"/sessions/{sid}/next-item")
     assert got.status_code == 409 and got.json()["detail"]["code"] == "config_changed"
@@ -641,35 +651,35 @@ def test_openapi_lists_every_endpoint_without_answer_fields(api):
     schema = api.get("/openapi.json").json()
     paths = schema["paths"]
     assert {"/sessions", "/sessions/{session_id}/next-item", "/sessions/{session_id}/responses",
-            "/sessions/{session_id}/finish", "/sessions/{session_id}/result"} <= set(paths)
+            "/sessions/{session_id}/finish", "/sessions/{session_id}/result",
+            "/sessions/{session_id}/mic-check", "/sessions/{session_id}/listen"} <= set(paths)
     item_schema = schema["components"]["schemas"]["ItemOut"]
     assert not set(item_schema["properties"]) & ANSWER_FIELDS
     for name in ("StepOut", "ResponseBody", "SessionResultOut", "LearnerProfile",
-                 "SkillProfileSnapshot", "ErrorProfileSnapshot"):
+                 "SkillProfileSnapshot", "ErrorProfileSnapshot", "ListenBody", "ListenOut",
+                 "MicCheckOut"):
         assert name in schema["components"]["schemas"]
 
 
 def test_a_duplicate_must_match_the_kind_as_well_as_the_id(api, child):
     """Items, passages and questions have separate ids: an answer for question N is not a
     resend of the answer stored for item N."""
-    started = _start(api, child)
-    sid, mic = started["session_id"], started["step"]
-    stored = api.post(f"/sessions/{sid}/responses", json=_mic_answer(mic)).json()
-    same_id_other_kind = {"item_id": mic["item"]["item_id"], "target": "question",
-                          "attempt_no": 1, "chosen_option": "a"}
+    sid, item = _first_tap(api, child)
+    stored = api.post(f"/sessions/{sid}/responses", json=_tap(item)).json()
+    same_id_other_kind = {**_tap(item, "a"), "target": "question"}
     got = api.post(f"/sessions/{sid}/responses", json=same_id_other_kind)
     assert got.status_code == 409, got.text
     assert got.json()["detail"]["code"] == "item_not_served"
     # The real resend is still recognised.
-    again = api.post(f"/sessions/{sid}/responses", json=_mic_answer(mic)).json()
+    again = api.post(f"/sessions/{sid}/responses", json=_tap(item)).json()
     assert again["duplicate"] is True and again["response_id"] == stored["response_id"]
 
 
 def test_target_is_required(api, child):
-    started = _start(api, child)
-    body = _mic_answer(started["step"])
+    sid, item = _first_tap(api, child)
+    body = _tap(item)
     del body["target"]
-    assert api.post(f"/sessions/{started['session_id']}/responses", json=body).status_code == 422
+    assert api.post(f"/sessions/{sid}/responses", json=body).status_code == 422
 
 
 def test_a_question_sharing_an_items_id_does_not_change_its_target(seeded, api, child):
