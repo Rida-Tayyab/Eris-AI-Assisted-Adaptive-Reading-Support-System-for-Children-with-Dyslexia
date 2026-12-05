@@ -19,19 +19,28 @@ const CURRENT_WIDTH = 22;
  * Where the child is: "Part 2" and one dot per item in this part. Finished items are solid blue,
  * the current one is a longer gradient pill, the rest are pressed-in. No scores or percentages.
  * `item_number` is 0 before the first item (the practice round), so no dot is current then.
+ * `kind="story"`: the dots are a story's sentences ("Story", "Sentence 3 of 9"), not questions.
  */
-export function ProgressDots({ progress }: { progress: Progress }) {
+export function ProgressDots({
+  progress,
+  kind = 'assessment',
+}: {
+  progress: Progress;
+  kind?: 'assessment' | 'story';
+}) {
   const { colors, shadows, edgeWidth } = useTheme();
   const { stage, item_number: current, items_in_stage: total } = progress;
   // Before the first item there is no question number to announce.
   const started = current > 0;
-  const part = strings.progress.part(stage);
+  const story = kind === 'story';
+  const part = story ? strings.progress.story : strings.progress.part(stage);
+  const itemOf = story ? strings.progress.sentenceOf : strings.progress.itemOf;
 
   return (
     <View
       accessible
       accessibilityRole="progressbar"
-      accessibilityLabel={started ? `${part}. ${strings.progress.itemOf(current, total)}` : part}
+      accessibilityLabel={started ? `${part}. ${itemOf(current, total)}` : part}
       accessibilityValue={started ? { min: 0, max: total, now: current } : undefined}
       style={{ alignItems: 'center', gap: 8 }}
     >

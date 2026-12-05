@@ -1,8 +1,8 @@
-"""SCRUM-133: the scripted demo (demo/reading_session.py), against real Postgres and a real
-uvicorn server.
+"""SCRUM-133: the scripted dev/debug tool (demo/reading_session.py), against real Postgres and a
+real uvicorn server.
 
 Acceptance: two runs from a fresh database give the same intervention sequence, and the
-session's data is in Postgres afterwards. The demo wipes its database, so these tests use
+session's data is in Postgres afterwards. The tool wipes its database, so these tests use
 their own, eris_test_demo (the demo_url fixture in conftest.py, dropped afterwards), with
 the usual rule: skipped if Postgres is down, a failure under CI=true.
 """
@@ -113,7 +113,7 @@ def test_two_fresh_runs_give_the_same_interventions_and_leave_the_data_in_postgr
 
 def test_a_session_left_open_by_an_earlier_run_is_closed_and_the_demo_still_runs(demo_url):
     """The wipe is not the only guard: a session still open (a run that crashed mid-way, with
-    no wipe in between) is closed through the API, then the demo runs to the end."""
+    no wipe in between) is closed through the API, then the tool runs to the end."""
     engine = reset_demo_database(demo_url)
     try:
         child_id = seed_demo_child(engine)

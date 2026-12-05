@@ -32,7 +32,7 @@ export function createClient(fetchImpl, baseUrl = "") {
   }
 
   return {
-    // Same safeguard as the terminal demo: a session left open (the page was reloaded
+    // Same safeguard as the terminal run: a session left open (the page was reloaded
     // mid-story) is closed through the API, then the start is retried once.
     async startSession(childId) {
       const staleClosed = [];
@@ -58,7 +58,7 @@ export function createClient(fetchImpl, baseUrl = "") {
       return expect(`/reading-sessions/${sessionId}/close`, 200);
     },
 
-    // SCRUM-149 "Read it yourself": the recorded sentence goes to the demo app, which runs
+    // SCRUM-149 "Read it yourself": the recorded sentence goes to the dev/debug app, which runs
     // the speech models and then the same segments route. Only the sentence's segment id is
     // sent - the server looks up the sentence text itself. Each take gets its own segment.
     async listen(sessionId, segmentId, take, wav) {
@@ -89,7 +89,7 @@ export function errorMessage(error) {
   return error?.message ?? String(error);
 }
 
-// A run that is not on a freshly seeded learner can choose differently from the clean demo
+// A run that is not on a freshly seeded learner can choose differently from the clean
 // sequence: a stale session had to be closed, or the learner state was loaded, not seeded.
 export function differsFromFreshRun(started) {
   return started.staleClosed.length > 0 || started.session.learner_state_source !== "assessment";

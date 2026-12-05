@@ -32,6 +32,7 @@ from app.interventions.sessions import (
     SessionInProgress,
     start_reading_session,
 )
+from app.reading.passages import passage_for_session, passage_payload
 from app.speech.client import AsrClient, AsrRejectedAudio, AsrUnavailable, get_speech_client
 
 router = APIRouter(prefix="/reading-sessions", tags=["reading-sessions"])
@@ -48,6 +49,8 @@ class ReadingSessionStarted(BaseModel):
     started_at: datetime
     config_version: str
     learner_state_source: Literal["assessment", "saved"]
+    # The passage this session reads (SCRUM-186): GET /reading-sessions/{id}/passage.
+    passage_id: str
 
 
 @router.post(
@@ -93,7 +96,58 @@ def start(
         started_at=row.started_at,
         config_version=row.config_version,
         learner_state_source=started.learner_state_source,
+        passage_id=row.passage_id,
     )
+
+
+# --- SCRUM-186: the passage a session reads ---------------------------------------------------
+
+
+class PassageToken(BaseModel):
+    text: str
+    # The word's number, as the speech pipeline numbers it (so a candidate error's word_index
+    # names it); None for the text between words.
+    word_index: int | None
+    # The word's phones, as the speech pipeline makes them; None between words, or when the
+    # phones are not available (no eSpeak NG on the server).
+    phones: list[str] | None
+
+
+class PassageSentence(BaseModel):
+    number: int
+    # The segment_id to send this sentence's reading under (a retake needs a new one).
+    segment_id: str
+    text: str
+    tokens: list[PassageToken]
+    # The picture of the page this sentence starts on (a path on this server), or None.
+    image_url: str | None
+
+
+class ReadingPassage(BaseModel):
+    reading_session_id: int
+    passage_id: str
+    title: str
+    level: str
+    sentences: list[PassageSentence]
+
+
+@router.get(
+    "/{reading_session_id}/passage",
+    response_model=ReadingPassage,
+    responses={404: {"description": "No reading session with this id."}},
+)
+def passage(
+    reading_session_id: int, db: Annotated[Session, Depends(get_db)]
+) -> ReadingPassage:
+    """The passage the session reads, sentence by sentence, each with its words (numbered as
+    the speech pipeline numbers them) and their phones."""
+    row = db.get(ReadingSession, reading_session_id)
+    if row is None:
+        raise _session_not_found()
+    passage_id = passage_for_session(db, row)
+    response = ReadingPassage(reading_session_id=row.id, **passage_payload(passage_id))
+    db.commit()  # a session from before passages were stored keeps the one just picked
+    return response
 
 
 # --- SCRUM-131: submit one segment ------------------------------------------------------------

@@ -40,7 +40,7 @@ Store these in `assessment_config.json`, loaded at startup.
 
 ## 3. Database decision: PostgreSQL
 
-**Choice: PostgreSQL 16**, as already in your proposal. Run it in Docker locally. For the demo, use a free managed instance (Neon or Supabase).
+**Choice: PostgreSQL 16**, as already in your proposal. Run it in Docker locally. For the final presentation, use a free managed instance (Neon or Supabase).
 
 **Why:**
 - The data is relational: parent -> children -> sessions -> stage runs -> item responses, plus profile snapshots. Foreign keys and transactions matter for the evaluation, which needs clean per-child histories.

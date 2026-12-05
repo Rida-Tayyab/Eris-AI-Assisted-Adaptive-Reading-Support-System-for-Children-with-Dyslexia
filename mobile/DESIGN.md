@@ -71,7 +71,8 @@ Radius: tiles 20, buttons 22, speak button 26, cards and popups 30.
 
 ## Type
 
-Fonts: **Baloo 2** (headings, letters, words, buttons) and **Nunito** (instructions, labels),
+Fonts: **Baloo 2** (headings, letters, words, buttons), **Nunito** (instructions, labels) and
+**Lexend** (the story's text on the reading screen: wide, plain letters made for reading),
 bundled with the app and loaded in `app/_layout.tsx`. Text always uses `<AppText variant="...">`.
 Do not add `fontWeight`; the weight is part of the font name.
 
@@ -79,6 +80,7 @@ Do not add `fontWeight`; the weight is part of the font name.
 | --- | --- | --- | --- |
 | `letter` | 36 | A single letter, letter tiles | at least 32 |
 | `word` | 32 | A word the child reads | at least 24 |
+| `story` | 32 | A story sentence on the reading screen (Lexend) | at least 24 |
 | `choiceWord` | 24 | Text inside a word tile | at least 24 |
 | `title` | 22 | Headings, "I'm listening…" | |
 | `instruction` | 20 | Instructions and messages | |
@@ -107,8 +109,9 @@ Import from `src/components` (barrel file). Each one reads the theme, takes its 
 | `BigButton` | Clay button, `primary` (gradient) or `secondary` (outline) | No "skip" variant |
 | `ChoiceTile` | Clay answer tile, `kind="letter" \| "word"` | Selected = gradient + tick badge |
 | `ProgressDots` | "Part 2" and one dot per item | Takes the API `progress` object |
-| `ListeningIndicator` | Mic in pulsing rings, sound bars, "I'm listening…" | `active`. Not a button. |
+| `ListeningIndicator` | Mic in pulsing rings, sound bars, "I'm listening…" | `active`; `compact`: one low row (the reading page's bar). Not a button. |
 | `ThinkingIndicator` | Card with Pip, bouncing dots, "Let me think…" | `visible`. No numbers or spinner. |
+| `ThinkingDots` | The bouncing dots alone | Under a wait message that is already on screen. Hidden from screen readers. |
 | `FriendlyPopup` | Pip with a gentle message, in a modal | Reads itself aloud when it opens |
 | `SpeakButton` | Reads `prompt.tts_text` with `expo-speech` | `compact` is the square gradient button |
 | `Pip` | The mascot | Decoration; hidden from screen readers |

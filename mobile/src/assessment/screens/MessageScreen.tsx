@@ -2,16 +2,18 @@
 import { useEffect } from 'react';
 import { View } from 'react-native';
 
-import { AppText, BigButton, Pip, ScreenBackground } from '../../components';
+import { AppText, BigButton, Pip, ScreenBackground, ThinkingDots } from '../../components';
 import { readAloud } from '../../speech';
 
 type Props = {
   message: string;
   /** The one thing to do from here, if there is any. */
   action?: { label: string; onPress: () => void };
+  /** A wait that can be long: bouncing dots show the app is still working. */
+  thinking?: boolean;
 };
 
-export function MessageScreen({ message, action }: Props) {
+export function MessageScreen({ message, action, thinking = false }: Props) {
   useEffect(() => readAloud(message), [message]);
 
   return (
@@ -24,6 +26,7 @@ export function MessageScreen({ message, action }: Props) {
         <AppText variant="title" center accessibilityRole="header">
           {message}
         </AppText>
+        {thinking ? <ThinkingDots /> : null}
         {action ? <BigButton {...action} /> : null}
       </View>
     </ScreenBackground>

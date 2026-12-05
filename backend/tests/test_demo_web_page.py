@@ -1,9 +1,9 @@
-"""SCRUM-147: the demo app (demo/web_app.py) and the storybook page it serves.
+"""SCRUM-147: the dev/debug app (demo/web_app.py) and the storybook page it serves.
 
-- /demo/segments.json is built from the terminal demo's own script, never a second copy.
+- /demo/segments.json is built from the terminal run's own script, never a second copy.
 - The page, its scripts and the PASS_001 illustration are served, with the CC BY 4.0 credit.
 - app.main is untouched: no /demo routes, CORS only for the mobile app's origin.
-- --web: fresh, seeded database; the page's calls give the terminal demo's exact sequence.
+- --web: fresh, seeded database; the page's calls give the terminal run's exact sequence.
 - The page's own logic (stale-session safeguard, notice, word split) runs under node --test.
 
 Postgres tests: skipped if it is down, a failure under CI=true (conftest.py). The node tests
@@ -27,6 +27,7 @@ from sqlalchemy.orm import Session
 from app.config import get_settings
 from app.db.session import get_db
 from app.main import create_app
+from app.reading.passages import pages_for_sentences
 from demo import web_app
 from demo.reading_session import (
     PASSAGE_LIBRARY_DIR,
@@ -35,7 +36,6 @@ from demo.reading_session import (
     load_passage,
     main,
     not_acted_on_reason,
-    pages_for_sentences,
     run_demo,
     seed_demo_child,
     sentence_words,
@@ -49,7 +49,7 @@ ASSETS = WEB_DIR / "assets"
 
 @pytest.fixture
 def demo_client(db_engine: Engine) -> Iterator[TestClient]:
-    """The demo app, with each request using a session on the test database."""
+    """The dev/debug app, with each request using a session on the test database."""
     def test_db() -> Iterator[Session]:
         with Session(db_engine, expire_on_commit=False) as db:
             yield db
@@ -260,7 +260,7 @@ def test_the_pages_session_logic_and_drawing_helpers():
     assert declared > 0 and ran and int(ran.group(1)) == declared, result.stdout
 
 
-# --- --web: a fresh, seeded database and the page's calls give the demo sequence --------------
+# --- --web: a fresh, seeded database and the page's calls give the terminal sequence ---------
 
 
 def test_web_mode_serves_a_fresh_seeded_demo_matching_the_terminal_run(demo_url):

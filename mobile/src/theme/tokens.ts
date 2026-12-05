@@ -72,6 +72,8 @@ export const fonts = {
   headingHeavy: 'Baloo2_800ExtraBold',
   body: 'Nunito_700Bold',
   bodyHeavy: 'Nunito_800ExtraBold',
+  /** The story's own words on the reading screen: wide, plain letters made for reading. */
+  story: 'Lexend_500Medium',
 } as const;
 
 /** Each text style: size in pt and which font. The smallest allowed sizes are in `minimumSize`. */
@@ -80,6 +82,8 @@ export const textStyles = {
   letter: { size: 36, font: fonts.headingHeavy },
   /** A word the child reads. */
   word: { size: 32, font: fonts.heading },
+  /** A story sentence on the reading screen (and a word from it shown on its own). */
+  story: { size: 32, font: fonts.story },
   /** The text inside a word ChoiceTile. */
   choiceWord: { size: 24, font: fonts.heading },
   title: { size: 22, font: fonts.heading },
@@ -112,6 +116,33 @@ export const border = { secondary: 2.5, highContrast: 3 } as const;
 
 /** Letter spacing as a share of the font size (em). */
 export const tracking = { normal: 0, wide: 0.12 } as const;
+
+/**
+ * How a story sentence is laid out, and what the reading supports change: "Increase text size"
+ * scales the words, "Increase letter and word spacing" widens the gaps (and letters, by `tracking`).
+ */
+export const readingLayout = {
+  largerText: 1.25,
+  wordGap: 12,
+  wideWordGap: 26,
+  lineGap: 14,
+  /** The bar under the word being read (moving or paced highlight); shape as well as colour. */
+  highlightBar: 4,
+  /**
+   * The story page, as in a picture book: the page's picture across the top, shown whole
+   * (portrait or landscape), the sentence under it, under a slim bar of controls. The picture
+   * gets the screen height the bar and the sentence do not need (reservedHeight), within these
+   * bounds; the page is as wide as a typical story picture of that height (pictureRatio), within
+   * pageMinWidth..pageMaxWidth and the screen.
+   */
+  reservedHeight: 290,
+  pictureMinHeight: 160,
+  pictureMaxHeight: 540,
+  pictureRatio: 1.73,
+  pageMinWidth: 640,
+  pageMaxWidth: 960,
+  screenPadding: 16,
+} as const;
 
 /**
  * Clay shadows as CSS box-shadow strings (React Native and the web both read them):
