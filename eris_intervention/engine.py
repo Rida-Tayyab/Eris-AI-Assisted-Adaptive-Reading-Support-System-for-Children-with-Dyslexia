@@ -17,8 +17,8 @@ from typing import List, Optional
 
 from .evidence_priors import initial_estimate_for
 from .reward import close_unresolved, observe_recovery
-from .selector import select_intervention
-from .types import OUTCOME_PENDING
+from .selector import select_fixed_intervention, select_intervention
+from .types import OUTCOME_PENDING, POLICY_ADAPTIVE, POLICY_FIXED, validate_policy
 
 LEARNING_RATE = 0.2  # eta in Q_new = Q_old + eta * (R - Q_old)
 
@@ -31,6 +31,7 @@ def on_error_detected(
     epsilon: float = 0.2,
     candidates: Optional[List[str]] = None,
     rng: Optional[random.Random] = None,
+    policy: str = POLICY_ADAPTIVE,
 ) -> Optional[str]:
     """Picks an intervention for this error, logs it as pending (reward=None) in the
     learner's intervention_history, bumps the raw error_profile count, and returns the
@@ -50,10 +51,15 @@ def on_error_detected(
         rng: Optional random.Random passed through to select_intervention() so the
              epsilon-greedy draw can be seeded (tests, reproducible simulations). When
              None (the default), the global `random` module is used, exactly as before.
+        policy: "adaptive" (default) or "fixed" (EVAL-1 baseline: see
+                select_fixed_intervention(); learner_matrix, epsilon and rng are unused).
     """
-    intervention_id = select_intervention(
-        error_type, learner_matrix, epsilon=epsilon, rng=rng, candidates=candidates
-    )
+    if validate_policy(policy) == POLICY_FIXED:
+        intervention_id = select_fixed_intervention(error_type, candidates=candidates)
+    else:
+        intervention_id = select_intervention(
+            error_type, learner_matrix, epsilon=epsilon, rng=rng, candidates=candidates
+        )
 
     learner_state["error_profile"][error_type] = (
         learner_state["error_profile"].get(error_type, 0) + 1
@@ -77,6 +83,7 @@ def on_recovery_observed(
     error_type: str,
     item_id: str,
     recurred: bool,
+    policy: str = POLICY_ADAPTIVE,
 ) -> Optional[float]:
     """Fills in the reward for the most recent pending intervention of this error_type,
     then updates learner_matrix[error_type][intervention_id] with the incremental
@@ -86,9 +93,15 @@ def on_recovery_observed(
     from). item_id is accepted for future use (matching interventions to the specific
     item they were triggered on, once multiple errors can be pending at once) - the MVP
     loop assumes at most one pending intervention per error_type at a time.
+
+    With policy="fixed" the record is resolved and rewarded the same way, but learner_matrix
+    is not touched, and the return value is None (no estimate was updated).
     """
+    validate_policy(policy)  # before the record is touched
     record = observe_recovery(learner_state["intervention_history"], error_type, recurred)
     if record is None:
+        return None
+    if policy == POLICY_FIXED:
         return None
 
     intervention_id = record["intervention_id"]

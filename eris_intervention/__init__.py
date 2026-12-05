@@ -7,7 +7,7 @@ from .library import InterventionSpec, INTERVENTION_LIBRARY, get_intervention, s
 from .matrix import EffectivenessMatrix, build_shared_matrix, new_learner_matrix
 from .prioritization import ERROR_TYPE_SKILLS, ErrorTypeEvidence, rank_error_types
 from .reward import binary_recovery_reward, observe_recovery, close_unresolved
-from .selector import select_intervention, DEFAULT_EPSILON
+from .selector import select_intervention, select_fixed_intervention, DEFAULT_EPSILON
 from .session_bridge import InterventionController, ERROR_TYPE_NORMALIZATION, DEFAULT_MIN_RELIABILITY
 from .settings import intervention_settings
 from .simulation import SyntheticLearner, scenario_strong_responder, scenario_weak_responder
@@ -16,6 +16,7 @@ from .types import (
     OUTCOME_PENDING, OUTCOME_RESOLVED, OUTCOME_INCONCLUSIVE, OUTCOME_SESSION_ENDED,
     UNRESOLVED_OUTCOMES,
 )
+from .types import POLICY_ADAPTIVE, POLICY_FIXED, POLICIES
 
 __all__ = [
     "seed_learner_state_from_assessment", "extract_top_error_hint",
@@ -27,7 +28,8 @@ __all__ = [
     "EVIDENCE_PRIORS", "initial_estimate_for", "citation_for",
     "InterventionSpec", "INTERVENTION_LIBRARY", "get_intervention", "supported_error_types",
     "ERROR_TYPE_SKILLS", "ErrorTypeEvidence", "rank_error_types", "intervention_settings",
-    "select_intervention", "DEFAULT_EPSILON",
+    "select_intervention", "select_fixed_intervention", "DEFAULT_EPSILON",
+    "POLICY_ADAPTIVE", "POLICY_FIXED", "POLICIES",
     "binary_recovery_reward", "observe_recovery", "close_unresolved",
     "on_error_detected", "on_recovery_observed", "on_recovery_unresolved", "LEARNING_RATE",
     "OUTCOME_PENDING", "OUTCOME_RESOLVED", "OUTCOME_INCONCLUSIVE", "OUTCOME_SESSION_ENDED",

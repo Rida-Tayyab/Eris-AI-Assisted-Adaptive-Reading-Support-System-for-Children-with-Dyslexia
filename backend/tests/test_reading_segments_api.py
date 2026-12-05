@@ -251,3 +251,31 @@ def test_the_same_script_on_a_fresh_database_gives_the_same_interventions(
     second = _run_script(api, db_engine, child_id)
     assert second == first
     assert any(first[0]), "the script should trigger at least one intervention"
+
+
+def test_a_fixed_policy_session_keeps_the_policy_and_never_updates_the_matrix(
+    api, db_engine, child_id,
+):
+    """EVAL-1: the policy given at start holds across requests."""
+    add_assessment(db_engine, child_id, SKILLS)
+    started = api.post("/reading-sessions", json={"child_id": child_id, "policy": "fixed"})
+    assert started.status_code == 201, started.text
+    session_id = started.json()["reading_session_id"]
+    _, matrix_before, _, _, _ = _stored(db_engine, child_id, session_id)
+
+    first = _submit(api, session_id, "seg-1", [_err("repetition")]).json()
+    assert first["interventions"][0]["intervention_id"] == "moving_word_highlight"
+    _submit(api, session_id, "seg-2", [])
+
+    _, matrix_after, snapshot, records, _ = _stored(db_engine, child_id, session_id)
+    assert snapshot["settings"]["policy"] == "fixed"
+    assert [(r.intervention_id, r.outcome.value, r.reward) for r in records] == [
+        ("moving_word_highlight", "resolved", 1.0)]
+    assert matrix_after == matrix_before
+
+
+def test_an_unknown_policy_is_rejected(api, db_engine, child_id):
+    add_assessment(db_engine, child_id, SKILLS)
+    response = api.post("/reading-sessions", json={"child_id": child_id, "policy": "random"})
+    assert response.status_code == 422, response.text
+    assert count_rows(db_engine, "reading_sessions") == 0

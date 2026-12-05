@@ -82,7 +82,13 @@ from .prioritization import (
     validate_priority_weights,
 )
 from .settings import intervention_settings
-from .types import OUTCOME_INCONCLUSIVE, OUTCOME_SESSION_ENDED, UNRESOLVED_OUTCOMES
+from .types import (
+    OUTCOME_INCONCLUSIVE,
+    OUTCOME_SESSION_ENDED,
+    POLICY_ADAPTIVE,
+    UNRESOLVED_OUTCOMES,
+    validate_policy,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -134,7 +140,11 @@ class InterventionController:
         rng: Optional[random.Random] = None,
         max_interventions_per_segment: Optional[int] = None,
         priority_weights: Optional[Dict[str, float]] = None,
+        policy: str = POLICY_ADAPTIVE,
     ):
+        # EVAL-1: how an intervention is picked, for the whole session. Everything else is
+        # the same under both, except that "fixed" never updates learner_matrix.
+        self.policy = validate_policy(policy)
         # Prioritization (SCRUM-69): values not passed explicitly come from
         # assessment_config.json -> "intervention" (validated; bad values raise).
         if max_interventions_per_segment is None or priority_weights is None:
@@ -208,6 +218,7 @@ class InterventionController:
                 "min_reliability": self.min_reliability,
                 "max_interventions_per_segment": self.max_interventions_per_segment,
                 "priority_weights": self.priority_weights,
+                "policy": self.policy,
             },
             "state": {
                 "pending": self._pending,
@@ -280,6 +291,7 @@ class InterventionController:
                 on_recovery_observed(
                     self.learner_state, self.learner_matrix,
                     pending["error_type"], segment_id, recurred=True,
+                    policy=self.policy,
                 )
                 continue  # resolved - drop from pending
 
@@ -296,6 +308,7 @@ class InterventionController:
                 on_recovery_observed(
                     self.learner_state, self.learner_matrix,
                     pending["error_type"], segment_id, recurred=False,
+                    policy=self.policy,
                 )
             else:
                 still_pending.append(pending)
@@ -354,7 +367,7 @@ class InterventionController:
             intervention_id = on_error_detected(   # counts error_type in error_profile
                 self.learner_state, self.learner_matrix,
                 error_type, segment_id, epsilon=self.epsilon, rng=self.rng,
-                candidates=candidates_by_type[error_type],
+                candidates=candidates_by_type[error_type], policy=self.policy,
             )
             first = reliable[error_type]["first_error"]
             self._pending.append({
