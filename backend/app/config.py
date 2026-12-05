@@ -31,6 +31,9 @@ class Settings:
     debug_store_audio: bool
     # Browser origins allowed to call the API (CORS): the Expo web dev server by default.
     app_origins: tuple[str, ...]
+    # Look every passage's word phones up in the background at startup (SCRUM-186). On unless
+    # ERIS_WARM_PHONES is 0/false/no; the test suite turns it off.
+    warm_passage_phones: bool
 
 
 def _flag(name: str) -> bool:
@@ -54,4 +57,6 @@ def get_settings() -> Settings:
         # Raw audio is never stored unless this is true AND the child's consent_audio is true.
         debug_store_audio=_flag("DEBUG_STORE_AUDIO"),
         app_origins=_origins("ERIS_APP_ORIGINS", DEFAULT_APP_ORIGINS),
+        warm_passage_phones=os.environ.get("ERIS_WARM_PHONES", "1").strip().lower()
+        not in {"0", "false", "no"},
     )

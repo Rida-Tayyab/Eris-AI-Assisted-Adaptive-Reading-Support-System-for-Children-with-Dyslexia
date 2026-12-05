@@ -12,6 +12,13 @@ export type ResponseStored = Schemas['ResponseStored'];
 export type SessionResult = Schemas['SessionResultOut'];
 export type LearnerProfile = Schemas['LearnerProfile'];
 export type ReadingSessionStarted = Schemas['ReadingSessionStarted'];
+export type ReadingPassage = Schemas['ReadingPassage'];
+export type PassageSentence = Schemas['PassageSentence'];
+export type PassageToken = Schemas['PassageToken'];
+export type ListenSegmentBody = Schemas['ListenSegment'];
+export type SegmentListened = Schemas['SegmentListened'];
+export type TriggeredIntervention = Schemas['TriggeredIntervention'];
+export type ReadingSessionClosed = Schemas['ReadingSessionClosed'];
 /** The server listens on its microphone: the app only says which served item it is for. */
 export type ListenBody = Schemas['ListenBody'];
 export type ListenResult = Schemas['ListenOut'];
@@ -36,6 +43,10 @@ export type ApiErrorCode =
   | 'microphone_busy' // the server's microphone is recording for another request
   | 'not_a_speech_item' // listen asked for a tapped item, or a spoken one sent as a tap
   | 'analysis_rejected' // the speech worker's answer could not be used; nothing stored
+  | 'session_not_in_progress' // a reading session that is already closed
+  | 'recording_too_long' // a reading: nothing was stored, read it again
+  | 'not_wav'
+  | 'analysis_failed'
   | 'network_error' // the server could not be reached
   | 'timeout' // no answer in time
   | 'http_error' // an error reply without a code
@@ -127,3 +138,30 @@ export const getLearnerProfile = (childId: number) =>
 
 export const startReadingSession = (childId: number) =>
   request<ReadingSessionStarted>('/reading-sessions', { child_id: childId });
+
+/**
+ * A passage's word phones take the server seconds to look up the first time (up to about 25 s for
+ * the longest story; it warms them all in the background at startup, after which this is quick).
+ */
+export const PASSAGE_TIMEOUT_MS = 60_000;
+
+export const getReadingPassage = (readingSessionId: number) =>
+  request<ReadingPassage>(
+    `/reading-sessions/${readingSessionId}/passage`,
+    undefined,
+    PASSAGE_TIMEOUT_MS,
+  );
+
+/**
+ * One sentence as the child read it (recorded on the device, then sent). Same segment_id again:
+ * the stored result, not analysed twice. Waits as long as an assessment listen (LISTEN_TIMEOUT_MS).
+ */
+export const listenSegment = (readingSessionId: number, body: ListenSegmentBody) =>
+  request<SegmentListened>(
+    `/reading-sessions/${readingSessionId}/segments/listen`,
+    body,
+    LISTEN_TIMEOUT_MS,
+  );
+
+export const closeReadingSession = (readingSessionId: number) =>
+  request<ReadingSessionClosed>(`/reading-sessions/${readingSessionId}/close`, null);

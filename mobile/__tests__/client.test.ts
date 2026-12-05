@@ -1,7 +1,13 @@
 import { child_setup, live_mic, reading_speech, stage4 } from '../../backend/assessment_config.json';
 import * as api from '../src/api/client';
 import { API_URL, REQUEST_TIMEOUT_MS } from '../src/api/config';
-import { GRADES, ITEM_MIC_OPEN_S, LISTEN_TIMEOUT_S, MAX_CHILD_AGE_YEARS } from '../src/api/limits';
+import {
+  END_SILENCE_S,
+  GRADES,
+  ITEM_MIC_OPEN_S,
+  LISTEN_TIMEOUT_S,
+  MAX_CHILD_AGE_YEARS,
+} from '../src/api/limits';
 
 const fetchMock = jest.fn();
 const realFetch = globalThis.fetch;
@@ -24,6 +30,9 @@ function reply(status: number, body: unknown) {
 const spoken = { item_id: 3, target: 'item' as const };
 const tap = { item_id: 3, target: 'item' as const, attempt_no: 1, chosen_option: 'm' };
 const child = { display_name: 'Sam', birth_date: '2018-05-01', grade: 2, consent_audio: false };
+// A reading session's sentence is still sent as audio (the assessment's listen is not).
+const wav = { wav_base64: 'AAAA' };
+const sentence = { segment_id: 'PASS_001-s01', reference_text: 'The rat sat.', ...wav };
 
 type Case = [string, () => Promise<unknown>, 'GET' | 'POST', string, object | undefined];
 
@@ -46,6 +55,15 @@ test.each<Case>([
     '/reading-sessions',
     { child_id: 7 },
   ],
+  ['getReadingPassage', () => api.getReadingPassage(4), 'GET', '/reading-sessions/4/passage', undefined],
+  [
+    'listenSegment',
+    () => api.listenSegment(4, sentence),
+    'POST',
+    '/reading-sessions/4/segments/listen',
+    sentence,
+  ],
+  ['closeReadingSession', () => api.closeReadingSession(4), 'POST', '/reading-sessions/4/close', undefined],
 ])('%s calls its route and returns the reply', async (_name, call, method, path, body) => {
   fetchMock.mockResolvedValue(reply(200, { some: 'reply' }));
 
@@ -103,16 +121,20 @@ test('listen waits for the server to record and score, other calls do not', asyn
       new Promise((_resolve, reject) => signal.addEventListener('abort', () => reject(new Error()))),
   );
   const slow = jest.fn();
+  const slowReading = jest.fn();
   const quick = jest.fn();
   api.listen(1, spoken).catch(slow);
+  api.listenSegment(1, sentence).catch(slowReading);
   api.getNextItem(1).catch(quick);
 
   await jest.advanceTimersByTimeAsync(REQUEST_TIMEOUT_MS);
   expect(quick).toHaveBeenCalledWith(expect.objectContaining({ code: 'timeout' }));
   expect(slow).not.toHaveBeenCalled();
+  expect(slowReading).not.toHaveBeenCalled();
 
   await jest.advanceTimersByTimeAsync(api.LISTEN_TIMEOUT_MS);
   expect(slow).toHaveBeenCalledWith(expect.objectContaining({ code: 'timeout' }));
+  expect(slowReading).toHaveBeenCalledWith(expect.objectContaining({ code: 'timeout' }));
 });
 
 test('the listening times are the ones in the backend config', () => {
@@ -124,8 +146,28 @@ test('the listening times are the ones in the backend config', () => {
   );
 });
 
-test('the grade list and oldest age are the ones in the backend config', () => {
+test('the passage waits for the server to look its phones up, other calls do not', async () => {
+  jest.useFakeTimers();
+  fetchMock.mockImplementation(
+    (_url, { signal }) =>
+      new Promise((_resolve, reject) => signal.addEventListener('abort', () => reject(new Error()))),
+  );
+  const passage = jest.fn();
+  const quick = jest.fn();
+  api.getReadingPassage(1).catch(passage);
+  api.getNextItem(1).catch(quick);
+
+  await jest.advanceTimersByTimeAsync(REQUEST_TIMEOUT_MS);
+  expect(quick).toHaveBeenCalledWith(expect.objectContaining({ code: 'timeout' }));
+  expect(passage).not.toHaveBeenCalled();
+
+  await jest.advanceTimersByTimeAsync(api.PASSAGE_TIMEOUT_MS);
+  expect(passage).toHaveBeenCalledWith(expect.objectContaining({ code: 'timeout' }));
+});
+
+test('the grade list, oldest age and closing quiet are the ones in the backend config', () => {
   // Fails when limits.ts is stale: run `npm run gen:api`.
   expect(GRADES.map(String)).toEqual(Object.keys(stage4.wpm_benchmark_by_grade));
   expect(MAX_CHILD_AGE_YEARS).toBe(child_setup.max_age_years);
+  expect(END_SILENCE_S).toBe(reading_speech.end_silence_s);
 });

@@ -8,4 +8,4 @@ export { Pip } from './Pip';
 export { type Progress, ProgressDots } from './ProgressDots';
 export { ScreenBackground } from './ScreenBackground';
 export { SpeakButton } from './SpeakButton';
-export { ThinkingIndicator } from './ThinkingIndicator';
+export { ThinkingDots, ThinkingIndicator } from './ThinkingIndicator';

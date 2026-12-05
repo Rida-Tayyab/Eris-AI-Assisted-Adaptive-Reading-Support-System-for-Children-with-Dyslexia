@@ -1,9 +1,11 @@
 import { render, screen } from '@testing-library/react-native';
 import { StyleSheet } from 'react-native';
 
+import RootLayout from '../app/_layout';
 import { AppText } from '../src/components';
 import { createTheme, ThemeProvider } from '../src/theme';
 import {
+  fonts,
   highContrastPalette,
   minimumSize,
   standardPalette,
@@ -11,9 +13,23 @@ import {
   touchTarget,
 } from '../src/theme/tokens';
 
+// The fonts the root layout asks for (it then waits: "not loaded yet").
+const mockUseFonts = jest.fn((_fonts: Record<string, unknown>) => [false, null]);
+jest.mock('expo-font', () => ({
+  useFonts: (requested: Record<string, unknown>) => mockUseFonts(requested),
+}));
+
+test('the app loads every font the theme names; the story is set in Lexend', async () => {
+  await render(<RootLayout />);
+  const requested = Object.keys(mockUseFonts.mock.calls[0][0]).sort();
+  expect(requested).toEqual(Object.values(fonts).sort());
+  expect(fonts.story).toMatch(/^Lexend_/);
+});
+
 test('type sizes meet the minimums for letters and words', () => {
   expect(textStyles.letter.size).toBeGreaterThanOrEqual(minimumSize.letter);
   expect(textStyles.word.size).toBeGreaterThanOrEqual(minimumSize.word);
+  expect(textStyles.story.size).toBeGreaterThanOrEqual(minimumSize.word);
   expect(textStyles.choiceWord.size).toBeGreaterThanOrEqual(minimumSize.word);
 });
 

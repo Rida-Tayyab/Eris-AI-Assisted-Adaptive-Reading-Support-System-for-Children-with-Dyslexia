@@ -1,5 +1,6 @@
-// Copies the values the app needs from backend/assessment_config.json (time limits, the list of
-// grades and the oldest age) into src/api/limits.ts. Part of `npm run gen:api`.
+// Copies the values the app needs from backend/assessment_config.json (time limits, the quiet
+// that ends a reading, the list of grades and the oldest age) into src/api/limits.ts. Part of
+// `npm run gen:api`.
 import { readFileSync, writeFileSync } from 'node:fs';
 
 const config = JSON.parse(
@@ -27,6 +28,7 @@ writeFileSync(
   `// Generated from backend/assessment_config.json by \`npm run gen:api\`. Do not edit.
 export const MAX_RECORDING_S = ${reading_speech.max_recording_s};
 export const MODEL_TIMEOUT_S = ${reading_speech.worker_timeout_s};
+export const END_SILENCE_S = ${reading_speech.end_silence_s};
 export const GRADES: readonly number[] = [${grades.join(', ')}];
 export const MAX_CHILD_AGE_YEARS = ${child_setup.max_age_years};
 export const LISTEN_TIMEOUT_S = ${listen_timeout_s};

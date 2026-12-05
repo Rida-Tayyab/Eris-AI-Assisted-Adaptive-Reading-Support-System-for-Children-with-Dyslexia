@@ -1,5 +1,5 @@
 """SCRUM-149: "Read it yourself" - a recorded sentence through the speech models and the real
-segments route, in the demo app only.
+segments route, in the dev/debug app only.
 
 CI has no speech models, so these use a fake worker: in-process (get_asr overridden), or the
 real worker server (app/speech/worker.py) with a fake model loader, over real HTTP. One test
@@ -398,7 +398,7 @@ def test_the_worker_refuses_bad_audio_and_reports_a_failed_load(worker_server):
 
 
 def test_a_reading_over_real_http_to_the_worker(db_engine, worker_server):
-    """Demo app -> real worker server (fake models) -> segments route: the wire format."""
+    """Dev/debug app -> real worker server (fake models) -> segments route: the wire format."""
     url, seen = worker_server
     seen["release"].set()
     child = seed_demo_child(db_engine)

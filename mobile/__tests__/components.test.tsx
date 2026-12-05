@@ -129,6 +129,16 @@ describe('ProgressDots', () => {
     expect(screen.getByLabelText(/Part 2\. Question 3 of 5/)).toBeTruthy();
   });
 
+  test('a story is "Story" and its sentences, not parts and questions', async () => {
+    await render(
+      <ProgressDots kind="story" progress={{ stage: 1, item_number: 2, items_in_stage: 9 }} />,
+    );
+    expect(screen.getByText(strings.progress.story)).toBeTruthy();
+    expect(screen.queryByText(strings.progress.part(1))).toBeNull();
+    expect(screen.getByLabelText('Story. Sentence 2 of 9')).toBeTruthy();
+    expect(screen.getAllByTestId('dot-todo')).toHaveLength(7);
+  });
+
   test('during practice only the part is announced, with no question number or value', async () => {
     await render(<ProgressDots progress={{ stage: 1, item_number: 0, items_in_stage: 4 }} />);
     const bar = screen.getByLabelText(strings.progress.part(1));

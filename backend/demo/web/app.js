@@ -1,6 +1,7 @@
-// SCRUM-147: the storybook reading screen. Every step is a real call to the API
+// SCRUM-147: internal dev/debug tool - the storybook reading screen (the app's own is
+// mobile/src/reading-session/, SCRUM-186). Every step is a real call to the API
 // (start -> one segment per sentence -> close); the scripted errors come from
-// /demo/segments.json, built by the same build_segments() as the terminal demo.
+// /demo/segments.json, built by the same build_segments() as the terminal run.
 import {
   chunkTokens,
   confusableIndexes,

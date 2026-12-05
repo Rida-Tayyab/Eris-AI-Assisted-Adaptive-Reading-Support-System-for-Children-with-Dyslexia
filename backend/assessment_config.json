@@ -32,6 +32,7 @@
     "live_mic.mic_check_s",
     "live_mic.passage_end_silence_s",
     "live_mic.max_passage_s",
+    "reading_speech.end_silence_s",
     "error_signals.enable_flap_tolerance",
     "error_signals.reliability_confidence",
     "intervention.max_interventions_per_segment",
@@ -168,7 +169,9 @@
   },
   "reading_speech": {
     "max_recording_s": 60,
-    "worker_timeout_s": 30
+    "worker_timeout_s": 30,
+    "end_silence_s": 3,
+    "note": "end_silence_s: in a reading session the app stops recording a sentence after this much quiet that follows the reader's voice. It has to be longer than asr.hesitation_onset_ms, or a pause to work out a word ends the sentence instead of being recorded as a hesitation; 3 s leaves a second of room above it without a long wait after each sentence."
   },
   "child_setup": {
     "max_age_years": 18,

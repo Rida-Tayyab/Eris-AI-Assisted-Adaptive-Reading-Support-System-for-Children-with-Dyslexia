@@ -99,3 +99,13 @@ def test_live_mic_settings_are_in_config():
     assert live["passage_end_silence_s"] == 5  # ASM-7
     assert live["no_speech_timeout_s"] == 5
     assert live["sample_rate"] == 16000  # what eris_assessment expects
+
+
+def test_a_reading_session_waits_out_a_hesitation_before_ending_a_sentence():
+    # The app ends a sentence's recording after reading_speech.end_silence_s of quiet. A pause
+    # of asr.hesitation_onset_ms is a hesitation, to be recorded, so the wait must be longer.
+    cfg = load_config()
+    end_silence_ms = cfg["reading_speech"]["end_silence_s"] * 1000
+    assert end_silence_ms > cfg["asr"]["hesitation_onset_ms"]
+    assert cfg["reading_speech"]["end_silence_s"] == 3
+    assert "reading_speech.end_silence_s" in cfg["provisional"]
