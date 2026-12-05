@@ -170,8 +170,8 @@
   "reading_speech": {
     "max_recording_s": 60,
     "worker_timeout_s": 30,
-    "end_silence_s": 5,
-    "note": "end_silence_s: in a reading session the app stops recording a sentence after this much quiet that follows the reader's voice. It has to be longer than asr.hesitation_onset_ms, or a pause to work out a word ends the sentence instead of being recorded as a hesitation; 5 s matches live_mic.passage_end_silence_s."
+    "end_silence_s": 3,
+    "note": "end_silence_s: in a reading session the app stops recording a sentence after this much quiet that follows the reader's voice. It has to be longer than asr.hesitation_onset_ms, or a pause to work out a word ends the sentence instead of being recorded as a hesitation; 3 s leaves a second of room above it without a long wait after each sentence."
   },
   "child_setup": {
     "max_age_years": 18,

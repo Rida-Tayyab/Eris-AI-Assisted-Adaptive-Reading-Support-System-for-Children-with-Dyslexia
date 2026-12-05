@@ -107,5 +107,5 @@ def test_a_reading_session_waits_out_a_hesitation_before_ending_a_sentence():
     cfg = load_config()
     end_silence_ms = cfg["reading_speech"]["end_silence_s"] * 1000
     assert end_silence_ms > cfg["asr"]["hesitation_onset_ms"]
-    assert cfg["reading_speech"]["end_silence_s"] == 5  # as live_mic.passage_end_silence_s
+    assert cfg["reading_speech"]["end_silence_s"] == 3
     assert "reading_speech.end_silence_s" in cfg["provisional"]
