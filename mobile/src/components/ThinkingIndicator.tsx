@@ -25,6 +25,23 @@ function BouncingDot({ delay, color }: { delay: number; color: string }) {
   );
 }
 
+/** The three bouncing dots on their own, for a wait whose words are already on screen. */
+export function ThinkingDots() {
+  const { colors } = useTheme();
+  return (
+    <View
+      testID="thinking-dots"
+      importantForAccessibility="no-hide-descendants"
+      accessibilityElementsHidden
+      style={{ flexDirection: 'row', gap: 12, paddingTop: 16 }}
+    >
+      <BouncingDot delay={0} color={colors.accentLight} />
+      <BouncingDot delay={200} color={colors.accent} />
+      <BouncingDot delay={400} color={colors.accentDeep} />
+    </View>
+  );
+}
+
 /** "Let me think…": shown for the few seconds the models take to answer. No numbers, no spinner. */
 export function ThinkingIndicator({ visible = true }: { visible?: boolean }) {
   const { colors, shadows, radius, edgeWidth } = useTheme();
@@ -49,11 +66,7 @@ export function ThinkingIndicator({ visible = true }: { visible?: boolean }) {
       }}
     >
       <Pip size={72} />
-      <View style={{ flexDirection: 'row', gap: 12, paddingTop: 16 }}>
-        <BouncingDot delay={0} color={colors.accentLight} />
-        <BouncingDot delay={200} color={colors.accent} />
-        <BouncingDot delay={400} color={colors.accentDeep} />
-      </View>
+      <ThinkingDots />
       <AppText variant="title" center>
         {strings.thinking}
       </AppText>

@@ -60,9 +60,10 @@ In a green run the `-rs` summary shows only the opt-in speech-model test as skip
 (`ERIS_MODEL_TESTS=1` runs it locally). Any "Postgres test database not reachable" line means
 the database tests did not run.
 
-## Scripted reading session (test harness, no microphone)
+## Internal dev/debug tool: scripted reading session (no microphone)
 
-From `backend/`, with Postgres up:
+`backend/demo/` is an internal dev/debug tool, not part of the product: the app's reading
+screen is `mobile/src/reading-session/` (SCRUM-186). From `backend/`, with Postgres up:
 
 ```bash
 python -m demo.reading_session                 # wipes + migrates eris_demo, runs, stops
@@ -87,7 +88,7 @@ own just before it (a sound plays to the end); a layout or pacing support from t
 reading on. With the microphone, a retake of the same sentence is that next reading. A
 support chosen after the last sentence has nothing to be shown with; the summary says so.
 
-## Reading aloud on the page: `--web --mic` (SCRUM-149)
+## Reading aloud on the dev/debug page: `--web --mic` (SCRUM-149)
 
 `--web --mic` adds "Read it yourself" (SCRUM-149): the viewer reads each sentence into the
 microphone and the real speech models find the errors. The models run in their own process
@@ -95,6 +96,21 @@ microphone and the real speech models find the errors. The models run in their o
 start. If the system drive is short of space, pass `--model-temp-dir D:\somewhere` (NeMo
 unpacks its checkpoint there). Audio is never stored. The real-model test is opt-in:
 `ERIS_MODEL_TESTS=1 pytest -q backend/tests/test_demo_live_mic.py`.
+
+## The passage a reading session reads (SCRUM-186)
+
+Starting a reading session picks a passage from `../passage_library/` by the learner's
+`passage_level` (1 to 4 map to the library's four levels, in `reading_profiles` order; no level
+yet, or below 1, gives the first; above 4 the last): the first passage of that level the child has
+not read, else the one read longest ago. It is stored on the session (`passage_id`).
+`GET /reading-sessions/{id}/passage` gives its sentences, each with `segment_id` and its word
+tokens (numbered as `eris.pipeline.split_reference` numbers them, with eSpeak NG phones, or
+`null` without eSpeak NG). eSpeak NG runs once per word, so a passage's first lookup takes
+seconds (up to about 25 s); the server looks every passage up in a background thread at startup
+(about two minutes, the API usable meanwhile; `ERIS_WARM_PHONES=0` turns it off, as the tests do),
+and the app waits up to 60 s for this route. Each sentence also has `image_url`, the picture of
+the page it starts on (a sentence running over a page turn takes the first page), served from
+`passage_library/images/` at `/passage-images/`; `null` for a passage without pages.
 
 ## Recorded segments: the speech-model worker (SCRUM-150)
 

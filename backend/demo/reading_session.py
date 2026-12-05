@@ -1,4 +1,5 @@
-"""SCRUM-133: a scripted adaptive reading session, end to end over real HTTP.
+"""SCRUM-133: internal dev/debug tool - a scripted adaptive reading session, end to end over
+real HTTP. Not part of the product (the app's reading screen is mobile/, SCRUM-186).
 
 Not live mic. PASS_001 "The Rat in the Cat" (passage_library/) is read one sentence per
 segment, and each sentence carries the candidate errors the detection pipeline could have
@@ -16,9 +17,9 @@ Run from backend/ (Postgres up: docker compose up -d db):
                                                    # models in their own process (SCRUM-149)
 
 Steps:
-1. Wipe and migrate the demo database (eris_demo, created if missing). Any database whose
+1. Wipe and migrate the tool's own database (eris_demo, created if missing). Any database whose
    name does not contain "demo" is refused before anything is touched.
-2. Add a demo parent and child, and a hand-written skill_profile_snapshots row standing in
+2. Add a test parent and child, and a hand-written skill_profile_snapshots row standing in
    for a finished assessment.
 3. Start uvicorn on that database (refusing a port that is already taken) and wait for /health.
 4. POST /reading-sessions, one POST /reading-sessions/{id}/segments per sentence, then
@@ -71,6 +72,7 @@ from app.db.models import (
     ReadingSegment,
     ReadingSession,
 )
+from app.reading.passages import full_passage_text, split_sentences
 
 BACKEND_DIR = Path(__file__).resolve().parents[1]
 REPO_ROOT = BACKEND_DIR.parent
@@ -132,61 +134,6 @@ def load_passage(passage_id: str = PASSAGE_ID, path: Path = PASSAGE_LIBRARY) -> 
         if passage["passage_id"] == passage_id:
             return passage
     raise LookupError(f"{passage_id} is not in {path}")
-
-
-def full_passage_text(passage: dict[str, Any]) -> str:
-    """The story's full text, in reading order, for sentence splitting.
-
-    SCRUM-142 replaced the single joined-text `text` field with a `pages[]` array (one
-    caption per story page, so the illustration and that page's own text can be shown
-    together). Join the pages back into one string here rather than changing what counts
-    as a "sentence" for the scripted demo errors: this reproduces the old `text` field
-    byte-for-byte (illustration-only pages have an empty caption and are skipped), so
-    `split_sentences()` and the by-sentence-number SCRIPT above are unaffected."""
-    if "pages" in passage:
-        return " ".join(page["text"] for page in passage["pages"] if page["text"])
-    return passage["text"]  # pre-SCRUM-142 flat shape, kept for any caller still on it
-
-
-def split_sentences(passage_text: str) -> list[str]:
-    return [s for s in re.split(r"(?<=[.!?])\s+", passage_text.strip()) if s]
-
-
-def pages_for_sentences(passage: dict[str, Any]) -> list[tuple[int, str] | None]:
-    """SCRUM-145: for each sentence `split_sentences(full_passage_text(passage))` returns, the
-    (page_number, image_file) of the page that sentence STARTS on - so the reading view can
-    show that page's own illustration alongside its own text instead of one static cover image.
-
-    A picture-book sentence sometimes runs across a page turn (e.g. "The rat saw the cat"
-    on one page finishing "and RAN." on the next): full_passage_text() already joins those
-    into one sentence for scripted-error purposes, and this keeps that - the earlier page's
-    illustration is used for the whole sentence, since that is what the child sees as they
-    start reading it.
-
-    None for every sentence of a pre-SCRUM-142 flat passage (no `pages[]` to map to)."""
-    sentences = split_sentences(full_passage_text(passage))
-    pages = passage.get("pages")
-    if not pages:
-        return [None] * len(sentences)
-    bounds: list[tuple[int, int, str]] = []  # (start_offset, page_number, image_file)
-    offset = 0
-    for page in pages:
-        if not page["text"]:
-            continue
-        if bounds:
-            offset += 1  # the " " full_passage_text() joins non-empty pages with
-        bounds.append((offset, page["page_number"], page["image_file"]))
-        offset += len(page["text"])
-    full_text = full_passage_text(passage)
-    result: list[tuple[int, str] | None] = []
-    cursor = 0
-    for sentence in sentences:
-        start = full_text.index(sentence, cursor)
-        cursor = start + len(sentence)
-        page_number, image_file = next(
-            (pn, img) for (page_offset, pn, img) in reversed(bounds) if page_offset <= start)
-        result.append((page_number, image_file))
-    return result
 
 
 WORD = re.compile(r"[A-Za-z']+")
@@ -252,7 +199,7 @@ def build_segments(passage: dict[str, Any],
     ]
 
 
-# --- the demo database ----------------------------------------------------------------------
+# --- the tool's own database ---------------------------------------------------------------
 
 
 def default_database_url() -> str:
@@ -261,7 +208,7 @@ def default_database_url() -> str:
 
 
 def require_demo_database(database_url: str | URL) -> URL:
-    """The wipe below is destructive: only a database named for the demo is ever touched."""
+    """The wipe below is destructive: only a database named for this tool is ever touched."""
     url = make_url(database_url)
     name = url.database or ""
     if "demo" not in name:
@@ -272,7 +219,7 @@ def require_demo_database(database_url: str | URL) -> URL:
 
 
 def reset_demo_database(database_url: str | URL) -> Engine:
-    """Create the demo database if missing, empty it and migrate it to head."""
+    """Create the tool's database if missing, empty it and migrate it to head."""
     url = require_demo_database(database_url)
     admin = create_engine(url.set(database="postgres"), poolclass=NullPool,
                           isolation_level="AUTOCOMMIT")
@@ -298,7 +245,7 @@ def reset_demo_database(database_url: str | URL) -> Engine:
 
 
 def seed_demo_child(engine: Engine, skills: dict[str, Any] = DEMO_SKILLS) -> int:
-    """A demo parent and child, plus the skill_profile_snapshots row a finished assessment
+    """A test parent and child, plus the skill_profile_snapshots row a finished assessment
     would have written (nothing writes one yet, so it is inserted by hand)."""
     with engine.begin() as conn:
         parent = conn.execute(text(
@@ -324,7 +271,7 @@ def seed_demo_child(engine: Engine, skills: dict[str, Any] = DEMO_SKILLS) -> int
 
 
 def find_demo_child(db: Session) -> int | None:
-    """The child seed_demo_child() added, found by the demo parent's email."""
+    """The child seed_demo_child() added, found by the test parent's email."""
     return db.scalar(select(Child.id).join(Parent, Child.parent_id == Parent.id)
                      .where(Parent.email == DEMO_PARENT_EMAIL).order_by(Child.id))
 
@@ -339,7 +286,7 @@ def _require_free_port(port: int) -> None:
             probe.bind(("127.0.0.1", port))
         except OSError:
             raise RuntimeError(
-                f"Port {port} is already in use (a demo server left running?). Stop it, "
+                f"Port {port} is already in use (a dev/debug server left running?). Stop it, "
                 "or pass --port."
             ) from None
 
@@ -348,8 +295,8 @@ def _require_free_port(port: int) -> None:
 def demo_server(database_url: str | URL, port: int = DEFAULT_PORT,
                 startup_timeout: float = 30.0, app_target: str = "app.main:app",
                 asr_url: str | None = None) -> Iterator[str]:
-    """uvicorn serving app_target on the demo database; yields its base URL. asr_url is the
-    speech-model worker for the demo page's mic mode (None: mic mode off)."""
+    """uvicorn serving app_target on the tool's database; yields its base URL. asr_url is the
+    speech-model worker for the dev/debug page's mic mode (None: mic mode off)."""
     url = require_demo_database(database_url)
     _require_free_port(port)
     env = {**os.environ, "DATABASE_URL": url.render_as_string(hide_password=False)}
@@ -523,7 +470,7 @@ def _serve_until_interrupted() -> None:
 @contextmanager
 def web_demo(database_url: str | URL, port: int = DEFAULT_PORT,
              asr_url: str | None = None) -> Iterator[str]:
-    """A wiped and seeded demo database, and the demo app (the real API plus the page at
+    """A wiped and seeded database, and the dev/debug app (the real API plus the page at
     /demo/) serving it. The browser drives the session; nothing is submitted here."""
     engine = reset_demo_database(database_url)
     try:
@@ -609,7 +556,7 @@ def serve_web(database_url: str | URL, port: int = DEFAULT_PORT,
                                                      temp_dir=model_temp_dir))
         base_url = stack.enter_context(web_demo(database_url, port, asr_url=asr_url))
         mode = " - Read it yourself is on" if mic else ""
-        out(f"Demo database reset and seeded. Open {base_url}/demo/{mode} (Ctrl+C to stop).")
+        out(f"Dev/debug database reset and seeded. Open {base_url}/demo/{mode} (Ctrl+C to stop).")
         _serve_until_interrupted()
 
 
@@ -687,7 +634,7 @@ def print_report(run: DemoRun, passage: dict[str, Any],
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--database-url", default=default_database_url(),
-                        help=f"demo database; wiped every run (default: {DEMO_DATABASE} on "
+                        help=f"the tool's database; wiped every run (default: {DEMO_DATABASE} on "
                              "the DATABASE_URL server). Its name must contain 'demo'.")
     parser.add_argument("--port", type=int, default=DEFAULT_PORT)
     mode = parser.add_mutually_exclusive_group()
@@ -718,11 +665,11 @@ def main(argv: list[str] | None = None) -> int:
         else:
             run_demo(args.database_url, args.port, keep_serving=args.keep_serving)
     except (ValueError, RuntimeError) as error:
-        print(f"demo failed: {error}", file=sys.stderr)
+        print(f"dev/debug tool failed: {error}", file=sys.stderr)
         return 1
     except OperationalError as error:
-        print(f"demo failed: Postgres not reachable - is `docker compose up -d db` running?\n"
-              f"{error}", file=sys.stderr)
+        print("dev/debug tool failed: Postgres not reachable - is `docker compose up -d db` "
+              f"running?\n{error}", file=sys.stderr)
         return 1
     return 0
 

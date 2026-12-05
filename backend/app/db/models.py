@@ -339,6 +339,9 @@ class ReadingSession(Base):
     # InterventionController.snapshot(): {"version", "settings", "state"}. The settings
     # are the ones the session started with, so a resumed session keeps them.
     controller_state_json: Mapped[dict[str, Any]] = mapped_column(JSONB)
+    # The passage library id the session reads (SCRUM-186, app/reading/passages.py); None only
+    # for sessions from before it was stored, until their passage is first asked for.
+    passage_id: Mapped[str | None] = mapped_column(String(32))
 
 
 class LearnerInterventionState(Base):

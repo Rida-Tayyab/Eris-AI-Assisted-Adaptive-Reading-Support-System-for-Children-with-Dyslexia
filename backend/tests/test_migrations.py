@@ -69,7 +69,7 @@ EXPECTED_COLUMNS = {
                          "updated_at"},
     # SCRUM-129 (migration 0003) and SCRUM-131 (migration 0004).
     "reading_sessions": {"id", "child_id", "started_at", "ended_at", "status",
-                         "config_version", "controller_state_json"},
+                         "config_version", "controller_state_json", "passage_id"},
     "learner_intervention_states": {"child_id", "skill_profile_json", "error_profile_json",
                                     "updated_at"},
     "effectiveness_cells": {"id", "child_id", "error_type", "intervention_id", "q_value",

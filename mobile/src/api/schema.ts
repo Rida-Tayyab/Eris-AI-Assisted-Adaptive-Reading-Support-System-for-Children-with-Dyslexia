@@ -171,6 +171,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/reading-sessions/{reading_session_id}/passage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Passage
+         * @description The passage the session reads, sentence by sentence, each with its words (numbered as
+         *     the speech pipeline numbers them) and their phones.
+         */
+        get: operations["passage_reading_sessions__reading_session_id__passage_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/reading-sessions/{reading_session_id}/segments": {
         parameters: {
             query?: never;
@@ -639,6 +660,28 @@ export interface components {
             /** @description The next step when passed; null when too quiet. */
             next: components["schemas"]["StepOut"] | null;
         };
+        /** PassageSentence */
+        PassageSentence: {
+            /** Number */
+            number: number;
+            /** Segment Id */
+            segment_id: string;
+            /** Text */
+            text: string;
+            /** Tokens */
+            tokens: components["schemas"]["PassageToken"][];
+            /** Image Url */
+            image_url: string | null;
+        };
+        /** PassageToken */
+        PassageToken: {
+            /** Text */
+            text: string;
+            /** Word Index */
+            word_index: number | null;
+            /** Phones */
+            phones: string[] | null;
+        };
         /** ProgressOut */
         ProgressOut: {
             /** Stage */
@@ -676,6 +719,19 @@ export interface components {
              * @enum {string}
              */
             activity_type: "sound_and_word_practice" | "word_and_sentence_reading" | "short_text_reading" | "passage_reading" | "extended_reading";
+        };
+        /** ReadingPassage */
+        ReadingPassage: {
+            /** Reading Session Id */
+            reading_session_id: number;
+            /** Passage Id */
+            passage_id: string;
+            /** Title */
+            title: string;
+            /** Level */
+            level: string;
+            /** Sentences */
+            sentences: components["schemas"]["PassageSentence"][];
         };
         /** ReadingSessionClosed */
         ReadingSessionClosed: {
@@ -724,6 +780,8 @@ export interface components {
              * @enum {string}
              */
             learner_state_source: "assessment" | "saved";
+            /** Passage Id */
+            passage_id: string;
         };
         /**
          * ResponseBody
@@ -1404,6 +1462,44 @@ export interface operations {
             };
             /** @description detail.code is `assessment_required` (no finished assessment yet) or `session_in_progress` (detail.reading_session_id is the open session to continue). */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    passage_reading_sessions__reading_session_id__passage_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                reading_session_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReadingPassage"];
+                };
+            };
+            /** @description No reading session with this id. */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
