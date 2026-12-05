@@ -1,10 +1,12 @@
 // The mic level, measured on the device: when a sentence is over, and which word the reader is
 // on. None of this reaches the speech models and none of it judges the reading.
 //
-// These are capture and display settings (when the mic stops listening, where the highlight
-// sits), not decision thresholds, so they live here and not in assessment_config.json, whose
-// rule covers decisions about a child's reading. They are estimates until tried with children's
-// voices.
+// The quiet that ends a sentence comes from assessment_config.json (reading_speech.end_silence_s):
+// it has to outlast a hesitation (asr.hesitation_onset_ms), or a pause to work out a word would
+// end the recording instead of being heard as part of it. The rest are capture and display
+// settings (what counts as voice, where the highlight sits), not decision thresholds, so they live
+// here. All are estimates until tried with children's voices.
+import { END_SILENCE_S } from '../api/limits';
 
 /**
  * Levels are the RMS of the mic signal (floats in [-1, 1]) over one window of `windowMs`.
@@ -17,7 +19,7 @@ export const SILENCE = {
   speechLevel: 0.03,
   quietLevel: 0.015,
   speechMs: 250,
-  quietMs: 1000,
+  quietMs: END_SILENCE_S * 1000,
 };
 
 /** The highlight moves on when the voice starts again after a gap of at least `gapMs`. */

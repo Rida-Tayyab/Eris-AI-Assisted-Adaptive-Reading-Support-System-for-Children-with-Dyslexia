@@ -22,9 +22,10 @@ to `/reading-session/<reading session id>`.
 2. Each sentence is shown as a picture-book page: its page's picture (`image_url`, from the
    backend; none if it has none or it cannot be loaded) as big as the screen allows, the sentence
    in Lexend under it, and a slim bar on top (progress, "Hear it again", "I'm listening…"). It is
-   listened to at once. The take ends by itself after the reader's
-   pause (`src/audio/levels.ts`), then `POST /reading-sessions/{id}/segments/listen` with the
-   sentence's own `segment_id`.
+   listened to at once. The take ends by itself after `reading_speech.end_silence_s` (5 s) of quiet
+   once the reader has spoken (`src/audio/levels.ts`). That is longer than a hesitation
+   (`asr.hesitation_onset_ms`, 2 s), so a pause on a hard word is recorded, not cut off. Then
+   `POST /reading-sessions/{id}/segments/listen` with the sentence's own `segment_id`.
 3. A few kind words ("Nice, let's keep going!"), then the next sentence. Nothing on screen says how
    a sentence was read.
 4. After the last sentence, `POST /reading-sessions/{id}/close`, then "You read the whole story!".

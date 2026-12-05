@@ -1,5 +1,6 @@
 // The recorder: WAV encoding, the pause that ends a take, the word the voice is on, and the web
 // recorder itself against stand-ins for the browser's audio objects.
+import { asr, reading_speech } from '../../backend/assessment_config.json';
 import { createSilenceDetector, createWordFollower, rms, SILENCE } from '../src/audio/levels';
 import { startRecording as startOnPhone } from '../src/audio/recorder';
 import { startRecording } from '../src/audio/recorder.web';
@@ -79,10 +80,19 @@ describe('the pause that ends a take', () => {
   const QUIET = 0;
   const BETWEEN = (SILENCE.speechLevel + SILENCE.quietLevel) / 2;
 
-  test('speech, then a quiet second: the take is over', () => {
-    const at = run([...windows(500, SPEECH), ...windows(1500, QUIET)]);
+  test('speech, then the closing quiet from the config: the take is over', () => {
+    const at = run([...windows(500, SPEECH), ...windows(SILENCE.quietMs + 500, QUIET)]);
 
+    expect(SILENCE.quietMs).toBe(reading_speech.end_silence_s * 1000);
     expect(at).toBe(500 + SILENCE.quietMs);
+  });
+
+  test('a hesitation on a hard word does not end the sentence: the rest is still heard', () => {
+    // A pause just past the point where it counts as a hesitation, then the reading goes on.
+    const hesitation = asr.hesitation_onset_ms + 500;
+    const levels = [...windows(500, SPEECH), ...windows(hesitation, QUIET), ...windows(500, SPEECH)];
+
+    expect(run(levels)).toBeNull();
   });
 
   test('silence alone never ends a take: there is nothing to send', () => {
