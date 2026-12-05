@@ -218,6 +218,7 @@ _ERRORS = {
     service.ContentExhausted: status.HTTP_409_CONFLICT,
     service.ConfigChanged: status.HTTP_409_CONFLICT,
     service.SessionInProgress: status.HTTP_409_CONFLICT,
+    service.AssessmentDone: status.HTTP_409_CONFLICT,
     service.MicCheckNotDue: status.HTTP_409_CONFLICT,
     service.InvalidResponse: 422,
     service.NotASpeechItem: 422,
@@ -316,12 +317,18 @@ DB = Annotated[Session, Depends(get_db)]
     responses={
         404: _ERROR_DOCS[404],
         409: {"description": "detail.code is `session_in_progress`: the child already has an "
-                             "assessment in progress (detail.session_id). Finish it first."},
+                             "assessment in progress (detail.session_id); resume it with "
+                             "next-item. Or `assessment_done`: the child has already been "
+                             "placed by an assessment (detail.session_id is that one); it runs "
+                             "once per child, and reading sessions carry on from it."},
     },
 )
 def start(body: StartSession, db: DB) -> SessionStarted:
-    """Start an assessment. The first step is the mic check, then the practice item. A child
-    has at most one assessment in progress."""
+    """Start a child's assessment. The first step is the mic check, then the practice item.
+    The assessment runs once per child: a child it has placed gets 409 `assessment_done`. A
+    child has at most one assessment in progress, and an unfinished one is resumed (409
+    `session_in_progress` with its id), not started again. One that placed nobody (insufficient
+    data, or finished early) lets a new one start."""
     try:
         session, step = service.start_session(db, body.child_id)
     except service.AssessmentError as exc:
