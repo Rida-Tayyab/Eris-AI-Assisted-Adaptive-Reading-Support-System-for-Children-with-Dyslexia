@@ -34,12 +34,12 @@ export async function send(request: Request): Promise<Reply> {
         if (status === 'too_quiet') return { id, type: 'notHeard' };
         // Only "passed" with its next step gets past the mic check.
         if (status !== 'passed') throw badReply();
-        return { id, type: 'micPassed', next: usableStep(next) };
+        return { id, type: 'stored', next: usableStep(next) };
       }
       case 'listen': {
         const { status, next } = await api.listen(request.sessionId, request.body);
         if (status === 'move_closer') return { id, type: 'notHeard' };
-        return next ? { id, type: 'step', step: next } : { id, type: 'stored' };
+        return { id, type: 'stored', next: next ? usableStep(next) : undefined };
       }
       case 'tap':
         await api.submitTap(request.sessionId, request.body);
@@ -62,7 +62,7 @@ export type Actions = {
   micCheck: () => void;
   listen: () => void;
   tap: (chosen_option: string, response_time_ms?: number) => void;
-  /** Moves on from a passed mic check. */
+  /** Moves on from a passed mic check or a stored spoken answer. */
   carryOn: () => void;
 };
 
@@ -95,7 +95,7 @@ export function useAssessment(childId: number) {
     stepNo,
     busy: request !== null,
     notHeard: state.notHeard,
-    micPassed: state.afterMicCheck !== null,
+    stored: state.stored !== null,
     actions,
     retry,
   };

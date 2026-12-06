@@ -29,7 +29,7 @@ export function Card({ children }: { children: ReactNode }) {
   );
 }
 
-/** A start button, then "I'm listening". For speech and passages a stand-in until FE-7 and FE-9. */
+/** A start button, then "I'm listening". For the passage a stand-in until FE-9. */
 export function StartListening({ busy, onStart }: { busy: boolean; onStart: () => void }) {
   return busy ? <ListeningIndicator /> : <BigButton label={strings.assessment.start} onPress={onStart} />;
 }

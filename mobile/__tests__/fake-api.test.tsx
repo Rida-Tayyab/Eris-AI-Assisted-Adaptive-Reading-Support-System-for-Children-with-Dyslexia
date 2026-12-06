@@ -1,9 +1,11 @@
 // With the fake API on, a whole assessment runs with no backend.
-import { fireEvent, render, screen } from '@testing-library/react-native';
+import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import * as Speech from 'expo-speech';
 
 import HomeScreen from '../app/index';
 import { FAKE_STEPS } from '../src/api/fake';
 import { Assessment } from '../src/assessment/Assessment';
+import { GREAT_PAUSE_MS } from '../src/assessment/screens/SpeechScreen';
 import { MIC_PASSED_PAUSE_MS } from '../src/assessment/screens/MicCheckScreen';
 import { strings } from '../src/strings';
 
@@ -36,9 +38,22 @@ test('the home screen opens a sample assessment', async () => {
 
 /** Waits for the screen and its words, then answers by pressing `button`. */
 async function pass(name: string, words: unknown, button: string) {
-  expect(await screen.findByText(String(words))).toBeTruthy();
-  expect(screen.getByTestId(`screen-${name}`)).toBeTruthy();
+  await shows(name, words);
   await fireEvent.press(screen.getByText(button));
+}
+
+async function shows(name: string, words: unknown) {
+  // A spoken word stays up for a moment ("Great!") before the next screen.
+  const found = await screen.findByText(String(words), {}, { timeout: GREAT_PAUSE_MS * 3 });
+  expect(found).toBeTruthy();
+  expect(screen.getByTestId(`screen-${name}`)).toBeTruthy();
+}
+
+/** A spoken word needs no button: once it has been read out, the app listens. */
+async function say(words: unknown) {
+  await shows('speech', words);
+  const [, options] = jest.mocked(Speech.speak).mock.calls.at(-1)!;
+  await act(async () => (options as { onDone: () => void }).onDone());
 }
 
 test('a full run reaches the result screen, also after closing the app part-way', async () => {
@@ -63,12 +78,12 @@ test('a full run reaches the result screen, also after closing the app part-way'
   // Opened again: the same session carries on at the practice item, not at the mic check.
   await render(<Assessment childId={1} />);
   expect(await screen.findByText(strings.assessment.practice)).toBeTruthy();
-  await pass('speech', practice.instruction, start);
+  await say(practice.instruction);
   await pass('tap', tap.instruction, '3');
   await pass('tap', choice.instruction, 'm');
-  await pass('speech', nonword.instruction, start);
+  await say(nonword.instruction);
   await pass('passage', readStory, start);
   await pass('question', question.question, 'On a log');
   expect(await screen.findByText(strings.assessment.done)).toBeTruthy();
   expect(globalThis.fetch).not.toHaveBeenCalled();
-});
+}, 15000);
