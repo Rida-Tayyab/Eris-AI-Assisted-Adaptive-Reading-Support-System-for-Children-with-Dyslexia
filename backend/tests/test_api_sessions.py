@@ -164,23 +164,97 @@ def test_every_stage_serves_exactly_its_planned_items(seeded, api, child, scenar
     assert d["assessment_outcome"] in ("completed", "stopped_at_gate")
 
 
-# --- Every finished assessment places the child ---------------------------------------------------
+# --- The assessment runs once per child (ASM-10) -------------------------------------------------
 
 
-def test_a_later_assessment_replaces_the_learner_profile(seeded, api, child):
-    """Every finished assessment that heard speech places the child: the learner profile
-    follows the latest one."""
-    first = sim.run_session(api, child, sim.SCENARIOS["stage4_fail"])
+def _profile_row(seeded, child: int) -> list[dict]:
+    return _rows(seeded, "SELECT * FROM learner_profiles WHERE child_id = :c", c=child)
+
+
+def test_a_finished_assessment_cannot_be_started_again(seeded, api, child):
+    out = sim.run_session(api, child, sim.SCENARIOS["stage4_fail"])
+    before = _profile_row(seeded, child)
+
+    again = api.post("/sessions", json={"child_id": child})
+
+    assert again.status_code == 409
+    assert again.json()["detail"]["code"] == "assessment_done"
+    assert again.json()["detail"]["session_id"] == out["session_id"]
+    # Nothing was opened and the placement stands.
+    sessions = _rows(seeded, "SELECT id FROM assessment_sessions WHERE child_id = :c", c=child)
+    assert [s["id"] for s in sessions] == [out["session_id"]]
+    assert _profile_row(seeded, child) == before
+
+
+@pytest.mark.parametrize("scenario", ["stage1_fail", "independent_good"])
+def test_the_learner_profile_is_written_once(seeded, api, child, scenario):
+    out = sim.run_session(api, child, sim.SCENARIOS[scenario])
+    profile = out["result"]["learner_profile"]
+    assert profile["assessments_completed"] == 1
+    assert profile["previous_reading_profile"] is None
+    assert profile["reading_profile_since"] == profile["last_assessed_at"]
+    rows = _profile_row(seeded, child)
+    assert len(rows) == 1 and rows[0]["last_session_id"] == out["session_id"]
+    assert rows[0]["profile_json"] == profile
+
+
+def test_an_assessment_that_placed_nobody_lets_a_new_one_start(seeded, api, child):
+    """No speech at all (a microphone problem) places nobody: the child can be assessed again,
+    and reading sessions still wait for that assessment. The two answers never disagree."""
+    sim.run_session(api, child, sim.SCENARIOS["no_response"])
+    reading = api.post("/reading-sessions", json={"child_id": child})
+    assert reading.status_code == 409
+    assert reading.json()["detail"]["code"] == "assessment_required"
+
     out = sim.run_session(api, child, sim.SCENARIOS["stage3_fail"])
-    kinds = [s["kind"] for s in out["steps"]]
-    assert (kinds.count("mic_check"), kinds.count("practice")) == (1, 1)
-    result = out["result"]
-    assert result["decision"]["assessment_outcome"] == "stopped_at_gate"
-    assert result["learner_profile_updated"] is True
-    assert result["learner_profile"]["reading_profile"] == "developing_reader"
-    assert result["learner_profile"]["previous_reading_profile"] == "growing_fluency"
-    after = _rows(seeded, "SELECT * FROM learner_profiles WHERE child_id = :c", c=child)
-    assert after[0]["last_session_id"] == out["session_id"] != first["session_id"]
+
+    assert out["result"]["learner_profile"]["assessments_completed"] == 1
+    assert api.post("/sessions", json={"child_id": child}).json()["detail"]["code"] == (
+        "assessment_done"
+    )
+    assert api.post("/reading-sessions", json={"child_id": child}).status_code == 201
+
+
+def test_a_session_stopped_halfway_is_resumed_not_started_again(seeded, child):
+    script = sim.SCENARIOS["independent_needs_support"]
+    with _client(seeded) as client:
+        part = sim.run_session(client, child, script, stop_after=20)
+        stopped_at = client.get(f"/sessions/{part['session_id']}/next-item").json()
+
+    with _client(seeded) as client:  # the app is opened again: it starts, and is sent back
+        again = client.post("/sessions", json={"child_id": child})
+        assert again.status_code == 409
+        assert again.json()["detail"] == {
+            "code": "session_in_progress",
+            "message": again.json()["detail"]["message"],
+            "session_id": part["session_id"],
+        }
+        resumed = client.get(f"/sessions/{part['session_id']}/next-item").json()
+        assert resumed == stopped_at and resumed["kind"] != "mic_check"
+        rest = sim.run_session(client, child, part["remaining"], session_id=part["session_id"])
+
+    with _client(seeded) as client:
+        straight = sim.run_session(client, _new_child(seeded), script)
+    assert rest["result"]["decision"] == straight["result"]["decision"]
+    sessions = _rows(seeded, "SELECT id FROM assessment_sessions WHERE child_id = :c", c=child)
+    assert [s["id"] for s in sessions] == [part["session_id"]]
+
+
+def test_a_session_open_from_before_the_rule_does_not_replace_the_profile(seeded, api, child):
+    """A session started before ASM-10, for a child another assessment has since placed, is
+    closed without a decision and the learner profile stays as it was."""
+    from tests.reading_helpers import SKILLS, add_assessment
+
+    started = _start(api, child)
+    add_assessment(seeded, child, SKILLS)  # placed by another assessment meanwhile
+    before = _profile_row(seeded, child)
+
+    finished = api.post(f"/sessions/{started['session_id']}/finish")
+
+    assert finished.status_code == 200, finished.text
+    assert finished.json()["status"] == "stopped_early"
+    assert finished.json()["learner_profile_updated"] is False
+    assert _profile_row(seeded, child) == before
 
 
 # --- Every answer is scored ---------------------------------------------------------------------
@@ -499,7 +573,6 @@ def test_finish_closes_a_session_the_content_bank_cannot_continue(monkeypatch, s
 
 
 def test_finish_closes_a_session_whose_rules_changed(monkeypatch, seeded, api, child):
-    first = sim.run_session(api, child, sim.SCENARIOS["stage4_fail"])
     started = _start(api, child)
     sid = started["session_id"]
     _pass_mic(api, sid)
@@ -509,7 +582,7 @@ def test_finish_closes_a_session_whose_rules_changed(monkeypatch, seeded, api, c
     finished = api.post(f"/sessions/{sid}/finish")
     assert finished.status_code == 200, finished.text
     assert finished.json()["status"] == "stopped_early"
-    assert finished.json()["learner_profile"] == first["result"]["learner_profile"]
+    assert finished.json()["learner_profile"] is None  # nobody placed
     assert finished.json()["learner_profile_updated"] is False
 
 
@@ -604,15 +677,14 @@ def test_a_finished_assessment_lets_reading_sessions_start(api, child):
     assert api.post("/reading-sessions", json={"child_id": child}).status_code == 201
 
 
-def test_reading_sessions_are_seeded_from_the_latest_assessment(seeded, api, child):
+def test_reading_sessions_are_seeded_from_the_assessment(seeded, api, child):
     from app.interventions.persistence import load_learner
 
-    sim.run_session(api, child, sim.SCENARIOS["stage4_fail"])  # blending 1.0
-    latest = sim.run_session(api, child, {**sim.SCENARIOS["stage2_fail"], "1A": "cn"})
+    placed = sim.run_session(api, child, {**sim.SCENARIOS["stage2_fail"], "1A": "cn"})
     assert api.post("/reading-sessions", json={"child_id": child}).status_code == 201
     with Session(seeded) as db:
         state, _ = load_learner(db, child)
-    skills = latest["result"]["skill_profile"]["skills"]
+    skills = placed["result"]["skill_profile"]["skills"]
     assert state["skill_profile"]["blending"] == skills["blending"]["score"] == 0.5
     assert state["skill_profile"]["sight_word"] == skills["sight_word"]["score"]
 
@@ -628,10 +700,11 @@ def _keys(value) -> set[str]:
     return set()
 
 
-def test_no_item_payload_carries_an_answer(api, child):
+def test_no_item_payload_carries_an_answer(seeded, api):
     key = sim.AnswerKey()
     for scenario in ("independent_good", "stage1_fail"):
-        out = sim.run_session(api, child, sim.SCENARIOS[scenario])
+        # A child is assessed once (ASM-10): each run is a different child.
+        out = sim.run_session(api, _new_child(seeded), sim.SCENARIOS[scenario])
         for step in out["steps"]:
             item = step.get("item")
             if not item:

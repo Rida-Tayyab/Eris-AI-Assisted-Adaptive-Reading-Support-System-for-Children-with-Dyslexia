@@ -13,6 +13,8 @@ export const en = {
     back: 'Go back',
     start: 'Start',
     readStory: 'Read the story out loud.',
+    nonword: 'This is a silly made-up word.',
+    micHeard: 'We can hear you!',
     done: 'You did it!',
   },
   home: {
@@ -87,12 +89,14 @@ export const en = {
   },
   feedback: {
     neutral: "Nice, let's keep going!",
+    // After every spoken answer, whatever it was.
+    great: 'Great!',
   },
   listening: "I'm listening…",
   thinking: 'Let me think…',
   moveCloser: {
     title: "Let's get a bit closer",
-    message: 'Move a little closer to the screen so I can hear you.',
+    message: 'Move a little closer and try again.',
   },
   tryAgain: {
     title: 'One more time?',

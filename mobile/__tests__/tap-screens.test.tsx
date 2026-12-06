@@ -1,11 +1,12 @@
 // The tapped items (FE-8): each screen shows the options it was sent, sends the right
 // chosen_option, then shows the next item. And the two items said aloud (1B, 1C).
-import { fireEvent, render, screen } from '@testing-library/react-native';
+import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import * as Speech from 'expo-speech';
 import { StyleSheet } from 'react-native';
 
 import type { Step } from '../src/api/client';
 import { Assessment } from '../src/assessment/Assessment';
-import { strings } from '../src/strings';
+import { GREAT_PAUSE_MS } from '../src/assessment/screens/SpeechScreen';
 import { minimumSize, touchTarget } from '../src/theme/tokens';
 
 jest.mock('expo-speech', () => ({ speak: jest.fn(), stop: jest.fn() }));
@@ -15,6 +16,7 @@ const realFetch = globalThis.fetch;
 
 beforeEach(() => {
   fetchMock.mockReset();
+  jest.mocked(Speech.speak).mockReset();
   globalThis.fetch = fetchMock;
 });
 
@@ -118,9 +120,12 @@ async function expectListened(step: Step, shown: string) {
 
   expect(styleOf(screen.getByText(shown)).fontSize).toBeGreaterThanOrEqual(minimumSize.letter);
   expect(screen.getByText(String(step.item!.prompt.instruction))).toBeTruthy();
-  await fireEvent.press(screen.getByText(strings.assessment.start));
+  // Once the item has been read out, the app listens by itself.
+  const [, options] = jest.mocked(Speech.speak).mock.calls.at(-1)!;
+  await act(async () => (options as { onDone: () => void }).onDone());
 
-  expect(await screen.findByText('The next one.')).toBeTruthy();
+  // A stored answer shows "Great!" for a moment first.
+  expect(await screen.findByText('The next one.', {}, { timeout: GREAT_PAUSE_MS * 3 })).toBeTruthy();
   const [, init] = fetchMock.mock.calls.find(([url]) => String(url).endsWith('/sessions/5/listen'))!;
   const { item_id, target } = step.item!;
   expect(JSON.parse(init.body)).toEqual({ item_id, target });

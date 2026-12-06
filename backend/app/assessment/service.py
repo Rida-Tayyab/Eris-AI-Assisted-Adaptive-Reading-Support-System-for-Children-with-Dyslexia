@@ -21,6 +21,12 @@ and each spoken item or passage is heard and stored here, never sent by the clie
 in assessment_sessions.listen_state_json, as nothing lives in memory); the second is stored as
 wrong with reason no_response.
 
+The assessment places a child once (ASM-10, see app/assessment/placement.py): a placed child
+cannot start another one (assessment_done), and the learner profile is written once, by the
+finish that places the child. An unfinished assessment is resumed, not restarted
+(session_in_progress carries its id). Insufficient data or an early stop places nobody, so the
+child may start again.
+
 Only word-level results and metrics are stored, never audio.
 """
 from collections.abc import Mapping, Sequence
@@ -31,6 +37,7 @@ from typing import Any
 from sqlalchemy import null, select
 from sqlalchemy.orm import Session
 
+from app.assessment.placement import placed_profile
 from app.assessment.profile_builder import (
     AssessmentEvidence,
     ChildInfo,
@@ -40,7 +47,6 @@ from app.assessment.profile_builder import (
     build_profiles,
 )
 from app.assessment.profile_models import AssessmentProfiles
-from app.assessment.profile_models import LearnerProfile as LearnerProfileModel
 from app.assessment.scoring import (
     ItemPool,
     ItemResult,
@@ -150,6 +156,14 @@ class SessionInProgress(AssessmentError):
     """The child already has an assessment in progress (detail.session_id)."""
 
     code = "session_in_progress"
+
+
+class AssessmentDone(AssessmentError):
+    """The child has already been placed by an assessment (detail.session_id is the one that
+    placed them). The assessment runs once per child; later level changes come from reading
+    sessions (ASM-10)."""
+
+    code = "assessment_done"
 
 
 class NotASpeechItem(AssessmentError):
@@ -712,13 +726,19 @@ def _advance(db: Session, loaded: _Loaded) -> Step:
 
 
 def start_session(db: Session, child_id: int) -> tuple[AssessmentSession, Step]:
-    """One assessment in progress per child: an abandoned one must be finished (it then stops
-    early) before a new one starts, so an older session can never be finished after a newer
-    one and overwrite its learner profile. The child row is locked for the check, so two
-    simultaneous requests cannot both open one."""
+    """The assessment runs once per child (ASM-10): a child it has placed gets AssessmentDone.
+    One assessment in progress per child: SessionInProgress carries its id so the app resumes
+    it, and an abandoned one must be finished (it then stops early) before a new one starts.
+    The child row is locked for the checks, so two simultaneous requests cannot both open one."""
     child = db.scalars(select(Child).where(Child.id == child_id).with_for_update()).first()
     if child is None:
         raise ChildNotFound(f"No child {child_id}.")
+    placed = placed_profile(db, child.id)
+    if placed is not None:
+        raise AssessmentDone(
+            "This child has already been assessed; reading sessions carry on from here.",
+            session_id=placed.last_session_id,
+        )
     open_session = db.scalars(
         select(AssessmentSession.id).where(
             AssessmentSession.child_id == child.id, AssessmentSession.status == IN_PROGRESS
@@ -1163,12 +1183,10 @@ def _store_profiles(db: Session, loaded: _Loaded, decision: Decision) -> Assessm
     db.add_all([skill_row, error_row])
     db.flush()
 
+    # Only an unplaced child gets here (finish_session), so this is the child's one and only
+    # learner profile: no previous one to follow, and assessments_completed is 1 (ASM-10).
     learner_row = db.get(LearnerProfile, child.id, with_for_update=True)
-    previous = (
-        LearnerProfileModel.model_validate(learner_row.profile_json)
-        if learner_row is not None and learner_row.profile_json
-        else None
-    )
+    previous = None
     profiles = build_profiles(
         decision,
         _evidence(loaded),
@@ -1230,7 +1248,10 @@ def finish_session(db: Session, session_id: int) -> SessionResult:
     if loaded.session.status != IN_PROGRESS:
         raise SessionFinished("This assessment session has already finished.")
     decision = None
-    if loaded.session.config_version == loaded.cfg["config_version"]:
+    # The learner profile is written once (ASM-10). A session started before that rule, for a
+    # child another assessment has since placed, is closed without touching the profile.
+    already_placed = placed_profile(db, loaded.session.child_id, lock=True) is not None
+    if not already_placed and loaded.session.config_version == loaded.cfg["config_version"]:
         try:
             step = _advance(db, loaded)
         except ContentExhausted:

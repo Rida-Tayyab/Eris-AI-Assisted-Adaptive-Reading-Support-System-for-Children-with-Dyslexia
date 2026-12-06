@@ -1,7 +1,13 @@
-import { child_setup, reading_speech, stage4 } from '../../backend/assessment_config.json';
+import { child_setup, live_mic, reading_speech, stage4 } from '../../backend/assessment_config.json';
 import * as api from '../src/api/client';
 import { API_URL, REQUEST_TIMEOUT_MS } from '../src/api/config';
-import { END_SILENCE_S, GRADES, LISTEN_TIMEOUT_S, MAX_CHILD_AGE_YEARS } from '../src/api/limits';
+import {
+  END_SILENCE_S,
+  GRADES,
+  ITEM_MIC_OPEN_S,
+  LISTEN_TIMEOUT_S,
+  MAX_CHILD_AGE_YEARS,
+} from '../src/api/limits';
 
 const fetchMock = jest.fn();
 const realFetch = globalThis.fetch;
@@ -129,6 +135,15 @@ test('listen waits for the server to record and score, other calls do not', asyn
   await jest.advanceTimersByTimeAsync(api.LISTEN_TIMEOUT_MS);
   expect(slow).toHaveBeenCalledWith(expect.objectContaining({ code: 'timeout' }));
   expect(slowReading).toHaveBeenCalledWith(expect.objectContaining({ code: 'timeout' }));
+});
+
+test('the listening times are the ones in the backend config', () => {
+  // Fails when limits.ts is stale: run `npm run gen:api`.
+  const { no_speech_timeout_s, max_item_s, max_passage_s, passage_end_silence_s } = live_mic;
+  expect(ITEM_MIC_OPEN_S).toBe(no_speech_timeout_s + max_item_s);
+  expect(LISTEN_TIMEOUT_S).toBe(
+    no_speech_timeout_s + max_passage_s + passage_end_silence_s + reading_speech.worker_timeout_s,
+  );
 });
 
 test('the passage waits for the server to look its phones up, other calls do not', async () => {
