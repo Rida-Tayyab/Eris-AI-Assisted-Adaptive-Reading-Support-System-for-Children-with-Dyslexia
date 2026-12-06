@@ -82,7 +82,12 @@ from .prioritization import (
     validate_priority_weights,
 )
 from .settings import intervention_settings
-from .types import OUTCOME_INCONCLUSIVE, OUTCOME_SESSION_ENDED, UNRESOLVED_OUTCOMES
+from .types import (
+    OUTCOME_INCONCLUSIVE,
+    OUTCOME_PENDING,
+    OUTCOME_SESSION_ENDED,
+    UNRESOLVED_OUTCOMES,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -106,6 +111,11 @@ _RELIABILITY_RANK = {"low": 0, "candidate": 1, "medium": 2, "high": 3}
 # InterventionController.snapshot() format; bump when its shape changes (SCRUM-129).
 SNAPSHOT_VERSION = 1
 
+# How a triggered intervention ended, in the session trace (RS-4). Still waiting is
+# OUTCOME_PENDING; closed without a score is OUTCOME_INCONCLUSIVE or OUTCOME_SESSION_ENDED.
+TRACE_RECOVERED = "recovered"  # the error type did not come back: reward 1.0
+TRACE_RECURRED = "recurred"    # the error type came back: reward 0.0
+
 
 def _normalize_error_type(raw_type: str) -> Optional[str]:
     """Normalize error type, returning None for non-error diagnostic categories."""
@@ -117,6 +127,18 @@ def _normalize_error_type(raw_type: str) -> Optional[str]:
 def _meets_reliability(error: Dict[str, Any], min_reliability: str) -> bool:
     threshold = _RELIABILITY_RANK.get(min_reliability, 2)
     return _RELIABILITY_RANK.get(error.get("reliability"), 0) >= threshold
+
+
+# The two rules above, for readers of a session (the session inspector explains why a
+# detection got no intervention with the very rules the controller applied).
+def normalized_error_type(raw_type: str) -> Optional[str]:
+    """The error type the controller works with, or None if it is not one of the six."""
+    return _normalize_error_type(raw_type)
+
+
+def meets_reliability(error: Dict[str, Any], min_reliability: str) -> bool:
+    """Whether a detection is reliable enough to trigger an intervention."""
+    return _meets_reliability(error, min_reliability)
 
 
 class InterventionController:
@@ -166,11 +188,35 @@ class InterventionController:
         # Interventions closed this session WITHOUT a score, by outcome (see
         # "RECURRENCE" and "SESSION END" in the module docstring).
         self.unresolved_counts: Dict[str, int] = {o: 0 for o in UNRESOLVED_OUTCOMES}
+        # The session trace (RS-4): one entry per intervention triggered, in order, with why it
+        # was picked and, once known, how it ended. Read-only: nothing here steers a decision.
+        self.trace: List[Dict[str, Any]] = []
         self._closed = False
 
     def _close_unresolved(self, error_type: str, segment_id: str, outcome: str) -> None:
         on_recovery_unresolved(self.learner_state, error_type, segment_id, outcome)
         self.unresolved_counts[outcome] += 1
+        self._trace_resolve(error_type, segment_id, outcome)
+
+    def _observe(self, error_type: str, segment_id: str, recurred: bool) -> None:
+        """Scores the pending intervention of this type and notes it in the trace."""
+        scored: Dict[str, Any] = {}
+        on_recovery_observed(
+            self.learner_state, self.learner_matrix, error_type, segment_id,
+            recurred=recurred, outcome=scored,
+        )
+        if scored:
+            self._trace_resolve(
+                error_type, segment_id, TRACE_RECURRED if recurred else TRACE_RECOVERED, **scored,
+            )
+
+    def _trace_resolve(self, error_type: str, segment_id: str, outcome: str, **scored: Any) -> None:
+        """Closes the latest still-waiting trace entry of this type (the same one the engine
+        scores or closes: the most recent pending one)."""
+        for entry in reversed(self.trace):
+            if entry["error_type"] == error_type and entry["outcome"] == OUTCOME_PENDING:
+                entry.update(outcome=outcome, resolved_in=segment_id, **scored)
+                return
 
     def close(self) -> Dict[str, int]:
         """End of session: close every still-pending intervention with outcome
@@ -216,6 +262,7 @@ class InterventionController:
                 "closed": self._closed,
                 "segments_seen": self._segments_seen,
                 "type_segment_counts": self._type_segment_counts,
+                "trace": self.trace,
             },
         })
 
@@ -251,6 +298,11 @@ class InterventionController:
             controller._closed = bool(state["closed"])
             controller._segments_seen = int(state["segments_seen"])
             controller._type_segment_counts = dict(state["type_segment_counts"])
+            # Snapshots saved before the trace existed have none.
+            trace = copy.deepcopy(state.get("trace", []))
+            if not isinstance(trace, list) or not all(isinstance(e, dict) for e in trace):
+                raise ValueError(f"malformed trace: {trace!r}")
+            controller.trace = trace
         except (KeyError, TypeError) as exc:
             raise ValueError(f"malformed controller snapshot: {exc!r}") from exc
         return controller
@@ -277,10 +329,7 @@ class InterventionController:
         still_pending = []
         for pending in self._pending:
             if pending["error_type"] in reliable_types:
-                on_recovery_observed(
-                    self.learner_state, self.learner_matrix,
-                    pending["error_type"], segment_id, recurred=True,
-                )
+                self._observe(pending["error_type"], segment_id, recurred=True)
                 continue  # resolved - drop from pending
 
             if pending["error_type"] in any_types:
@@ -293,10 +342,7 @@ class InterventionController:
 
             pending["segments_waited"] += 1
             if pending["segments_waited"] >= self.recovery_window_segments:
-                on_recovery_observed(
-                    self.learner_state, self.learner_matrix,
-                    pending["error_type"], segment_id, recurred=False,
-                )
+                self._observe(pending["error_type"], segment_id, recurred=False)
             else:
                 still_pending.append(pending)
         self._pending = still_pending
@@ -351,22 +397,31 @@ class InterventionController:
 
         triggered = []
         for error_type in selected:
+            decision: Dict[str, Any] = {}
             intervention_id = on_error_detected(   # counts error_type in error_profile
                 self.learner_state, self.learner_matrix,
                 error_type, segment_id, epsilon=self.epsilon, rng=self.rng,
-                candidates=candidates_by_type[error_type],
+                candidates=candidates_by_type[error_type], decision=decision,
             )
             first = reliable[error_type]["first_error"]
             self._pending.append({
                 "error_type": error_type, "intervention_id": intervention_id,
                 "segments_waited": 0,
             })
+            word = first.get("word") or first.get("heard")
             triggered.append({
                 "error_type": error_type,
                 "intervention_id": intervention_id,
-                "word": first.get("word") or first.get("heard"),
+                "word": word,
                 "segment_id": segment_id,
             })
+            if intervention_id is not None:
+                self.trace.append({
+                    "segment_id": segment_id, "error_type": error_type,
+                    "intervention_id": intervention_id, "word": word, **decision,
+                    "outcome": OUTCOME_PENDING, "resolved_in": None, "reward": None,
+                    "q_before": None, "q_after": None,
+                })
         # Reliable types that did not get a slot - below the cap, or nothing usable to show
         # - are still counted, exactly as before prioritization existed.
         for error_type in set(reliable) - set(selected):

@@ -13,11 +13,11 @@ version of the full loop that still actually closes end to end, so every later u
 beat. See tests/test_vertical_slice.py for proof this loop actually learns, not just runs.
 """
 import random
-from typing import List, Optional
+from typing import Any, Dict, List, Optional
 
 from .evidence_priors import initial_estimate_for
 from .reward import close_unresolved, observe_recovery
-from .selector import select_intervention
+from .selector import choose_intervention
 from .types import OUTCOME_PENDING
 
 LEARNING_RATE = 0.2  # eta in Q_new = Q_old + eta * (R - Q_old)
@@ -31,6 +31,7 @@ def on_error_detected(
     epsilon: float = 0.2,
     candidates: Optional[List[str]] = None,
     rng: Optional[random.Random] = None,
+    decision: Optional[Dict[str, Any]] = None,
 ) -> Optional[str]:
     """Picks an intervention for this error, logs it as pending (reward=None) in the
     learner's intervention_history, bumps the raw error_profile count, and returns the
@@ -47,13 +48,24 @@ def on_error_detected(
                    restricts selection to this list instead of all eligible interventions.
                    When None (the default), behaves exactly as before - all existing call
                    sites keep working unchanged.
-        rng: Optional random.Random passed through to select_intervention() so the
+        rng: Optional random.Random passed through to choose_intervention() so the
              epsilon-greedy draw can be seeded (tests, reproducible simulations). When
              None (the default), the global `random` module is used, exactly as before.
+        decision: Optional dict the caller wants filled with why this one was picked:
+             "mode" ("explore" or "exploit"), "estimate" (the pick's estimate at that
+             moment) and "estimates" (every eligible candidate's). Left empty when nothing
+             was eligible. The picks themselves do not depend on it.
     """
-    intervention_id = select_intervention(
+    choice = choose_intervention(
         error_type, learner_matrix, epsilon=epsilon, rng=rng, candidates=candidates
     )
+    intervention_id = choice.intervention_id if choice else None
+    if choice is not None and decision is not None:
+        decision.update(
+            mode=choice.mode,
+            estimate=choice.estimates[choice.intervention_id],
+            estimates=dict(choice.estimates),
+        )
 
     learner_state["error_profile"][error_type] = (
         learner_state["error_profile"].get(error_type, 0) + 1
@@ -77,6 +89,7 @@ def on_recovery_observed(
     error_type: str,
     item_id: str,
     recurred: bool,
+    outcome: Optional[Dict[str, Any]] = None,
 ) -> Optional[float]:
     """Fills in the reward for the most recent pending intervention of this error_type,
     then updates learner_matrix[error_type][intervention_id] with the incremental
@@ -86,6 +99,9 @@ def on_recovery_observed(
     from). item_id is accepted for future use (matching interventions to the specific
     item they were triggered on, once multiple errors can be pending at once) - the MVP
     loop assumes at most one pending intervention per error_type at a time.
+
+    outcome: optional dict the caller wants filled with what was scored: "reward", "q_before"
+    and "q_after". Left empty when there was nothing pending.
     """
     record = observe_recovery(learner_state["intervention_history"], error_type, recurred)
     if record is None:
@@ -100,6 +116,8 @@ def on_recovery_observed(
     )
     new_q = old_q + LEARNING_RATE * (reward - old_q)
     learner_matrix[error_type][intervention_id] = new_q
+    if outcome is not None:
+        outcome.update(reward=reward, q_before=old_q, q_after=new_q)
     return new_q
 
 

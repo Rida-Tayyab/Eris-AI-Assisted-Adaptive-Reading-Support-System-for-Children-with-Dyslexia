@@ -6,13 +6,28 @@ vertical slice - a clean swap-in point for Thompson Sampling / LinUCB later (Pha
 upgrade) without touching anything else in the detect -> select -> observe -> learn loop.
 """
 import random
-from typing import List, Optional
+from dataclasses import dataclass
+from typing import Dict, List, Optional
 
 from .candidates import generate_candidates
 from .evidence_priors import initial_estimate_for
 
 DEFAULT_EPSILON = 0.2  # 20% of the time, explore a random eligible intervention instead of
                         # the current best estimate - tune down as real data accumulates
+
+MODE_EXPLORE = "explore"  # picked at random from the eligible interventions
+MODE_EXPLOIT = "exploit"  # picked for having the highest estimate
+
+
+@dataclass(frozen=True)
+class Choice:
+    """One pick and the facts behind it (what the session inspector shows).
+
+    `estimates` holds every eligible candidate's estimate at the moment of the pick. For an
+    explore pick the chosen one is not necessarily the highest."""
+    intervention_id: str
+    mode: str
+    estimates: Dict[str, float]
 
 
 def select_intervention(
@@ -22,7 +37,21 @@ def select_intervention(
     rng: Optional[random.Random] = None,
     candidates: Optional[List[str]] = None,
 ) -> Optional[str]:
-    """Returns an intervention_id, or None if nothing is eligible for this error_type.
+    """Returns an intervention_id, or None if nothing is eligible. See choose_intervention()."""
+    choice = choose_intervention(error_type, learner_matrix, epsilon, rng, candidates)
+    return choice.intervention_id if choice else None
+
+
+def choose_intervention(
+    error_type: str,
+    learner_matrix,
+    epsilon: float = DEFAULT_EPSILON,
+    rng: Optional[random.Random] = None,
+    candidates: Optional[List[str]] = None,
+) -> Optional[Choice]:
+    """Returns the pick as a Choice, or None if nothing is eligible for this error_type.
+    Draws from rng exactly as select_intervention() always did: the same seed gives the same
+    picks.
     
     Args:
         error_type: The type of error detected
@@ -46,8 +75,16 @@ def select_intervention(
     if not candidates:
         return None
 
+    # An estimate is read, never drawn: looking at them all first does not touch the rng.
+    estimates = learner_matrix.get(error_type, {})
+
+    def estimate(c):
+        return estimates.get(c, initial_estimate_for(error_type, c))
+
+    all_estimates = {c: estimate(c) for c in candidates}
+
     if rng.random() < epsilon:
-        return rng.choice(candidates)
+        return Choice(rng.choice(candidates), MODE_EXPLORE, all_estimates)
 
     # Exploit: highest current estimate among eligible candidates for this error_type.
     # Ties are broken randomly, not by dict/insertion order - otherwise one candidate
@@ -58,11 +95,6 @@ def select_intervention(
     # brand-new learner's matrix would have started that cell at (its evidence prior, or
     # the neutral DEFAULT_ESTIMATE if the evidence table has no row for it). The engine
     # uses the same fallback, so a stale matrix behaves exactly like a fresh one.
-    estimates = learner_matrix.get(error_type, {})
-
-    def estimate(c):
-        return estimates.get(c, initial_estimate_for(error_type, c))
-
-    best_value = max(estimate(c) for c in candidates)
-    best_candidates = [c for c in candidates if estimate(c) == best_value]
-    return rng.choice(best_candidates)
+    best_value = max(all_estimates.values())
+    best_candidates = [c for c in candidates if all_estimates[c] == best_value]
+    return Choice(rng.choice(best_candidates), MODE_EXPLOIT, all_estimates)
