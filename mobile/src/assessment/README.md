@@ -25,6 +25,22 @@ Replace the placeholder file. An item screen gets `ItemScreenProps` (`screens/It
 - `busy`: a call is open.
 - `notHeard`: goes up when nothing was heard. Nothing was stored; show the popup and send again.
 
+## Tap and say-aloud items (FE-8)
+
+Follows the assessment flow chart. A screen is chosen by `response_type`, so the backend decides:
+
+| Item | Child does | Screen |
+| --- | --- | --- |
+| 1B | says the sounds of the word shown (`prompt.word`) | speech |
+| 1C | says the sound of the letters shown (`prompt.grapheme`) | speech |
+| 1E | hears the letter, taps one of b, d, p, q (2 x 2 grid) | tap |
+
+The backend still serves 1B and 1C as tap and choice items (`task_response_type` in
+`assessment_config.json`), and does not send `prompt.grapheme`. Until its own task changes that, they
+show as before (number tiles for 1B, letter tiles for 1C). Once it sends them as speech items they use
+the speech screen with no change here. For that task: 1C must send `grapheme` and must not send the
+answer sound as `prompt.audio`, and the fake API (`api/fake.ts`) already serves both as speech.
+
 ## What the runner handles
 
 | The server says | The app does |

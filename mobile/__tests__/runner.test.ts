@@ -3,7 +3,12 @@ import { ApiError, type SessionResult, type Step } from '../src/api/client';
 import { FAKE_STEPS } from '../src/api/fake';
 import { type Event, initialState, reducer, type State, viewOf } from '../src/assessment/runner';
 
-const [MIC, PRACTICE, TAP, CHOICE, TRANSITION, PASSAGE, QUESTION] = FAKE_STEPS as Step[];
+const [MIC, PRACTICE, SOUNDS, LETTER, TAP, TRANSITION, PASSAGE, QUESTION] = FAKE_STEPS as Step[];
+// What the backend sends today for 1C: a choice item with the letters as options.
+const CHOICE: Step = {
+  ...TAP,
+  item: { ...TAP.item!, response_type: 'choice', options: ['m', 'n', 's'] },
+};
 const FINISHED: Step = { session_id: 1, kind: 'finished', item: null, progress: null };
 const RESULT = { session_id: 1, status: 'finished' } as SessionResult;
 
@@ -44,6 +49,8 @@ test('resumes the open session instead of starting a second one', () => {
 test.each<[string, Step, string]>([
   ['mic check', MIC, 'mic_check'],
   ['practice item', PRACTICE, 'speech'],
+  ['say-the-sounds item (1B)', SOUNDS, 'speech'],
+  ['letter-sound item (1C)', LETTER, 'speech'],
   ['tap item', TAP, 'tap'],
   ['choice item', CHOICE, 'tap'],
   ['spoken item opening a stage', TRANSITION, 'speech'],

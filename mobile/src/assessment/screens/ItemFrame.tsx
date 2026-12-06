@@ -23,6 +23,8 @@ export type Prompt = {
   instruction?: string;
   word?: string;
   nonword?: string;
+  /** The letters whose sound the child says (1C). The backend does not send it yet. */
+  grapheme?: string;
   title?: string;
   text?: string;
   question?: string;

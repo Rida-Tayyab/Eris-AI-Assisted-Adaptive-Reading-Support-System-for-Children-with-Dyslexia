@@ -37,18 +37,37 @@ export function StartListening({ busy, onStart }: { busy: boolean; onStart: () =
 /** The backend sends plain strings (letters) or {id, text} (comprehension answers). */
 type Option = string | { id: string; text: string };
 
-type TilesProps = { options: unknown[]; busy: boolean; onPick: (id: string) => void };
+type TilesProps = {
+  options: unknown[];
+  /** Tiles per row (a 2 x 2 grid for four): without it, as many as fit. */
+  columns?: number;
+  /** For every tile; without it, short options are letters and longer ones words. */
+  kind?: 'letter' | 'word';
+  busy: boolean;
+  onPick: (id: string) => void;
+};
 
-export function OptionTiles({ options, busy, onPick }: TilesProps) {
+const GAP = 16;
+
+export function OptionTiles({ options, columns, kind, busy, onPick }: TilesProps) {
+  const { touchTarget } = useTheme();
   return (
-    <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 16 }}>
+    <View
+      style={{
+        flexDirection: 'row',
+        flexWrap: 'wrap',
+        justifyContent: 'center',
+        gap: GAP,
+        maxWidth: columns ? columns * touchTarget.tile + (columns - 1) * GAP : undefined,
+      }}
+    >
       {(options as Option[]).map((option) => {
         const { id, text } = typeof option === 'string' ? { id: option, text: option } : option;
         return (
           <ChoiceTile
             key={id}
             label={text}
-            kind={text.length <= 2 ? 'letter' : 'word'}
+            kind={kind ?? (text.length <= 2 ? 'letter' : 'word')}
             disabled={busy}
             onPress={() => onPick(id)}
           />
