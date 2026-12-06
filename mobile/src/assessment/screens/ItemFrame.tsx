@@ -15,6 +15,8 @@ export type ItemScreenProps = {
   busy: boolean;
   /** Goes up each time nothing was heard; nothing was stored and the same item stays. */
   notHeard: number;
+  /** The mic check has passed: say so, then call actions.carryOn(). */
+  micPassed: boolean;
   actions: Actions;
 };
 
@@ -36,10 +38,12 @@ type Props = {
   step: ItemStep;
   /** Shown and read aloud. */
   instruction?: string;
+  /** False takes "Hear it again" away, for example while the microphone is open. */
+  replay?: boolean;
   children: ReactNode;
 };
 
-export function ItemFrame({ step, instruction, children }: Props) {
+export function ItemFrame({ step, instruction, replay = true, children }: Props) {
   const spoken = [...new Set([instruction, promptOf(step).audio?.tts_text])]
     .filter(Boolean)
     .join(' ');
@@ -66,7 +70,7 @@ export function ItemFrame({ step, instruction, children }: Props) {
             {instruction}
           </AppText>
         ) : null}
-        <SpeakButton text={spoken} />
+        {replay ? <SpeakButton text={spoken} /> : null}
         {children}
       </ScrollView>
     </ScreenBackground>

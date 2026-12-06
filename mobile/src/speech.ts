@@ -8,6 +8,12 @@ type Reading = { end: () => void };
 
 let current: Reading | null = null;
 
+/** Silences whatever is being read, for example before the microphone opens. */
+export function stopReading() {
+  Speech.stop();
+  current?.end();
+}
+
 // Who wants to know when the app starts and stops speaking (the reading screen turns the
 // microphone off meanwhile, so it never records the app's own voice).
 const listeners = new Set<(speaking: boolean) => void>();

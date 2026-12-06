@@ -30,10 +30,11 @@ export async function send(request: Request): Promise<Reply> {
       case 'next':
         return { id, type: 'step', step: usableStep(await api.getNextItem(request.sessionId)) };
       case 'micCheck': {
-        // passed: the reply carries the next step (no extra next-item call).
         const { status, next } = await api.micCheck(request.sessionId);
         if (status === 'too_quiet') return { id, type: 'notHeard' };
-        return next ? { id, type: 'step', step: next } : { id, type: 'stored' };
+        // Only "passed" with its next step gets past the mic check.
+        if (status !== 'passed') throw badReply();
+        return { id, type: 'micPassed', next: usableStep(next) };
       }
       case 'listen': {
         const { status, next } = await api.listen(request.sessionId, request.body);
@@ -61,6 +62,8 @@ export type Actions = {
   micCheck: () => void;
   listen: () => void;
   tap: (chosen_option: string, response_time_ms?: number) => void;
+  /** Moves on from a passed mic check. */
+  carryOn: () => void;
 };
 
 export function useAssessment(childId: number) {
@@ -81,6 +84,7 @@ export function useAssessment(childId: number) {
       listen: () => dispatch({ type: 'listen', stepNo }),
       tap: (chosen_option, response_time_ms) =>
         dispatch({ type: 'tap', stepNo, chosen_option, response_time_ms }),
+      carryOn: () => dispatch({ type: 'carryOn', stepNo }),
     }),
     [stepNo],
   );
@@ -91,6 +95,7 @@ export function useAssessment(childId: number) {
     stepNo,
     busy: request !== null,
     notHeard: state.notHeard,
+    micPassed: state.afterMicCheck !== null,
     actions,
     retry,
   };

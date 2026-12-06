@@ -200,6 +200,7 @@ let readings = 0;
 let position = 0;
 let sessionChildId = 1;
 let sessionOpen = false;
+let micTries = 0;
 let children = [...FAKE_CHILDREN];
 
 /** The shape GET /children and POST /children reply with: no has_assessment. */
@@ -224,6 +225,15 @@ function answer(route: Route, itemId?: number) {
   if (!current) return refuse('assessment_done', 'This assessment has no more items.');
   const served = route === 'mic-check' ? current.kind === 'mic_check' : current.item.item_id === itemId;
   if (!served) return refuse('item_not_served', 'This is not the item that was served.');
+  if (route === 'mic-check') {
+    // The first try of a session is too quiet, so that reply can be seen too. As in the backend,
+    // the mic check stays the served step until it passes.
+    micTries += 1;
+    if (micTries === 1) {
+      const quiet: Schemas['MicCheckOut'] = { status: 'too_quiet', next: null };
+      return reply(quiet);
+    }
+  }
   position += 1;
   const next = FAKE_STEPS[position] ?? FINISHED;
   if (route === 'mic-check') {
@@ -266,6 +276,7 @@ export async function fakeFetch(url: string, init: RequestInit = {}): Promise<Re
       }
       sessionOpen = true;
       position = 0;
+      micTries = 0;
       sessionChildId = body.child_id;
       const started: Schemas['SessionStarted'] = {
         session_id: SESSION_ID,

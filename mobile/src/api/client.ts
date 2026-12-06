@@ -39,6 +39,7 @@ export type ApiErrorCode =
   | 'config_changed'
   | 'content_exhausted'
   | 'item_not_served'
+  | 'mic_check_not_due' // the server is past the mic check step
   | 'speech_unavailable' // the server's speech worker is not running or not ready
   | 'microphone_busy' // the server's microphone is recording for another request
   | 'not_a_speech_item' // listen asked for a tapped item, or a spoken one sent as a tap

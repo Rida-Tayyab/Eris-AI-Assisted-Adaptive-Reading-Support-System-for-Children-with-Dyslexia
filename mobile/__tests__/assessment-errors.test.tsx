@@ -61,6 +61,12 @@ test.each<[string, Request, unknown]>([
   ['an empty next item', { id: 1, type: 'next', sessionId: 5 }, null],
   ['a step without an item', { id: 1, type: 'next', sessionId: 5 }, { kind: 'item' }],
   ['an empty mic check', { id: 1, type: 'micCheck', sessionId: 5 }, null],
+  ['a mic check without a status', { id: 1, type: 'micCheck', sessionId: 5 }, {}],
+  [
+    'a passed mic check without the next step',
+    { id: 1, type: 'micCheck', sessionId: 5 },
+    { status: 'passed', next: null },
+  ],
   ['an empty listen', { id: 1, type: 'listen', sessionId: 5, body: spoken }, null],
   ['an empty finish', { id: 1, type: 'finish', sessionId: 5 }, null],
   ['a result without a status', { id: 1, type: 'result', sessionId: 5 }, {}],
