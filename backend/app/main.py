@@ -5,6 +5,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
+from app.api.children import router as children_router
 from app.api.reading_sessions import router as reading_sessions_router
 from app.api.session_listen import router as session_listen_router
 from app.api.sessions import router as assessment_sessions_router
@@ -33,6 +34,7 @@ def create_app() -> FastAPI:
     app.include_router(assessment_sessions_router)
     app.include_router(session_listen_router)
     app.include_router(reading_sessions_router)
+    app.include_router(children_router)
     # The story pages' pictures, shown above each sentence of a reading session (SCRUM-186).
     app.mount(IMAGES_URL, StaticFiles(directory=PASSAGE_IMAGES), name="passage-images")
 

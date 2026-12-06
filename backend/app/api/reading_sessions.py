@@ -15,6 +15,7 @@ from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError,
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.assessment.profile_models import ReadingEnvironment
 from app.config import get_config
 from app.db.enums import ReadingSessionStatus
 from app.db.models import ReadingSegment, ReadingSession
@@ -51,6 +52,12 @@ class ReadingSessionStarted(BaseModel):
     learner_state_source: Literal["assessment", "saved"]
     # The passage this session reads (SCRUM-186): GET /reading-sessions/{id}/passage.
     passage_id: str
+    reading_environment: ReadingEnvironment | None = Field(
+        description="How to show the text, from the child's learner profile (the assessment's "
+        "result, ASM-11): text_complexity, reading_unit_size, max_sentence_words, "
+        "illustration_density, font_size_pt, letter_spacing, activity_type. Null only for a "
+        "child whose saved reading state has no placed learner profile behind it."
+    )
 
 
 @router.post(
@@ -97,6 +104,7 @@ def start(
         config_version=row.config_version,
         learner_state_source=started.learner_state_source,
         passage_id=row.passage_id,
+        reading_environment=started.reading_environment,
     )
 
 

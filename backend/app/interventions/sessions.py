@@ -11,12 +11,16 @@ Rules:
   changes come from reading sessions, not from the assessment.
 - A child with no saved state is seeded once, from that snapshot (skill profile) plus the
   shared evidence-based matrix.
+- The reply carries the learner profile's reading_environment (ASM-11), so the app shows the
+  text the way the assessment found best; the passage is picked by its passage_level
+  (app/reading/passages.py).
 - One reading session in progress per child (SessionInProgress carries its id). The child row
   is locked for the check, so two simultaneous requests cannot both open one.
 
 Nothing here commits; the caller (an API request) owns the transaction.
 """
 from dataclasses import dataclass
+from typing import Any
 
 from eris_intervention.assessment_bridge import seed_learner_state_from_assessment
 from eris_intervention.matrix import build_shared_matrix, new_learner_matrix
@@ -51,6 +55,9 @@ class StartedSession:
     session: ReadingSession
     # "assessment": first session, state seeded now; "saved": continued from saved state.
     learner_state_source: str
+    # How the text is shown (learner profile reading_environment, ASM-11); None only when the
+    # child has no placed learner profile (saved engine state from before the assessment).
+    reading_environment: dict[str, Any] | None = None
 
 
 def assessed_skill_snapshot(db: Session, child_id: int) -> SkillProfileSnapshot | None:
@@ -93,9 +100,10 @@ def start_reading_session(db: Session, child_id: int) -> StartedSession:
         snapshot = assessed_skill_snapshot(db, child_id)
         if snapshot is None:
             raise AssessmentRequired(child_id)
-        # scores_json is read as the Assessment Output Blueprint's "skills" object:
-        # {skill: {"score": float | None, ...} | None}. To confirm when the assessment
-        # engine starts writing snapshots.
+        # scores_json is the Assessment Output Blueprint's "skills" object
+        # ({skill: {"score": float | None, ...} | None}), as the assessment's finish writes it
+        # (service._store_profiles); test_reading_sessions_are_seeded_from_the_assessment
+        # checks the round trip.
         learner_state = seed_learner_state_from_assessment({"skills": snapshot.scores_json})
         learner_matrix = new_learner_matrix(build_shared_matrix())
         source = "assessment"
@@ -109,4 +117,8 @@ def start_reading_session(db: Session, child_id: int) -> StartedSession:
     db.flush()
     if source == "assessment":
         save_learner(db, child_id, learner_state, learner_matrix, reading_session_id=row.id)
-    return StartedSession(session=row, learner_state_source=source)
+    placed = placed_profile(db, child_id)
+    environment = (placed.profile_json or {}).get("reading_environment") if placed else None
+    return StartedSession(
+        session=row, learner_state_source=source, reading_environment=environment
+    )
