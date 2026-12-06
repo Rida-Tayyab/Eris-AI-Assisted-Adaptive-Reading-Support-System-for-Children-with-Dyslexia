@@ -16,7 +16,7 @@ export type ItemScreenProps = {
   busy: boolean;
   /** Goes up each time nothing was heard; nothing was stored and the same item stays. */
   notHeard: number;
-  /** The spoken answer is in: say so, then call actions.carryOn(). */
+  /** The answer is in (a passed mic check, a spoken word): say so, then call actions.carryOn(). */
   stored: boolean;
   actions: Actions;
 };

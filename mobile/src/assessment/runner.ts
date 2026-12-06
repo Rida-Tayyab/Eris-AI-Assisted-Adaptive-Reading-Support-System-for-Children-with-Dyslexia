@@ -27,7 +27,8 @@ export type State = {
   lastId: number;
   /** How many times nothing was heard for the step on screen. */
   notHeard: number;
-  /** The spoken answer on screen is stored; the app moves on when the screen says so. */
+  /** The answer on screen is in (a passed mic check, a spoken word); the app moves on when the
+   * screen says so. */
   stored: { next?: Step } | null;
   /** The call that did not go through, waiting for a retry. */
   problem: { call: Call; error: ApiError } | null;
@@ -178,7 +179,7 @@ function failed(state: State, call: Call, error: ApiError): State {
       return open(closing, { type: 'finish', sessionId: call.sessionId });
     }
     // The answer is for something the server has moved on from: ask what it serves now.
-    const outOfDate = ['item_not_served', 'session_finished', 'assessment_done'];
+    const outOfDate = ['item_not_served', 'mic_check_not_due', 'session_finished', 'assessment_done'];
     if (isAnswer(call) && outOfDate.includes(code)) {
       return open(state, { type: 'next', sessionId: call.sessionId });
     }
@@ -236,8 +237,9 @@ export function reducer(state: State, event: Event): State {
       return show(state, event.step);
     case 'stored':
       if (!('sessionId' in call)) return state;
-      // A spoken word waits, so the screen can say it is in before it moves on (carryOn).
-      if (call.type === 'listen' && viewOf(state).screen === 'speech') {
+      // A passed mic check and a spoken word wait, so the screen can say so before it moves on
+      // (carryOn).
+      if (call.type === 'micCheck' || (call.type === 'listen' && viewOf(state).screen === 'speech')) {
         return { ...state, request: null, stored: { next: event.next } };
       }
       // The screen stays up (and blocked) until the next step arrives.

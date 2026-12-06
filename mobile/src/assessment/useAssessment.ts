@@ -30,10 +30,11 @@ export async function send(request: Request): Promise<Reply> {
       case 'next':
         return { id, type: 'step', step: usableStep(await api.getNextItem(request.sessionId)) };
       case 'micCheck': {
-        // passed: the reply carries the next step (no extra next-item call).
         const { status, next } = await api.micCheck(request.sessionId);
         if (status === 'too_quiet') return { id, type: 'notHeard' };
-        return next ? { id, type: 'step', step: next } : { id, type: 'stored' };
+        // Only "passed" with its next step gets past the mic check.
+        if (status !== 'passed') throw badReply();
+        return { id, type: 'stored', next: usableStep(next) };
       }
       case 'listen': {
         const { status, next } = await api.listen(request.sessionId, request.body);
@@ -61,7 +62,7 @@ export type Actions = {
   micCheck: () => void;
   listen: () => void;
   tap: (chosen_option: string, response_time_ms?: number) => void;
-  /** Moves on from a stored spoken answer. */
+  /** Moves on from a passed mic check or a stored spoken answer. */
   carryOn: () => void;
 };
 

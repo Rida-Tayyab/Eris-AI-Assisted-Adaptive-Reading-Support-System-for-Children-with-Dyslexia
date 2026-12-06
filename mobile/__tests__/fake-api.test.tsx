@@ -6,6 +6,7 @@ import HomeScreen from '../app/index';
 import { FAKE_STEPS } from '../src/api/fake';
 import { Assessment } from '../src/assessment/Assessment';
 import { GREAT_PAUSE_MS } from '../src/assessment/screens/SpeechScreen';
+import { MIC_PASSED_PAUSE_MS } from '../src/assessment/screens/MicCheckScreen';
 import { strings } from '../src/strings';
 
 jest.mock('../src/api/config', () => ({
@@ -61,9 +62,17 @@ test('a full run reaches the result screen, also after closing the app part-way'
   );
   const { start, readStory } = strings.assessment;
 
+  // The first mic check is too quiet: Stage 1 stays shut, also after reopening.
+  const quiet = await render(<Assessment childId={1} />);
+  await pass('mic_check', mic.instruction, start);
+  expect(await screen.findByText(strings.moveCloser.message)).toBeTruthy();
+  await quiet.unmount();
+
   const first = await render(<Assessment childId={1} />);
   await pass('mic_check', mic.instruction, start);
-  expect(await screen.findByText(strings.assessment.practice)).toBeTruthy();
+  expect(await screen.findByText(strings.assessment.micHeard)).toBeTruthy();
+  const afterThePause = { timeout: MIC_PASSED_PAUSE_MS * 2 };
+  expect(await screen.findByText(strings.assessment.practice, {}, afterThePause)).toBeTruthy();
   await first.unmount();
 
   // Opened again: the same session carries on at the practice item, not at the mic check.

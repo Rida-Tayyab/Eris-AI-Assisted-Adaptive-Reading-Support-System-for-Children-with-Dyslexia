@@ -4,6 +4,7 @@ import * as Speech from 'expo-speech';
 
 import { fakeFetch, FAKE_STEPS, fakeQuietListens } from '../src/api/fake';
 import { Assessment } from '../src/assessment/Assessment';
+import { MIC_PASSED_PAUSE_MS } from '../src/assessment/screens/MicCheckScreen';
 import {
   GREAT_PAUSE_MS,
   POPUP_MIN_MS,
@@ -59,12 +60,21 @@ function holdListen() {
 // A new child each time, so the fake API starts a fresh session.
 let childId = 100;
 
-/** Opens an assessment and passes the mic check: the practice word is on screen. */
+/** Opens an assessment and passes the mic check: the practice word is on screen. The fake API's
+ * first mic check of a session is too quiet, so there is a popup and a second try, and a passed
+ * check shows "We can hear you!" for a moment before the practice word. */
 async function openPractice() {
   childId += 1;
   await render(<Assessment childId={childId} />);
   expect(await screen.findByTestId('screen-mic_check')).toBeTruthy();
+
   await fireEvent.press(screen.getByText(strings.assessment.start));
+  expect(await screen.findByText(strings.moveCloser.message)).toBeTruthy();
+  await fireEvent.press(screen.getByText(strings.actions.ok));
+
+  await fireEvent.press(screen.getByText(strings.assessment.start));
+  expect(await screen.findByText(strings.assessment.micHeard)).toBeTruthy();
+  await wait(MIC_PASSED_PAUSE_MS);
   expect(await screen.findByText(strings.assessment.practice)).toBeTruthy();
 }
 
