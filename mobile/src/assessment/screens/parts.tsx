@@ -7,13 +7,13 @@ import { strings } from '../../strings';
 import { useTheme } from '../../theme';
 
 /** A clay card for the words the child reads. */
-export function Card({ children }: { children: ReactNode }) {
+export function Card({ children, maxWidth = 640 }: { children: ReactNode; maxWidth?: number }) {
   const { colors, shadows, radius, edgeWidth } = useTheme();
   return (
     <View
       style={{
         width: '100%',
-        maxWidth: 640,
+        maxWidth,
         alignItems: 'center',
         gap: 16,
         padding: 24,
@@ -29,7 +29,7 @@ export function Card({ children }: { children: ReactNode }) {
   );
 }
 
-/** A start button, then "I'm listening". For the passage a stand-in until FE-9. */
+/** A start button, then "I'm listening". */
 export function StartListening({ busy, onStart }: { busy: boolean; onStart: () => void }) {
   return busy ? <ListeningIndicator /> : <BigButton label={strings.assessment.start} onPress={onStart} />;
 }

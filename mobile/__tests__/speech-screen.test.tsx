@@ -5,11 +5,8 @@ import * as Speech from 'expo-speech';
 import { fakeFetch, FAKE_STEPS, fakeQuietListens } from '../src/api/fake';
 import { Assessment } from '../src/assessment/Assessment';
 import { MIC_PASSED_PAUSE_MS } from '../src/assessment/screens/MicCheckScreen';
-import {
-  GREAT_PAUSE_MS,
-  POPUP_MIN_MS,
-  THINKING_AFTER_MS,
-} from '../src/assessment/screens/SpeechScreen';
+import { THINKING_AFTER_MS } from '../src/assessment/screens/SpeechScreen';
+import { GREAT_PAUSE_MS, POPUP_MIN_MS } from '../src/assessment/screens/useListenFlow';
 import { longestReadingMs } from '../src/speech';
 import { strings } from '../src/strings';
 

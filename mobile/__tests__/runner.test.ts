@@ -70,7 +70,6 @@ test('a session that is already finished has its result read instead', () => {
 });
 
 test.each<[string, Step, (state: State) => State, string]>([
-  ['passage', PASSAGE, listen, 'listen'],
   ['tap item', CHOICE, tap, 'tap'],
   ['question', QUESTION, tap, 'tap'],
 ])('after a stored %s answer, asks for the next item', (_name, step, send, type) => {
@@ -101,11 +100,14 @@ test.each<[string, Step, (state: State) => State]>([
 const carryOn = (state: State, stepNo = state.stepNo): State =>
   reducer(state, { type: 'carryOn', stepNo });
 
-test('a stored spoken word waits for the screen before the next step', () => {
-  const heard = reply(listen(showing(PRACTICE)), { type: 'stored', next: CHOICE });
+test.each<[string, Step, string]>([
+  ['spoken word', PRACTICE, 'speech'],
+  ['passage', PASSAGE, 'passage'],
+])('a stored %s waits for the screen before the next step', (_name, step, screen) => {
+  const heard = reply(listen(showing(step)), { type: 'stored', next: CHOICE });
 
   expect(heard).toMatchObject({ stored: { next: CHOICE }, request: null });
-  expect(viewOf(heard)).toEqual({ screen: 'speech', step: PRACTICE });
+  expect(viewOf(heard)).toEqual({ screen, step });
   expect(listen(heard)).toBe(heard);
   expect(carryOn(heard, heard.stepNo - 1)).toBe(heard);
 
@@ -118,6 +120,7 @@ test('a stored spoken word waits for the screen before the next step', () => {
 test.each<[string, Step, (state: State) => State]>([
   ['mic check', MIC, micCheck],
   ['spoken word', PRACTICE, listen],
+  ['passage', PASSAGE, listen],
 ])('without the next step in the %s reply, carrying on asks for it once', (_name, step, send) => {
   const asked = carryOn(reply(send(showing(step)), { type: 'stored' }));
 

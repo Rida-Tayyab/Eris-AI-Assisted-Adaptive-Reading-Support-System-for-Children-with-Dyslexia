@@ -80,7 +80,7 @@ Do not add `fontWeight`; the weight is part of the font name.
 | --- | --- | --- | --- |
 | `letter` | 36 | A single letter, letter tiles | at least 32 |
 | `word` | 32 | A word the child reads | at least 24 |
-| `story` | 32 | A story sentence on the reading screen (Lexend) | at least 24 |
+| `story` | 32 | A story sentence on the reading screen, and the assessment's passage (Lexend, tall lines) | at least 24 |
 | `choiceWord` | 24 | Text inside a word tile | at least 24 |
 | `title` | 22 | Headings, "I'm listening…" | |
 | `instruction` | 20 | Instructions and messages | |
