@@ -66,7 +66,7 @@ Reload the page to check again.
 | Variable | Default | What it is |
 | --- | --- | --- |
 | `EXPO_PUBLIC_API_URL` | `http://localhost:8000` | Where the app finds the backend |
-| `EXPO_PUBLIC_FAKE_API` | off | `1`: scripted replies, no backend or speech worker needed |
+| `EXPO_PUBLIC_FAKE_API` | off | `1`: scripted replies, no backend or speech worker needed. Development only (`npx expo start`): a production build ignores it |
 
 To change it, copy `.env.example` to `.env.local` and restart `npx expo start`. These values are
 built into the app and anyone can read them, so never put a secret in an `EXPO_PUBLIC_` variable.
