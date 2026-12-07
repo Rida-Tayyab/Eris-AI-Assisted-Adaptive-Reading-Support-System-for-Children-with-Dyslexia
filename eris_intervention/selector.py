@@ -10,13 +10,14 @@ from dataclasses import dataclass
 from typing import Dict, List, Optional
 
 from .candidates import generate_candidates
-from .evidence_priors import initial_estimate_for
+from .evidence_priors import EVIDENCE_PRIORS, initial_estimate_for
 
 DEFAULT_EPSILON = 0.2  # 20% of the time, explore a random eligible intervention instead of
                         # the current best estimate - tune down as real data accumulates
 
 MODE_EXPLORE = "explore"  # picked at random from the eligible interventions
 MODE_EXPLOIT = "exploit"  # picked for having the highest estimate
+MODE_FIXED = "fixed"      # the fixed baseline: top-ranked evidence, no estimate looked at
 
 
 @dataclass(frozen=True)
@@ -98,3 +99,27 @@ def choose_intervention(
     best_value = max(all_estimates.values())
     best_candidates = [c for c in candidates if all_estimates[c] == best_value]
     return Choice(rng.choice(best_candidates), MODE_EXPLOIT, all_estimates)
+
+
+def select_fixed_intervention(
+    error_type: str, candidates: Optional[List[str]] = None,
+) -> Optional[str]:
+    """The "fixed" policy (EVAL-1): the top-ranked eligible intervention for this error type
+    from the static evidence table, or None if nothing is eligible. No randomness, and the
+    learner's matrix is deliberately not an argument.
+
+    "Top-ranked" is the evidence table's RANK, not the starting estimate derived from it. The
+    two disagree for visual_reversal: letter_anchoring is rank 1 (estimate 0.50), spacing is
+    rank 2 (0.55), so this returns letter_anchoring while a fresh adaptive matrix favours
+    spacing. Pairs with no evidence row rank after ranked ones; remaining ties (all of
+    omission) go to the order of the candidates, which is the eligibility list's order."""
+    if candidates is None:
+        candidates = generate_candidates(error_type)
+    if not candidates:
+        return None
+
+    def rank(c):
+        entry = EVIDENCE_PRIORS.get((error_type, c))
+        return entry[1] if entry else float("inf")
+
+    return min(candidates, key=rank)  # min() keeps the first of equal ranks

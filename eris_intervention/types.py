@@ -53,3 +53,17 @@ def new_learner_state() -> LearnerState:
         "error_profile": {err: 0 for err in DEFAULT_ERROR_TYPES},
         "intervention_history": [],
     }
+
+
+# Selection policy (EVAL-1). "adaptive": epsilon-greedy over the learner's own estimates.
+# "fixed": the evaluation baseline - always the top-ranked eligible intervention from the static
+# evidence table, and no per-learner estimate is ever updated.
+POLICY_ADAPTIVE = "adaptive"
+POLICY_FIXED = "fixed"
+POLICIES = (POLICY_ADAPTIVE, POLICY_FIXED)
+
+
+def validate_policy(policy: str) -> str:
+    if policy not in POLICIES:
+        raise ValueError(f"policy must be one of {POLICIES}, got {policy!r}")
+    return policy

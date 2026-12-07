@@ -19,6 +19,9 @@ const listen_timeout_s =
   live.max_passage_s +
   live.passage_end_silence_s +
   reading_speech.worker_timeout_s;
+// The longest the server's microphone stays open for one spoken word: waiting for speech, then
+// the longest recording.
+const item_mic_open_s = live.no_speech_timeout_s + live.max_item_s;
 
 writeFileSync(
   new URL('../src/api/limits.ts', import.meta.url),
@@ -29,5 +32,6 @@ export const END_SILENCE_S = ${reading_speech.end_silence_s};
 export const GRADES: readonly number[] = [${grades.join(', ')}];
 export const MAX_CHILD_AGE_YEARS = ${child_setup.max_age_years};
 export const LISTEN_TIMEOUT_S = ${listen_timeout_s};
+export const ITEM_MIC_OPEN_S = ${item_mic_open_s};
 `,
 );

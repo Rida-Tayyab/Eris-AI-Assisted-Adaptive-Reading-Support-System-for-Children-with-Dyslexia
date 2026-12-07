@@ -134,6 +134,7 @@ def _summary(segments: list[dict[str, Any]]) -> dict[str, int]:
         "interventions": len(actions),
         "best_known": sum(1 for a in actions if a["mode"] == "exploit"),
         "tried_something_new": sum(1 for a in actions if a["mode"] == "explore"),
+        "fixed_baseline": sum(1 for a in actions if a["mode"] == "fixed"),
         "recovered": count("recovered"),
         "recurred": count("recurred"),
         "unclear": count(OUTCOME_INCONCLUSIVE),
@@ -183,6 +184,8 @@ def build_trace(db: Session, reading_session_id: int) -> dict[str, Any] | None:
             "config_version": row.config_version,
         },
         "settings": {
+            # Sessions from before EVAL-1 stored no policy: they were all adaptive.
+            "policy": settings.get("policy", "adaptive"),
             "explore_share": settings["epsilon"],
             "recovery_window_segments": settings["recovery_window_segments"],
             "min_reliability": settings["min_reliability"],
@@ -210,6 +213,7 @@ def list_sessions(db: Session, limit: int = 50) -> list[dict[str, Any]]:
             "child_id": row.child_id,
             "status": row.status.value,
             "started_at": row.started_at.isoformat() if row.started_at else None,
+            "policy": row.controller_state_json["settings"].get("policy", "adaptive"),
             "segments": counts[row.id],
             "interventions": len(row.controller_state_json["state"].get("trace", [])),
         }

@@ -25,6 +25,10 @@ child's app never shows it, and it is not built into the app.
 
 The page can be opened while a session is still running; refresh to see the next segment.
 
+Each session shows its selection policy. A **fixed baseline** session (`"policy": "fixed"` on
+`POST /reading-sessions`, EVAL-1) is labelled at the top: it neither explores nor learns, so it has
+results but no estimates or options to compare.
+
 There is no login. The flag is the gate, so use it on the demo laptop only, never on a server
 that children's devices can reach.
 

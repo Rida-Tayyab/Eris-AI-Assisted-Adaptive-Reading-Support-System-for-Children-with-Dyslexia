@@ -13,6 +13,7 @@ export const en = {
     back: 'Go back',
     start: 'Start',
     readStory: 'Read the story out loud.',
+    nonword: 'This is a silly made-up word.',
     micHeard: 'We can hear you!',
     done: 'You did it!',
   },
@@ -88,6 +89,8 @@ export const en = {
   },
   feedback: {
     neutral: "Nice, let's keep going!",
+    // After every spoken answer, whatever it was.
+    great: 'Great!',
   },
   listening: "I'm listening…",
   thinking: 'Let me think…',

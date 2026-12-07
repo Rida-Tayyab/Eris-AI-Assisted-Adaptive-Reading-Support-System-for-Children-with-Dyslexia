@@ -194,6 +194,44 @@ def test_a_detection_that_got_no_help_says_why(api, admin, db_engine, child_id):
     }
 
 
+def test_a_fixed_baseline_session_is_labelled_and_explained(api, admin, db_engine, child_id):
+    """EVAL-1's comparison policy: no exploring, no learning, and the page must say so."""
+    from tests.reading_helpers import SKILLS, add_assessment
+
+    add_assessment(db_engine, child_id, SKILLS)
+    started = api.post("/reading-sessions", json={"child_id": child_id, "policy": "fixed"})
+    assert started.status_code == 201, started.text
+    session_id = started.json()["reading_session_id"]
+    _submit(api, session_id, "seg-1", [_err("repetition", reliability="high")])
+    _submit(api, session_id, "seg-2", [])
+    assert api.post(f"/reading-sessions/{session_id}/close").status_code == 200
+
+    trace = _trace(admin, session_id)
+    page = admin.get(f"/admin/reading-sessions/{session_id}/trace").text
+    listing = admin.get("/admin/reading-sessions").text
+
+    assert trace["settings"]["policy"] == "fixed"
+    [pick] = trace["segments"][0]["actions"]
+    assert (pick["mode"], pick["estimate"], pick["options"]) == ("fixed", None, [])
+    assert (pick["outcome"], pick["reward"], pick["q_after"]) == ("recovered", 1.0, None)
+    assert trace["summary"]["fixed_baseline"] == 1
+    assert trace["summary"]["best_known"] == trace["summary"]["tried_something_new"] == 0
+    assert "Fixed baseline session." in page and "Why: the fixed baseline." in page
+    assert "all from the fixed baseline" in page
+    assert "Result: it seemed to work." in page
+    assert "Estimate for this option" not in page and "?" not in page.split("</style>")[1]
+    assert "fixed baseline" in listing
+
+
+def test_an_adaptive_session_says_so(api, admin, db_engine, child_id):
+    session_id = _run_session(api, db_engine, child_id)
+
+    page = admin.get(f"/admin/reading-sessions/{session_id}/trace").text
+
+    assert _trace(admin, session_id)["settings"]["policy"] == "adaptive"
+    assert "policy: adaptive" in page and "Fixed baseline session." not in page
+
+
 # --- the page --------------------------------------------------------------------------------
 
 

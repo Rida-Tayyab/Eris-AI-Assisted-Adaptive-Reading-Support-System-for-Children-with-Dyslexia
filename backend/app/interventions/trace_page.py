@@ -36,6 +36,7 @@ tr.chosen td{font-weight:700}details{margin:.8rem 0}a{color:#2747b8}
 """
 
 _RELIABILITY_WORDS = {"high": "high", "medium": "medium", "low": "low", "candidate": "unconfirmed"}
+_POLICY_WORDS = {"adaptive": "adaptive", "fixed": "fixed baseline"}
 
 
 def _e(value: Any) -> str:
@@ -78,6 +79,11 @@ def _noticed_line(item: dict[str, Any]) -> str:
 
 def _why(action: dict[str, Any], explore_share: float) -> str:
     best = action["best_known"]
+    if action["mode"] == "fixed":
+        return (
+            "Why: the fixed baseline. It always gives the help ranked first in the published "
+            "evidence for this pattern, whatever happened before."
+        )
     if action["mode"] == "exploit":
         only = len(action["options"]) == 1
         reason = "the only help available for this pattern" if only else (
@@ -188,6 +194,11 @@ def _summary_sentence(s: dict[str, int]) -> str:
             f"{_n(s['errors_noticed'], 'reading pattern')} and gave no help."
         )
     parts = [f"{s['recovered']} seemed to work", f"{s['recurred']} did not"]
+    how = (
+        "all from the fixed baseline" if s.get("fixed_baseline") else
+        f"{s['best_known']} best-known, {s['tried_something_new']} a deliberate try of something "
+        "new"
+    )
     for key, text in (("unclear", "unclear"), ("ended_before_known", "unknown"),
                       ("waiting", "still waiting")):
         if s[key]:
@@ -195,8 +206,7 @@ def _summary_sentence(s: dict[str, int]) -> str:
     return (
         f"In {_n(s['segments'], 'segment')}, Eris noticed "
         f"{_n(s['errors_noticed'], 'reading pattern')} and chose help "
-        f"{_n(s['interventions'], 'time')}: {s['best_known']} best-known, "
-        f"{s['tried_something_new']} a deliberate try of something new. Results: "
+        f"{_n(s['interventions'], 'time')}: {how}. Results: "
         + ", ".join(parts) + "."
     )
 
@@ -216,10 +226,18 @@ _LEGEND = (
 )
 
 
+_FIXED_NOTE = (
+    "<p class=banner><b>Fixed baseline session.</b> This one is the comparison run: it does not "
+    "explore and does not learn. Each pattern always gets the same help, so there are no "
+    "estimates to show.</p>"
+)
+
+
 def render_trace(trace: dict[str, Any]) -> str:
     session, settings = trace["session"], trace["settings"]
     facts = (
         f"Child #{session['child_id']} · {_e(session['status'].replace('_', ' '))} · "
+        f"policy: {_e(_POLICY_WORDS.get(settings['policy'], settings['policy']))} · "
         f"started {_e(session['started_at'])}"
         + (f" · story {_e(session['passage_id'])}" if session.get("passage_id") else "")
     )
@@ -232,6 +250,8 @@ def render_trace(trace: dict[str, Any]) -> str:
     body = (
         f"<h1>Reading session {session['id']}: how Eris chose</h1>"
         f"<p class=muted>{facts}</p>{note}"
+        + (_FIXED_NOTE if settings["policy"] == "fixed" else "")
+        +
         f"<p>{_e(_summary_sentence(trace['summary']))}</p>"
         + _LEGEND.format(
             window="the next segment" if settings["recovery_window_segments"] == 1
@@ -247,11 +267,12 @@ def render_session_list(sessions: list[dict[str, Any]]) -> str:
     rows = "".join(
         f"<tr><td><a href='/admin/reading-sessions/{s['id']}/trace'>Session {s['id']}</a></td>"
         f"<td>Child #{s['child_id']}</td><td>{_e(s['status'].replace('_', ' '))}</td>"
+        f"<td>{_e(_POLICY_WORDS.get(s['policy'], s['policy']))}</td>"
         f"<td>{_e(s['started_at'])}</td><td>{s['segments']}</td><td>{s['interventions']}</td></tr>"
         for s in sessions
     )
     table = (
-        "<table><tr><th>Session</th><th>Child</th><th>Status</th><th>Started</th>"
+        "<table><tr><th>Session</th><th>Child</th><th>Status</th><th>Policy</th><th>Started</th>"
         f"<th>Segments</th><th>Help given</th></tr>{rows}</table>"
         if rows else "<p class=muted>No reading sessions yet.</p>"
     )

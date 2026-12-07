@@ -15,6 +15,7 @@ from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError,
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.assessment.profile_models import ReadingEnvironment
 from app.config import get_config
 from app.db.enums import ReadingSessionStatus
 from app.db.models import ReadingSegment, ReadingSession
@@ -40,6 +41,9 @@ router = APIRouter(prefix="/reading-sessions", tags=["reading-sessions"])
 
 class StartReadingSession(BaseModel):
     child_id: int
+    # EVAL-1: "fixed" is the evaluation baseline (top-ranked intervention every time, no
+    # per-learner estimate updates). Holds for this session only.
+    policy: Literal["adaptive", "fixed"] = "adaptive"
 
 
 class ReadingSessionStarted(BaseModel):
@@ -51,6 +55,12 @@ class ReadingSessionStarted(BaseModel):
     learner_state_source: Literal["assessment", "saved"]
     # The passage this session reads (SCRUM-186): GET /reading-sessions/{id}/passage.
     passage_id: str
+    reading_environment: ReadingEnvironment | None = Field(
+        description="How to show the text, from the child's learner profile (the assessment's "
+        "result, ASM-11): text_complexity, reading_unit_size, max_sentence_words, "
+        "illustration_density, font_size_pt, letter_spacing, activity_type. Null only for a "
+        "child whose saved reading state has no placed learner profile behind it."
+    )
 
 
 @router.post(
@@ -68,7 +78,7 @@ def start(
     body: StartReadingSession, db: Annotated[Session, Depends(get_db)]
 ) -> ReadingSessionStarted:
     try:
-        started = start_reading_session(db, body.child_id)
+        started = start_reading_session(db, body.child_id, policy=body.policy)
     except ChildNotFound:
         db.rollback()
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Child not found.") from None
@@ -97,6 +107,7 @@ def start(
         config_version=row.config_version,
         learner_state_source=started.learner_state_source,
         passage_id=row.passage_id,
+        reading_environment=started.reading_environment,
     )
 
 

@@ -202,6 +202,14 @@ let sessionChildId = 1;
 let sessionOpen = false;
 let micTries = 0;
 let children = [...FAKE_CHILDREN];
+// Listens still to hear nothing, and the item already asked to move closer.
+let quietListens = 0;
+let movedCloser: number | null = null;
+
+/** For tests: nothing is heard at the next `times` listens. */
+export function fakeQuietListens(times: number) {
+  quietListens = times;
+}
 
 /** The shape GET /children and POST /children reply with: no has_assessment. */
 function listed({ has_assessment, ...child }: ChildDetail): Child {
@@ -232,6 +240,20 @@ function answer(route: Route, itemId?: number) {
     if (micTries === 1) {
       const quiet: Schemas['MicCheckOut'] = { status: 'too_quiet', next: null };
       return reply(quiet);
+    }
+  }
+  if (route === 'listen' && quietListens > 0) {
+    quietListens -= 1;
+    // Like the server: the first silence for an item stores nothing, the next one is stored.
+    if (movedCloser !== current.item.item_id) {
+      movedCloser = current.item.item_id;
+      const closer: Schemas['ListenOut'] = {
+        status: 'move_closer',
+        response_id: null,
+        duplicate: false,
+        next: null,
+      };
+      return reply(closer);
     }
   }
   position += 1;
@@ -276,6 +298,7 @@ export async function fakeFetch(url: string, init: RequestInit = {}): Promise<Re
       }
       sessionOpen = true;
       position = 0;
+      movedCloser = null;
       micTries = 0;
       sessionChildId = body.child_id;
       const started: Schemas['SessionStarted'] = {

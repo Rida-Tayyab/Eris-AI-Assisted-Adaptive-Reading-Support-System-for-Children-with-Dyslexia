@@ -7,6 +7,29 @@ import * as Speech from 'expo-speech';
 type Reading = { end: () => void };
 
 let current: Reading | null = null;
+const waiting = new Set<() => void>();
+
+// Some speech engines never report that they are done (no voice installed, or a browser that
+// stays silent). A reading is given up after this long: far more than a slow voice needs.
+const READING_GRACE_MS = 4000;
+const MS_PER_CHARACTER = 150;
+
+export const longestReadingMs = (text: string) => READING_GRACE_MS + text.length * MS_PER_CHARACTER;
+
+/**
+ * Calls `then` once, as soon as nothing is being read: at once if the app is already quiet. A
+ * reading that replaces another keeps the wait going. The returned function cancels the wait.
+ */
+export function whenQuiet(then: () => void): () => void {
+  if (!current) {
+    then();
+    return () => {};
+  }
+  waiting.add(then);
+  return () => {
+    waiting.delete(then);
+  };
+}
 
 /** Silences whatever is being read, for example before the microphone opens. */
 export function stopReading() {
@@ -42,22 +65,36 @@ export function readAloud(
   onEnd?: () => void,
   { rate }: { rate?: number } = {},
 ): () => void {
-  const replaced = current;
   let over = false;
   const reading: Reading = {
     // The speech engine may report an old reading late; `over` makes that harmless.
     end: () => {
       if (over) return;
       over = true;
-      if (current === reading) {
+      clearTimeout(givingUp);
+      const quiet = current === reading;
+      if (quiet) {
         current = null;
         tell(false);
       }
       onEnd?.();
+      if (!quiet || current) return;
+      for (const then of [...waiting]) {
+        if (waiting.delete(then)) then();
+      }
     },
   };
+  const stop = () => {
+    if (current !== reading) return;
+    Speech.stop();
+    reading.end();
+  };
+  const givingUp = setTimeout(stop, longestReadingMs(text));
+
+  // The new reading takes over before the old one ends, so nobody sees a quiet gap between them.
+  const previous = current;
   current = reading;
-  replaced?.end(); // no longer current, so nobody hears "stopped speaking" in between
+  previous?.end(); // no longer current, so nobody hears "stopped speaking" in between
   tell(true);
 
   Speech.stop();
@@ -69,9 +106,5 @@ export function readAloud(
     onError: reading.end,
   });
 
-  return () => {
-    if (current !== reading) return;
-    Speech.stop();
-    reading.end();
-  };
+  return stop;
 }

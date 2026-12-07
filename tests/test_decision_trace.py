@@ -201,6 +201,28 @@ def test_the_trace_agrees_with_the_intervention_history():
             assert entry["outcome"] == record["outcome"]
 
 
+def test_a_fixed_baseline_pick_is_traced_and_still_gets_its_outcome():
+    """The fixed policy scores its picks but moves no estimate: they must not look like they
+    are waiting for ever."""
+    controller = _controller(policy="fixed", recovery_window_segments=1)
+    before = copy.deepcopy(controller.learner_matrix)
+    controller.on_segment_done(_seg("s1", _err("repetition")))
+    controller.on_segment_done(_seg("s2"))                      # recovered
+    controller.on_segment_done(_seg("s3", _err("repetition")))
+    controller.on_segment_done(_seg("s4", _err("repetition")))  # recurred
+    controller.close()
+
+    first, second, third = controller.trace
+    assert (first["mode"], first["estimate"], first["estimates"]) == ("fixed", None, {})
+    assert (first["outcome"], first["reward"], first["resolved_in"]) == ("recovered", 1.0, "s2")
+    assert (second["outcome"], second["reward"]) == ("recurred", 0.0)
+    assert third["outcome"] == "session_ended"
+    assert all(e["q_before"] is None and e["q_after"] is None for e in controller.trace)
+    assert controller.learner_matrix == before
+    history = controller.learner_state["intervention_history"]
+    assert [e["reward"] for e in controller.trace] == [r["reward"] for r in history]
+
+
 def test_the_trace_survives_saving_between_requests():
     controller = _controller(seed=5, epsilon=0.3, recovery_window_segments=2)
     for number in range(5):

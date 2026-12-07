@@ -12,19 +12,19 @@ import { StartListening } from './parts';
 /** How long "We can hear you!" stays up before the assessment carries on. */
 export const MIC_PASSED_PAUSE_MS = 1500;
 
-export function MicCheckScreen({ step, busy, notHeard, micPassed, actions }: ItemScreenProps) {
+export function MicCheckScreen({ step, busy, notHeard, stored, actions }: ItemScreenProps) {
   // The "too quiet" reply whose popup has been closed.
   const [closed, setClosed] = useState(0);
 
   useEffect(() => {
-    if (!micPassed) return;
+    if (!stored) return;
     const stop = readAloud(strings.assessment.micHeard);
     const timer = setTimeout(actions.carryOn, MIC_PASSED_PAUSE_MS);
     return () => {
       clearTimeout(timer);
       stop();
     };
-  }, [micPassed, actions]);
+  }, [stored, actions]);
 
   const start = () => {
     // The microphone must hear the child, not the app reading the instruction.
@@ -33,8 +33,8 @@ export function MicCheckScreen({ step, busy, notHeard, micPassed, actions }: Ite
   };
 
   return (
-    <ItemFrame step={step} instruction={promptOf(step).instruction} replay={!busy && !micPassed}>
-      {micPassed ? (
+    <ItemFrame step={step} instruction={promptOf(step).instruction} replay={!busy && !stored}>
+      {stored ? (
         <AppText variant="title" center accessibilityLiveRegion="polite">
           {strings.assessment.micHeard}
         </AppText>

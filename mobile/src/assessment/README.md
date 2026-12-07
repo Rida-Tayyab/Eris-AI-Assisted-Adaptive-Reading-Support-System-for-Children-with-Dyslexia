@@ -8,11 +8,11 @@ The assessment runner (FE-5): the loop that drives every screen. Open it at
 | `runner.ts` | Pure reducer: which call to make next and which screen to show. No UI, no network |
 | `useAssessment.ts` | Makes the calls the reducer asks for |
 | `Assessment.tsx` | Maps each view to a screen |
-| `screens/` | One file per screen. The other item screens and the result screen are placeholders for FE-7 to FE-11 |
+| `screens/` | One file per screen. The mic check and `SpeechScreen` (listen and say) are built; the other item screens and the result screen are placeholders for FE-8 to FE-11 |
 
 Decisions stay in the backend. The app holds no thresholds.
 
-## Building a screen (FE-7 to FE-11)
+## Building a screen (FE-8 to FE-11)
 
 Replace the placeholder file. An item screen gets `ItemScreenProps` (`screens/ItemFrame.tsx`):
 
@@ -22,8 +22,9 @@ Replace the placeholder file. An item screen gets `ItemScreenProps` (`screens/It
   the call is made, so call it when the child is ready. The runner fills in the item id, ignores
   a second send while a call is open, and shows the next step the server sends back (a tap asks
   for it).
-- `micPassed` and `actions.carryOn()`: a passed mic check is the one step that waits. The screen
-  says "We can hear you!", then calls `carryOn()` to show the next step from the reply.
+- `stored` and `actions.carryOn()`: a passed mic check and a spoken word are the answers that wait.
+  The screen says "We can hear you!" or "Great!", then calls `carryOn()` to show the next step
+  from the reply.
 - `busy`: a call is open.
 - `notHeard`: goes up when nothing was heard. Nothing was stored; show the popup and send again.
 
