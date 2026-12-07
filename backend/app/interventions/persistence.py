@@ -17,7 +17,7 @@ from eris_intervention.session_bridge import InterventionController
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.db.enums import ErrorType, InterventionOutcome, ReadingSessionStatus
+from app.db.enums import ErrorType, InterventionOutcome, ReadingSessionStatus, StudyArm
 from app.db.models import (
     EffectivenessCell,
     InterventionHistoryEntry,
@@ -155,6 +155,7 @@ def create_reading_session(
 ) -> ReadingSession:
     session_row = ReadingSession(
         child_id=child_id, config_version=config_version,
+        policy=StudyArm(controller.policy),  # what the controller will actually run
         status=ReadingSessionStatus.IN_PROGRESS,
         controller_state_json=controller.snapshot(),
     )

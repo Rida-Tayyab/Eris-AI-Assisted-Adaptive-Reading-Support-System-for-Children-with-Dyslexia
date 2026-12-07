@@ -20,6 +20,7 @@ from app.config import get_config
 from app.db.enums import ReadingSessionStatus
 from app.db.models import ReadingSegment, ReadingSession
 from app.db.session import get_db
+from app.interventions.arms import ArmConflict
 from app.interventions.closing import close_reading_session
 from app.interventions.segments import (
     SegmentConflict,
@@ -41,9 +42,13 @@ router = APIRouter(prefix="/reading-sessions", tags=["reading-sessions"])
 
 class StartReadingSession(BaseModel):
     child_id: int
-    # EVAL-1: "fixed" is the evaluation baseline (top-ranked intervention every time, no
-    # per-learner estimate updates). Holds for this session only.
-    policy: Literal["adaptive", "fixed"] = "adaptive"
+    policy: Literal["adaptive", "fixed"] | None = Field(
+        default=None,
+        description="For internal testing only; the app leaves it out. Left out, the session runs "
+        "under the child's study arm, assigned at random at their first session (EVAL-2). "
+        "Given for a child with no arm yet, it forces that arm for all their sessions. "
+        '"fixed" is the evaluation baseline: the top-ranked help every time, and no learning.',
+    )
 
 
 class ReadingSessionStarted(BaseModel):
@@ -70,8 +75,9 @@ class ReadingSessionStarted(BaseModel):
     responses={
         404: {"description": "No child with this id."},
         409: {"description": "detail.code is `assessment_required` (no finished assessment "
-                             "yet) or `session_in_progress` (detail.reading_session_id is the "
-                             "open session to continue)."},
+                             "yet), `session_in_progress` (detail.reading_session_id is the "
+                             "open session to continue) or `arm_conflict` (a policy was given "
+                             "that is not the child's study arm, detail.study_arm)."},
     },
 )
 def start(
@@ -88,6 +94,14 @@ def start(
             status.HTTP_409_CONFLICT,
             {"code": "assessment_required",
              "message": "An assessment is needed before reading sessions can start."},
+        ) from None
+    except ArmConflict as exc:
+        db.rollback()
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            {"code": "arm_conflict",
+             "message": "This child already has a study arm; leave `policy` out.",
+             "study_arm": exc.arm},
         ) from None
     except SessionInProgress as exc:
         db.rollback()

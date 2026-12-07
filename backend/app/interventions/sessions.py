@@ -16,8 +16,9 @@ Rules:
   (app/reading/passages.py).
 - One reading session in progress per child (SessionInProgress carries its id). The child row
   is locked for the check, so two simultaneous requests cannot both open one.
-- The selection policy (EVAL-1, "adaptive" unless asked for "fixed") is chosen per session and
-  stored with the controller's settings (reading_sessions.controller_state_json).
+- The selection policy (EVAL-1) is the child's study arm (EVAL-2, app/interventions/arms.py):
+  assigned at the first session, kept for all later ones, and stored on the session row
+  (reading_sessions.policy) as well as in the controller's settings.
 
 Nothing here commits; the caller (an API request) owns the transaction.
 """
@@ -27,7 +28,6 @@ from typing import Any
 from eris_intervention.assessment_bridge import seed_learner_state_from_assessment
 from eris_intervention.matrix import build_shared_matrix, new_learner_matrix
 from eris_intervention.session_bridge import InterventionController
-from eris_intervention.types import POLICY_ADAPTIVE
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -35,6 +35,7 @@ from app.assessment.placement import placed_profile
 from app.config import get_config
 from app.db.enums import ReadingSessionStatus
 from app.db.models import Child, ReadingSession, SkillProfileSnapshot
+from app.interventions.arms import arm_for_child
 from app.interventions.persistence import create_reading_session, load_learner, save_learner
 from app.reading.passages import pick_passage
 
@@ -80,8 +81,9 @@ def assessed_skill_snapshot(db: Session, child_id: int) -> SkillProfileSnapshot 
 
 
 def start_reading_session(
-    db: Session, child_id: int, policy: str = POLICY_ADAPTIVE,
+    db: Session, child_id: int, policy: str | None = None,
 ) -> StartedSession:
+    """policy: only for internal testing. None (what the app sends) means the child's arm."""
     # Lock the child row: serialises concurrent starts for the same child.
     child = db.scalars(select(Child).where(Child.id == child_id).with_for_update()).first()
     if child is None:
@@ -113,7 +115,9 @@ def start_reading_session(
         learner_matrix = new_learner_matrix(build_shared_matrix())
         source = "assessment"
 
-    controller = InterventionController(learner_state, learner_matrix, policy=policy)
+    # Only now that the session is really going to start (the child row is still locked).
+    arm = arm_for_child(child, requested=policy)
+    controller = InterventionController(learner_state, learner_matrix, policy=arm)
     row = create_reading_session(
         db, child_id, controller, config_version=get_config()["config_version"]
     )
