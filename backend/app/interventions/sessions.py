@@ -16,6 +16,8 @@ Rules:
   (app/reading/passages.py).
 - One reading session in progress per child (SessionInProgress carries its id). The child row
   is locked for the check, so two simultaneous requests cannot both open one.
+- The selection policy (EVAL-1, "adaptive" unless asked for "fixed") is chosen per session and
+  stored with the controller's settings (reading_sessions.controller_state_json).
 
 Nothing here commits; the caller (an API request) owns the transaction.
 """
@@ -25,6 +27,7 @@ from typing import Any
 from eris_intervention.assessment_bridge import seed_learner_state_from_assessment
 from eris_intervention.matrix import build_shared_matrix, new_learner_matrix
 from eris_intervention.session_bridge import InterventionController
+from eris_intervention.types import POLICY_ADAPTIVE
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -76,7 +79,9 @@ def assessed_skill_snapshot(db: Session, child_id: int) -> SkillProfileSnapshot 
     ).first()
 
 
-def start_reading_session(db: Session, child_id: int) -> StartedSession:
+def start_reading_session(
+    db: Session, child_id: int, policy: str = POLICY_ADAPTIVE,
+) -> StartedSession:
     # Lock the child row: serialises concurrent starts for the same child.
     child = db.scalars(select(Child).where(Child.id == child_id).with_for_update()).first()
     if child is None:
@@ -108,7 +113,7 @@ def start_reading_session(db: Session, child_id: int) -> StartedSession:
         learner_matrix = new_learner_matrix(build_shared_matrix())
         source = "assessment"
 
-    controller = InterventionController(learner_state, learner_matrix)
+    controller = InterventionController(learner_state, learner_matrix, policy=policy)
     row = create_reading_session(
         db, child_id, controller, config_version=get_config()["config_version"]
     )

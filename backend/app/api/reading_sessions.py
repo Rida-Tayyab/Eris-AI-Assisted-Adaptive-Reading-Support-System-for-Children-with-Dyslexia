@@ -41,6 +41,9 @@ router = APIRouter(prefix="/reading-sessions", tags=["reading-sessions"])
 
 class StartReadingSession(BaseModel):
     child_id: int
+    # EVAL-1: "fixed" is the evaluation baseline (top-ranked intervention every time, no
+    # per-learner estimate updates). Holds for this session only.
+    policy: Literal["adaptive", "fixed"] = "adaptive"
 
 
 class ReadingSessionStarted(BaseModel):
@@ -75,7 +78,7 @@ def start(
     body: StartReadingSession, db: Annotated[Session, Depends(get_db)]
 ) -> ReadingSessionStarted:
     try:
-        started = start_reading_session(db, body.child_id)
+        started = start_reading_session(db, body.child_id, policy=body.policy)
     except ChildNotFound:
         db.rollback()
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Child not found.") from None
