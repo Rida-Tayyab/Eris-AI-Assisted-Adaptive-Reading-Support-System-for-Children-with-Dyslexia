@@ -16,7 +16,7 @@ export type ItemScreenProps = {
   busy: boolean;
   /** Goes up each time nothing was heard; nothing was stored and the same item stays. */
   notHeard: number;
-  /** The answer is in (a passed mic check, a spoken word): say so, then call actions.carryOn(). */
+  /** The answer is in (a passed mic check, a spoken word, the story): say so, then call actions.carryOn(). */
   stored: boolean;
   actions: Actions;
 };
@@ -30,6 +30,8 @@ export type Prompt = {
   grapheme?: string;
   title?: string;
   text?: string;
+  /** A picture for the passage, if it has one: a path on the backend. */
+  image_url?: string | null;
   question?: string;
   /** Played, never displayed. */
   audio?: { tts_text?: string };
