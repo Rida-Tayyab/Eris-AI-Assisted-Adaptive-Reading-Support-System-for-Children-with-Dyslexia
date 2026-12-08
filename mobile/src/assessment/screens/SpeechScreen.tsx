@@ -23,9 +23,9 @@ export const THINKING_AFTER_MS = (ITEM_MIC_OPEN_S + 1) * 1000;
 const STATUS_HEIGHT = 344;
 
 export function SpeechScreen({ step, busy, notHeard, stored, actions }: ItemScreenProps) {
-  // 1A has neither: its sounds are only played (prompt.audio), never shown.
-  const { instruction, word, nonword } = promptOf(step);
-  const shown = word ?? nonword;
+  // 1A has none of these: its sounds are only played (prompt.audio), never shown.
+  const { instruction, word, nonword, grapheme } = promptOf(step);
+  const shown = word ?? nonword ?? grapheme;
   const cue = nonword ? strings.assessment.nonword : undefined;
 
   const listening = busy && !stored;
@@ -86,7 +86,7 @@ export function SpeechScreen({ step, busy, notHeard, stored, actions }: ItemScre
               {cue}
             </AppText>
           ) : null}
-          <AppText variant="word" center>
+          <AppText variant={grapheme ? 'letter' : 'word'} center>
             {shown}
           </AppText>
         </Card>

@@ -29,8 +29,9 @@ const api = jest.mocked(fakeFetch);
 const realApi = jest.requireActual('../src/api/fake').fakeFetch as typeof fakeFetch;
 
 const PRACTICE = FAKE_STEPS[1];
+// The item after the practice word (1B, also said aloud).
 const TAP = FAKE_STEPS[2];
-const NONWORD = FAKE_STEPS[4];
+const NONWORD = FAKE_STEPS.find(({ item }) => 'nonword' in item.prompt)!;
 const { great } = strings.feedback;
 const { moveCloser, listening, thinking, speak: speakStrings } = strings;
 
@@ -136,7 +137,7 @@ test('stored: a neutral "Great!", then the next item', async () => {
 
   await wait(GREAT_PAUSE_MS);
 
-  expect(screen.getByTestId('screen-tap')).toBeTruthy();
+  expect(screen.getByTestId('screen-speech')).toBeTruthy();
   expect(screen.getByText(String(TAP.item.prompt.instruction))).toBeTruthy();
   expect(listens()).toBe(1);
 });
@@ -164,7 +165,7 @@ test('move closer: the popup is read, then it listens again by itself', async ()
   await answer();
   expect(screen.getByText(great)).toBeTruthy();
   await wait(GREAT_PAUSE_MS);
-  expect(screen.getByTestId('screen-tap')).toBeTruthy();
+  expect(screen.getByTestId('screen-speech')).toBeTruthy();
   expect(listens()).toBe(2);
 });
 
@@ -204,7 +205,7 @@ test('a second silence moves on to the next item (the backend marks it)', async 
   expect(await screen.findByText(great)).toBeTruthy();
   expect(screen.queryByText(moveCloser.message)).toBeNull();
   await wait(GREAT_PAUSE_MS);
-  expect(screen.getByTestId('screen-tap')).toBeTruthy();
+  expect(screen.getByTestId('screen-speech')).toBeTruthy();
   expect(listens()).toBe(2);
 });
 

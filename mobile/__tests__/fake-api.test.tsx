@@ -57,7 +57,7 @@ async function say(words: unknown) {
 }
 
 test('a full run reaches the result screen, also after closing the app part-way', async () => {
-  const [mic, practice, tap, choice, nonword, , question] = FAKE_STEPS.map(
+  const [mic, practice, sounds, letter, letterId, nonword, , question] = FAKE_STEPS.map(
     (s) => s.item.prompt as Record<string, unknown>,
   );
   const { start, readStory } = strings.assessment;
@@ -79,8 +79,9 @@ test('a full run reaches the result screen, also after closing the app part-way'
   await render(<Assessment childId={1} />);
   expect(await screen.findByText(strings.assessment.practice)).toBeTruthy();
   await say(practice.instruction);
-  await pass('tap', tap.instruction, '3');
-  await pass('tap', choice.instruction, 'm');
+  await say(sounds.instruction);
+  await say(letter.instruction);
+  await pass('tap', letterId.instruction, 'b');
   await say(nonword.instruction);
   await pass('passage', readStory, start);
   await pass('question', question.question, 'On a log');
