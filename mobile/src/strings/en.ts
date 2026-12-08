@@ -98,7 +98,7 @@ export const en = {
     noWords: 'Words read as written: not available',
     sentences: (read: number, total: number) =>
       total ? `Sentences read: ${read} of ${total}` : `Sentences read: ${read}`,
-    help: (times: number) => `Reading help shown: ${times}`,
+    help: (times: number) => `Reading help selected: ${times}`,
   },
   // Screens that are not built yet.
   comingSoon: {
