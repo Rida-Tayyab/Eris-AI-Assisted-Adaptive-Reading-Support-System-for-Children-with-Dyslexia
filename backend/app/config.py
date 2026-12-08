@@ -34,6 +34,10 @@ class Settings:
     # Look every passage's word phones up in the background at startup (SCRUM-186). On unless
     # ERIS_WARM_PHONES is 0/false/no; the test suite turns it off.
     warm_passage_phones: bool
+    # The researcher/demo session inspector (RS-4): routes under /admin that show how the
+    # adaptive loop chose for a reading session. Off unless ERIS_ADMIN_TRACE is 1/true/yes; when
+    # off the routes do not exist (404), so the child-facing build never serves them.
+    admin_trace: bool = False
 
 
 def _flag(name: str) -> bool:
@@ -59,4 +63,5 @@ def get_settings() -> Settings:
         app_origins=_origins("ERIS_APP_ORIGINS", DEFAULT_APP_ORIGINS),
         warm_passage_phones=os.environ.get("ERIS_WARM_PHONES", "1").strip().lower()
         not in {"0", "false", "no"},
+        admin_trace=_flag("ERIS_ADMIN_TRACE"),
     )
