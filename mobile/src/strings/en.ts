@@ -13,6 +13,8 @@ export const en = {
     back: 'Go back',
     start: 'Start',
     readStory: 'Read the story out loud.',
+    lookAtStory: 'Look at the story',
+    backToQuestion: 'Back to the question',
     nonword: 'This is a silly made-up word.',
     micHeard: 'We can hear you!',
     done: 'You did it!',

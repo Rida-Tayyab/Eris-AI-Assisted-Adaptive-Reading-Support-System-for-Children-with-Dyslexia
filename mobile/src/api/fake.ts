@@ -33,6 +33,19 @@ function step(
   return { session_id: SESSION_ID, kind, item, progress };
 }
 
+// Stage 5: four questions about the story the child read. Like the backend, each comes with the
+// story (for "Look at the story") and none says which answer is right.
+const STORY = { title: 'The Red Hen', text: 'The red hen sat on a log. She saw a bug.' };
+const QUESTIONS = [
+  { question: 'Where did the hen sit?', options: ['On a log', 'On a bed'] },
+  { question: 'What did the hen see?', options: ['A bug', 'A fox'] },
+  { question: 'What colour is the hen?', options: ['Red', 'Blue', 'Green'] },
+  { question: 'Who is this story about?', options: ['A hen', 'A dog'] },
+].map(({ question, options }) => ({
+  question,
+  options: options.map((text, i) => ({ id: 'abc'[i], text })),
+}));
+
 export const FAKE_STEPS = [
   step('mic_check', 1, 'item', 'speech', { instruction: 'Say hello!' }),
   step('practice', 1, 'item', 'speech', { instruction: 'Read this word out loud.', word: 'pan' }),
@@ -56,20 +69,20 @@ export const FAKE_STEPS = [
   }),
   step('stage_transition', 3, 'passage', 'passage', {
     title: 'The Red Hen',
-    text: 'The red hen sat on a log. She saw a bug.',
+    text: STORY.text,
     word_count: 11,
   }),
-  step(
-    'stage_transition',
-    5,
-    'question',
-    'choice',
-    { question: 'Where did the hen sit?', type: 'literal' },
-    [
-      { id: 'a', text: 'On a log' },
-      { id: 'b', text: 'On a bed' },
-    ],
-  ),
+  ...QUESTIONS.map((q, i) => ({
+    ...step(
+      i === 0 ? 'stage_transition' : 'item',
+      5,
+      'question',
+      'choice',
+      { question: q.question, type: 'literal', passage: STORY },
+      q.options,
+    ),
+    progress: { stage: 5, item_number: i + 1, items_in_stage: QUESTIONS.length },
+  })),
 ].map((s, i) => ({ ...s, item: { ...s.item, item_id: i + 1 } }));
 
 const FINISHED: Step = { session_id: SESSION_ID, kind: 'finished', item: null, progress: null };

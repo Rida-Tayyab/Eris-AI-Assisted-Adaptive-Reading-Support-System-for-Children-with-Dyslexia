@@ -718,6 +718,18 @@ def test_no_item_payload_carries_an_answer(seeded, api):
                 assert set(item["prompt"].get("audio", {})) <= {"tts_text"}
             if item["task_code"] == "S5":
                 assert "correct_option" not in json.dumps(item)
+                # The story the questions are about comes with each question ("Look at the story"),
+                # and it is one the child was shown in Stage 3.
+                story = item["prompt"]["passage"]
+                assert set(story) == {"title", "text"}
+                read = [
+                    s["item"]["prompt"]
+                    for s in out["steps"]
+                    if s.get("item") and s["item"]["target"] == "passage"
+                ]
+                assert {"title": story["title"], "text": story["text"]} in [
+                    {"title": p["title"], "text": p["text"]} for p in read
+                ]
 
 
 def test_openapi_lists_every_endpoint_without_answer_fields(api):

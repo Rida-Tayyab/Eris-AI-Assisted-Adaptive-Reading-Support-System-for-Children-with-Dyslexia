@@ -57,7 +57,7 @@ async function say(words: unknown) {
 }
 
 test('a full run reaches the result screen, also after closing the app part-way', async () => {
-  const [mic, practice, tap, choice, nonword, , question] = FAKE_STEPS.map(
+  const [mic, practice, tap, choice, nonword, , ...questions] = FAKE_STEPS.map(
     (s) => s.item.prompt as Record<string, unknown>,
   );
   const { start, readStory } = strings.assessment;
@@ -83,7 +83,17 @@ test('a full run reaches the result screen, also after closing the app part-way'
   await pass('tap', choice.instruction, 'm');
   await say(nonword.instruction);
   await pass('passage', readStory, start);
-  await pass('question', question.question, 'On a log');
+  // Each of the four questions moves on to the next, and the answer sent is the tapped option.
+  expect(questions).toHaveLength(4);
+  const tapped: string[] = [];
+  for (const [n, { question }] of questions.entries()) {
+    await shows('question', question);
+    expect(screen.getByLabelText(`Part 5. Question ${n + 1} of 4`)).toBeTruthy();
+    const [first] = FAKE_STEPS[6 + n].item.options as { text: string }[];
+    await fireEvent.press(screen.getByRole('button', { name: first.text }));
+    tapped.push(first.text);
+  }
+  expect(tapped).toHaveLength(4);
   expect(await screen.findByText(strings.assessment.done)).toBeTruthy();
   expect(globalThis.fetch).not.toHaveBeenCalled();
 }, 15000);
