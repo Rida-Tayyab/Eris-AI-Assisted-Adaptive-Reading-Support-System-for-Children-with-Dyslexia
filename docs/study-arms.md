@@ -56,3 +56,37 @@ ORDER BY c.study_arm, c.id, s.id, r.position;
 
 `reward` is 1 when the same kind of mistake did not come back in the next segment, 0 when it did,
 and empty when that could not be told. It describes one moment, not reading progress.
+
+## The comparison report
+
+> **As of 2026-12-08 there is no comparison yet.** No child is in the fixed arm and no child has
+> been randomised. Running the report now only shows that the measurement works.
+
+```bash
+python scripts/compare_study_arms.py                   # print it
+python scripts/compare_study_arms.py --out REPORT.md   # also save it
+```
+
+It reads the database in `DATABASE_URL` and changes nothing. Per arm it gives:
+
+| Measure | What is counted |
+| --- | --- |
+| Recovery | Help followed by no repeat of that error type within the recovery window, out of all scored help. |
+| Recurrence (**provisional, pending team sign-off**) | The same error type heard again after the window in that session, and again in the child's next session. |
+| Accuracy | Words heard as written, by the child's 1st, 2nd, ... session. |
+| Reading speed | Words per minute (words in the sentence, less those left out), by session. |
+
+**Recurrence is provisional.** The ticket did not define it. This definition looks only past the
+recovery window, so that it is not just the opposite of the recovery rate. The team has not
+agreed it yet.
+
+Reading speed comes from two numbers stored with each recorded sentence (`reading_segments`):
+
+- `speech_ms`: first to last word heard. The speech worker sends it, so restart a worker that was
+  started before this was added.
+- `recording_ms`: the whole recording. It includes the quiet before the child starts and at least
+  `reading_speech.end_silence_s` of quiet at the end, so speed from it reads much lower.
+
+Sentences read before these were stored have no speed, and it cannot be filled in later.
+`reading_events` is not used: it holds assessment results only. The first part of the report is randomised children only;
+the second is every stored session and is not a comparison. No significance test is run.
