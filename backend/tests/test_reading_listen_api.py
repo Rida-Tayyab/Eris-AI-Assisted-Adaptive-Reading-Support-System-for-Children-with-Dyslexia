@@ -180,6 +180,19 @@ def test_a_segment_sent_without_a_recording_has_no_reading_time(client, db_engin
     assert (row.recording_ms, row.speech_ms) == (None, None)
 
 
+def test_the_worker_finds_the_word_timings_in_the_real_pipeline_output():
+    """eris.pipeline's own result, with only the recogniser replayed. If the worker looked in
+    the wrong place, reading speed would silently never be stored."""
+    from eris.pipeline import ERISSegmentPipeline, PrecomputedWordASR
+
+    replay = PrecomputedWordASR({"text": "the rat", "words": [
+        {"word": "the", "start": 0.4, "end": 0.6}, {"word": "rat", "start": 0.8, "end": 1.9}]})
+    loaded = worker.Worker(lambda: ERISSegmentPipeline(replay, phone_fn=None).run)
+    loaded.load()
+    heard = loaded.assess(np.zeros(32000, dtype=np.float32), SENTENCE, "r1")
+    assert heard["speech_ms"] == 1500
+
+
 # --- retries and retakes ---------------------------------------------------------------------
 
 
@@ -473,3 +486,7 @@ def test_the_real_models_through_the_listen_route(monkeypatch, db_engine, child_
           f"analysis={response.json().get('analysis')}")
     assert response.status_code == 200, response.text
     assert response.json()["analysis"]["status"] in ("final", "degraded")
+    # The word recogniser's timings reach the database (reading speed cannot be added later).
+    [row], _ = stored(db_engine, session["reading_session_id"])
+    print(f"recording_ms={row.recording_ms} speech_ms={row.speech_ms}")
+    assert row.speech_ms is not None and 0 < row.speech_ms <= row.recording_ms
