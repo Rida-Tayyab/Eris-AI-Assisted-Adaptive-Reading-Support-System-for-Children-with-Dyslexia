@@ -458,4 +458,8 @@ class ReadingSegment(Base):
     candidate_errors_json: Mapped[list[Any]] = mapped_column(JSONB)
     # The controller's triggered interventions for this segment, as returned.
     interventions_json: Mapped[list[Any]] = mapped_column(JSONB)
+    # Reading time (migration 0009), never the audio itself: the length of the recording, and
+    # first to last heard word. None when there was no recording or no word timings.
+    recording_ms: Mapped[int | None] = mapped_column(Integer)
+    speech_ms: Mapped[int | None] = mapped_column(Integer)
     created_at: Mapped[datetime] = created_at_column()

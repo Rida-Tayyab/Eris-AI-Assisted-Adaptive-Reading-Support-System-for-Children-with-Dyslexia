@@ -13,7 +13,7 @@ time, so the backend tests can run this server with fakes.
 
     GET  /health       -> {"status": "loading" | "ready" | "error", "detail": ..., "live": ...}
     POST /assess       JSON {"reference_text", "recording_id", "wav_base64"} (16 kHz mono PCM16)
-                       -> {"status", "candidate_errors", "transcript", "timing_s"}
+                       -> {"status", "candidate_errors", "transcript", "speech_ms", "timing_s"}
     POST /mic-check    -> {"ok": true, "peak_rms"}
                         | {"ok": false, "reason": "too_quiet", "peak_rms"}
     POST /listen-item  JSON {"engine_call", "target", "item_id", "level"}
@@ -532,6 +532,16 @@ def fake_assess(audio: np.ndarray, reference_text: str, recording_id: str) -> di
 # --- the worker ----------------------------------------------------------------------------------
 
 
+def speech_span_ms(words: list[dict[str, Any]] | None) -> int | None:
+    """First heard word's start to the last heard word's end, the speech time the passage
+    reading uses (eris.pipeline.passage_reading_metrics). None without word timings."""
+    timed = [w for w in words or [] if w.get("start") is not None and w.get("end") is not None]
+    if not timed:
+        return None
+    span = round(1000 * float(max(w["end"] for w in timed) - min(w["start"] for w in timed)))
+    return span if span > 0 else None
+
+
 class MicBusy(RuntimeError):
     pass
 
@@ -587,6 +597,7 @@ class Worker:
             "status": result["status"],
             "candidate_errors": jsonable(result.get("candidate_errors", [])),
             "transcript": (result.get("asr") or {}).get("transcript"),
+            "speech_ms": speech_span_ms((result.get("asr") or {}).get("words")),
             "timing_s": jsonable((result.get("timing") or {}).get("total_s")),
         }
 
