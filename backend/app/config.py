@@ -34,6 +34,9 @@ class Settings:
     # Look every passage's word phones up in the background at startup (SCRUM-186). On unless
     # ERIS_WARM_PHONES is 0/false/no; the test suite turns it off.
     warm_passage_phones: bool
+    # EVAL-2: give every child who has no study arm yet this one instead of a random one. For
+    # internal testing and rehearsals; None (the default) means random assignment.
+    force_arm: str | None = None
     # The researcher/demo session inspector (RS-4): routes under /admin that show how the
     # adaptive loop chose for a reading session. Off unless ERIS_ADMIN_TRACE is 1/true/yes; when
     # off the routes do not exist (404), so the child-facing build never serves them.
@@ -53,6 +56,15 @@ def _origins(name: str, default: str) -> tuple[str, ...]:
     return tuple(o.strip().rstrip("/") for o in raw.split(",") if o.strip())
 
 
+def _arm(name: str) -> str | None:
+    """Unset or empty means no forcing. A misspelt value stops the app, rather than leaving
+    someone believing an arm is forced when children are being randomised."""
+    value = os.environ.get(name, "").strip().lower()
+    if value not in {"", "adaptive", "fixed"}:
+        raise ValueError(f"{name} must be 'adaptive' or 'fixed', got {value!r}")
+    return value or None
+
+
 def get_settings() -> Settings:
     return Settings(
         database_url=os.environ.get(
@@ -63,5 +75,6 @@ def get_settings() -> Settings:
         app_origins=_origins("ERIS_APP_ORIGINS", DEFAULT_APP_ORIGINS),
         warm_passage_phones=os.environ.get("ERIS_WARM_PHONES", "1").strip().lower()
         not in {"0", "false", "no"},
+        force_arm=_arm("ERIS_FORCE_ARM"),
         admin_trace=_flag("ERIS_ADMIN_TRACE"),
     )
