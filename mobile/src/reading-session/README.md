@@ -15,6 +15,18 @@ to `/reading-session/<reading session id>`.
 | `start.ts`, `StartReadingButton.tsx` | "Start reading": a new session, or the one left open |
 | `screens/` | The story page (its picture, `StoryPicture.tsx`, and the sentence) under a bar of controls; the end |
 
+## Past reading, for grown-ups (RS-3)
+
+"For grown-ups: reading history" on `/result/<child id>` opens `/history/<child id>`
+(`app/history/`): the child's reading sessions, newest first, from
+`GET /reading-sessions?child_id=`. Each shows the story, the date, the words read as written, the
+sentences read and how often help was shown. The server reads these from what it already stores,
+so they are still there after a reload. A session left part way is listed as "Not finished".
+
+"Words read as written" is counted as the speech pipeline counts a correct word
+(`backend/app/interventions/history.py`). There is no reading speed: how long a sentence took is
+not stored.
+
 ## The flow (hands-free)
 
 1. `GET /reading-sessions/{id}/passage`: the sentences, each word numbered as the speech

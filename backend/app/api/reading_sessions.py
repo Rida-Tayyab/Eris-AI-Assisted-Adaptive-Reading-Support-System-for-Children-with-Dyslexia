@@ -1,9 +1,11 @@
 """Adaptive reading sessions API: start (SCRUM-130), submit a segment (SCRUM-131), close
-(SCRUM-132), and submit a recorded segment through the speech-model worker (SCRUM-150)."""
+(SCRUM-132), submit a recorded segment through the speech-model worker (SCRUM-150), and list
+a child's past sessions (RS-3)."""
 import base64
 import binascii
 import io
 import wave
+from dataclasses import asdict
 from datetime import datetime
 from typing import Annotated, Any, Literal
 
@@ -21,6 +23,7 @@ from app.db.enums import ReadingSessionStatus
 from app.db.models import ReadingSegment, ReadingSession
 from app.db.session import get_db
 from app.interventions.closing import close_reading_session
+from app.interventions.history import past_sessions
 from app.interventions.segments import (
     SegmentConflict,
     SessionNotFound,
@@ -491,3 +494,45 @@ def close(
     )
     db.commit()
     return response
+
+
+# --- RS-3: a child's past sessions ------------------------------------------------------------
+
+
+class PastReadingSession(BaseModel):
+    reading_session_id: int
+    status: str  # "closed", or "in_progress" for one left part way
+    started_at: datetime
+    ended_at: datetime | None
+    # None for a session with no stored passage, or one no longer in the library.
+    passage_title: str | None
+    sentences_read: int
+    sentences_total: int
+    # Words in the sentences read, and how many of them were heard as written. Both 0 when
+    # the words cannot be counted. Shown to adults only.
+    words_read: int
+    words_as_written: int
+    interventions_shown: int
+
+
+class ReadingHistory(BaseModel):
+    child_id: int
+    # Newest first.
+    sessions: list[PastReadingSession]
+
+
+@router.get(
+    "",
+    response_model=ReadingHistory,
+    responses={404: {"description": "No child with this id."}},
+)
+def history(child_id: int, db: Annotated[Session, Depends(get_db)]) -> ReadingHistory:
+    """The child's reading sessions, read from what is stored; nothing is changed."""
+    try:
+        sessions = past_sessions(db, child_id)
+    except ChildNotFound:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Child not found.") from None
+    return ReadingHistory(
+        child_id=child_id,
+        sessions=[PastReadingSession(**asdict(s)) for s in sessions],
+    )

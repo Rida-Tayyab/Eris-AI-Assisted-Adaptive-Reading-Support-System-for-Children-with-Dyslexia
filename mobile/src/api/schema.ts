@@ -15,8 +15,11 @@ export interface paths {
         put?: never;
         /**
          * Start
-         * @description Start an assessment. The first step is the mic check, then the practice item. A child
-         *     has at most one assessment in progress.
+         * @description Start a child's assessment. The first step is the mic check, then the practice item.
+         *     The assessment runs once per child: a child it has placed gets 409 `assessment_done`. A
+         *     child has at most one assessment in progress, and an unfinished one is resumed (409
+         *     `session_in_progress` with its id), not started again. One that placed nobody (insufficient
+         *     data, or finished early) lets a new one start.
          */
         post: operations["start_sessions_post"];
         delete?: never;
@@ -161,7 +164,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /**
+         * History
+         * @description The child's reading sessions, read from what is stored; nothing is changed.
+         */
+        get: operations["history_reading_sessions_get"];
         put?: never;
         /** Start */
         post: operations["start_reading_sessions_post"];
@@ -237,6 +244,28 @@ export interface paths {
         put?: never;
         /** Close */
         post: operations["close_reading_sessions__reading_session_id__close_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/children/{child_id}/learner-profile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Learner Profile
+         * @description The child's learner profile (Assessment Output Blueprint section 3): the reading level,
+         *     instructional focus and reading environment the assessment found. It is written once, by
+         *     the assessment that placed the child (ASM-10).
+         */
+        get: operations["learner_profile_children__child_id__learner_profile_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -682,6 +711,32 @@ export interface components {
             /** Phones */
             phones: string[] | null;
         };
+        /** PastReadingSession */
+        PastReadingSession: {
+            /** Reading Session Id */
+            reading_session_id: number;
+            /** Status */
+            status: string;
+            /**
+             * Started At
+             * Format: date-time
+             */
+            started_at: string;
+            /** Ended At */
+            ended_at: string | null;
+            /** Passage Title */
+            passage_title: string | null;
+            /** Sentences Read */
+            sentences_read: number;
+            /** Sentences Total */
+            sentences_total: number;
+            /** Words Read */
+            words_read: number;
+            /** Words As Written */
+            words_as_written: number;
+            /** Interventions Shown */
+            interventions_shown: number;
+        };
         /** ProgressOut */
         ProgressOut: {
             /** Stage */
@@ -719,6 +774,13 @@ export interface components {
              * @enum {string}
              */
             activity_type: "sound_and_word_practice" | "word_and_sentence_reading" | "short_text_reading" | "passage_reading" | "extended_reading";
+        };
+        /** ReadingHistory */
+        ReadingHistory: {
+            /** Child Id */
+            child_id: number;
+            /** Sessions */
+            sessions: components["schemas"]["PastReadingSession"][];
         };
         /** ReadingPassage */
         ReadingPassage: {
@@ -782,6 +844,8 @@ export interface components {
             learner_state_source: "assessment" | "saved";
             /** Passage Id */
             passage_id: string;
+            /** @description How to show the text, from the child's learner profile (the assessment's result, ASM-11): text_complexity, reading_unit_size, max_sentence_words, illustration_density, font_size_pt, letter_spacing, activity_type. Null only for a child whose saved reading state has no placed learner profile behind it. */
+            reading_environment: components["schemas"]["ReadingEnvironment"] | null;
         };
         /**
          * ResponseBody
@@ -1019,6 +1083,12 @@ export interface components {
         StartReadingSession: {
             /** Child Id */
             child_id: number;
+            /**
+             * Policy
+             * @default adaptive
+             * @enum {string}
+             */
+            policy: "adaptive" | "fixed";
         };
         /** StartSession */
         StartSession: {
@@ -1117,7 +1187,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description detail.code is `session_in_progress`: the child already has an assessment in progress (detail.session_id). Finish it first. */
+            /** @description detail.code is `session_in_progress`: the child already has an assessment in progress (detail.session_id); resume it with next-item. Or `assessment_done`: the child has already been placed by an assessment (detail.session_id is that one); it runs once per child, and reading sessions carry on from it. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -1431,6 +1501,44 @@ export interface operations {
             };
         };
     };
+    history_reading_sessions_get: {
+        parameters: {
+            query: {
+                child_id: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReadingHistory"];
+                };
+            };
+            /** @description No child with this id. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     start_reading_sessions_post: {
         parameters: {
             query?: never;
@@ -1661,6 +1769,44 @@ export interface operations {
                 };
             };
             /** @description No reading session with this id. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    learner_profile_children__child_id__learner_profile_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                child_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LearnerProfile"];
+                };
+            };
+            /** @description detail.code is `child_not_found`, or `assessment_required`: the child has not been placed by an assessment yet (none finished, or the ones that finished placed nobody: no speech heard). */
             404: {
                 headers: {
                     [name: string]: unknown;

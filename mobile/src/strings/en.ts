@@ -82,6 +82,24 @@ export const en = {
     finished: 'You read the whole story!',
     home: 'Back to the start',
   },
+  // For grown-ups: the child's past reading. None of the child's own screens show these.
+  history: {
+    open: 'For grown-ups: reading history',
+    title: 'Reading history',
+    adults: 'For grown-ups',
+    loading: 'Getting the list…',
+    empty: 'No reading yet.',
+    problem: 'We could not get the list. Check the connection, then try again.',
+    story: 'Story',
+    unfinished: 'Not finished',
+    // Rounded down, so 100% means every word.
+    words: (asWritten: number, read: number) =>
+      `Words read as written: ${asWritten} of ${read} (${Math.floor((100 * asWritten) / read)}%)`,
+    noWords: 'Words read as written: not available',
+    sentences: (read: number, total: number) =>
+      total ? `Sentences read: ${read} of ${total}` : `Sentences read: ${read}`,
+    help: (times: number) => `Reading help shown: ${times}`,
+  },
   // Screens that are not built yet.
   comingSoon: {
     result: 'Reading results',
