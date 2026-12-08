@@ -1,0 +1,568 @@
+{
+  "goal": "s3",
+  "child_id": 13,
+  "started_at": "2026-12-06T13:38:32+00:00",
+  "session_id": 13,
+  "stage_seconds": {
+    "mic check + practice": 0.2,
+    "Stage 1 (sounds and letters)": 0.8,
+    "Stage 2 (word ladder, made-up words)": 104.0,
+    "Stage 3 (passage accuracy)": 78.3
+  },
+  "decision": {
+    "reading_profile": "developing_reader",
+    "comprehension_status": "not_assessed",
+    "decoding_level": 4,
+    "passage_level": 4,
+    "stage_reached": 3,
+    "failed_stage": 3,
+    "assessment_outcome": "stopped_at_gate",
+    "borderline_decision": false,
+    "stop_reason": null
+  },
+  "learner_profile": {
+    "child_id": "13",
+    "last_session_id": "13",
+    "last_assessed_at": "2026-12-06T13:41:37.123726Z",
+    "assessments_completed": 1,
+    "config_version": "1.11.0",
+    "grade_at_assessment": 2,
+    "age_months_at_assessment": 102,
+    "reading_profile": "developing_reader",
+    "comprehension_status": "not_assessed",
+    "decoding_level": 4,
+    "passage_level": 4,
+    "stage_reached": 3,
+    "failed_stage": 3,
+    "assessment_outcome": "stopped_at_gate",
+    "borderline_decision": false,
+    "instructional_focus": [
+      "accuracy_fewer_substitutions_omissions"
+    ],
+    "reading_environment": {
+      "text_complexity": 4,
+      "reading_unit_size": "sentence",
+      "max_sentence_words": 8,
+      "illustration_density": "medium",
+      "font_size_pt": 24,
+      "letter_spacing": "wide",
+      "activity_type": "short_text_reading"
+    },
+    "skill_profile_snapshot_id": "13",
+    "error_profile_snapshot_id": "13",
+    "error_evidence_level": "high",
+    "top_error_types": [
+      "omission",
+      "phonological_substitution",
+      "hesitation"
+    ],
+    "previous_reading_profile": null,
+    "reading_profile_since": "2026-12-06T13:41:37.123726Z",
+    "updated_at": "2026-12-06T13:41:37.123726Z"
+  },
+  "answers": [
+    {
+      "stage": 1,
+      "task": "MIC",
+      "shown": "Say hello!",
+      "heard": "",
+      "correct": true,
+      "note": "mic check"
+    },
+    {
+      "stage": 1,
+      "task": "1D",
+      "shown": "pan",
+      "heard": "pan",
+      "correct": true,
+      "note": "(practice, not scored)"
+    },
+    {
+      "stage": 1,
+      "task": "1A",
+      "shown": "m a n",
+      "heard": "man",
+      "correct": true,
+      "note": ""
+    },
+    {
+      "stage": 1,
+      "task": "1A",
+      "shown": "s i t",
+      "heard": "sit",
+      "correct": true,
+      "note": ""
+    },
+    {
+      "stage": 1,
+      "task": "1B",
+      "shown": "cat",
+      "heard": "3",
+      "correct": true,
+      "note": ""
+    },
+    {
+      "stage": 1,
+      "task": "1B",
+      "shown": "ship",
+      "heard": "3",
+      "correct": true,
+      "note": ""
+    },
+    {
+      "stage": 1,
+      "task": "1C",
+      "shown": "mmm",
+      "heard": "m",
+      "correct": true,
+      "note": ""
+    },
+    {
+      "stage": 1,
+      "task": "1C",
+      "shown": "shh",
+      "heard": "sh",
+      "correct": true,
+      "note": ""
+    },
+    {
+      "stage": 1,
+      "task": "1C",
+      "shown": "t",
+      "heard": "t",
+      "correct": true,
+      "note": ""
+    },
+    {
+      "stage": 1,
+      "task": "1D",
+      "shown": "hot",
+      "heard": "hot",
+      "correct": true,
+      "note": ""
+    },
+    {
+      "stage": 1,
+      "task": "1D",
+      "shown": "bed",
+      "heard": "bed",
+      "correct": true,
+      "note": ""
+    },
+    {
+      "stage": 1,
+      "task": "1D",
+      "shown": "map",
+      "heard": "map",
+      "correct": true,
+      "note": ""
+    },
+    {
+      "stage": 1,
+      "task": "1E",
+      "shown": "Tap the letter bee.",
+      "heard": "b",
+      "correct": true,
+      "note": ""
+    },
+    {
+      "stage": 1,
+      "task": "1E",
+      "shown": "Tap the letter dee.",
+      "heard": "d",
+      "correct": true,
+      "note": ""
+    },
+    {
+      "stage": 2,
+      "task": "2A",
+      "shown": "and",
+      "heard": "and",
+      "correct": true,
+      "note": ""
+    },
+    {
+      "stage": 2,
+      "task": "2A",
+      "shown": "she",
+      "heard": "she",
+      "correct": true,
+      "note": ""
+    },
+    {
+      "stage": 2,
+      "task": "2A",
+      "shown": "play",
+      "heard": "",
+      "correct": false,
+      "note": "no_response"
+    },
+    {
+      "stage": 2,
+      "task": "2B",
+      "shown": "from",
+      "heard": "from",
+      "correct": true,
+      "note": ""
+    },
+    {
+      "stage": 2,
+      "task": "2B",
+      "shown": "stop",
+      "heard": "stop",
+      "correct": true,
+      "note": ""
+    },
+    {
+      "stage": 2,
+      "task": "2B",
+      "shown": "think",
+      "heard": "think",
+      "correct": true,
+      "note": ""
+    },
+    {
+      "stage": 2,
+      "task": "2C",
+      "shown": "found",
+      "heard": "found",
+      "correct": true,
+      "note": ""
+    },
+    {
+      "stage": 2,
+      "task": "2C",
+      "shown": "sleep",
+      "heard": "sleep",
+      "correct": true,
+      "note": ""
+    },
+    {
+      "stage": 2,
+      "task": "2C",
+      "shown": "because",
+      "heard": "because",
+      "correct": true,
+      "note": ""
+    },
+    {
+      "stage": 2,
+      "task": "2D",
+      "shown": "together",
+      "heard": "together",
+      "correct": true,
+      "note": ""
+    },
+    {
+      "stage": 2,
+      "task": "2D",
+      "shown": "laugh",
+      "heard": "laugh",
+      "correct": true,
+      "note": ""
+    },
+    {
+      "stage": 2,
+      "task": "2D",
+      "shown": "carry",
+      "heard": "carry",
+      "correct": true,
+      "note": ""
+    },
+    {
+      "stage": 2,
+      "task": "2E",
+      "shown": "zib",
+      "heard": "zib",
+      "correct": true,
+      "note": ""
+    },
+    {
+      "stage": 2,
+      "task": "2E",
+      "shown": "mep",
+      "heard": "mep",
+      "correct": true,
+      "note": ""
+    },
+    {
+      "stage": 2,
+      "task": "2E",
+      "shown": "vot",
+      "heard": "not decoded",
+      "correct": false,
+      "note": ""
+    },
+    {
+      "stage": 2,
+      "task": "2E",
+      "shown": "shup",
+      "heard": "shup",
+      "correct": true,
+      "note": ""
+    },
+    {
+      "stage": 3,
+      "task": "S3",
+      "shown": "passage",
+      "heard": "44/82 words, 105.8 wpm",
+      "correct": null,
+      "note": ""
+    }
+  ],
+  "reading": null,
+  "audio_files_written": [],
+  "problems": [],
+  "total_seconds": 183.375,
+  "skipped_stage1": true,
+  "events": [
+    {
+      "stage": 0,
+      "kind": "skipped",
+      "task": "MIC",
+      "shown": "Say hello!",
+      "outcome": "right (scripted)",
+      "seconds": 0.0
+    },
+    {
+      "stage": 0,
+      "kind": "skipped",
+      "task": "1D",
+      "shown": "pan",
+      "outcome": "right (scripted)",
+      "seconds": 0.0
+    },
+    {
+      "stage": 1,
+      "kind": "skipped",
+      "task": "1A",
+      "shown": "m - a - n",
+      "outcome": "right (scripted)",
+      "seconds": 0.0
+    },
+    {
+      "stage": 1,
+      "kind": "skipped",
+      "task": "1A",
+      "shown": "s - i - t",
+      "outcome": "right (scripted)",
+      "seconds": 0.0
+    },
+    {
+      "stage": 1,
+      "kind": "skipped",
+      "task": "1B",
+      "shown": "cat",
+      "outcome": "right (scripted)",
+      "seconds": 0.0
+    },
+    {
+      "stage": 1,
+      "kind": "skipped",
+      "task": "1B",
+      "shown": "ship",
+      "outcome": "right (scripted)",
+      "seconds": 0.0
+    },
+    {
+      "stage": 1,
+      "kind": "skipped",
+      "task": "1C",
+      "shown": "mmm",
+      "outcome": "right (scripted)",
+      "seconds": 0.0
+    },
+    {
+      "stage": 1,
+      "kind": "skipped",
+      "task": "1C",
+      "shown": "shh",
+      "outcome": "right (scripted)",
+      "seconds": 0.0
+    },
+    {
+      "stage": 1,
+      "kind": "skipped",
+      "task": "1C",
+      "shown": "t",
+      "outcome": "right (scripted)",
+      "seconds": 0.0
+    },
+    {
+      "stage": 1,
+      "kind": "skipped",
+      "task": "1D",
+      "shown": "hot",
+      "outcome": "right (scripted)",
+      "seconds": 0.0
+    },
+    {
+      "stage": 1,
+      "kind": "skipped",
+      "task": "1D",
+      "shown": "bed",
+      "outcome": "right (scripted)",
+      "seconds": 0.0
+    },
+    {
+      "stage": 1,
+      "kind": "skipped",
+      "task": "1D",
+      "shown": "map",
+      "outcome": "right (scripted)",
+      "seconds": 0.0
+    },
+    {
+      "stage": 1,
+      "kind": "skipped",
+      "task": "1E",
+      "shown": "Tap the letter bee.",
+      "outcome": "right (scripted)",
+      "seconds": 0.0
+    },
+    {
+      "stage": 1,
+      "kind": "skipped",
+      "task": "1E",
+      "shown": "Tap the letter dee.",
+      "outcome": "right (scripted)",
+      "seconds": 0.0
+    },
+    {
+      "stage": 2,
+      "kind": "listen",
+      "task": "2A",
+      "shown": "and",
+      "outcome": "stored",
+      "seconds": 4.719000000040978
+    },
+    {
+      "stage": 2,
+      "kind": "listen",
+      "task": "2A",
+      "shown": "she",
+      "outcome": "stored",
+      "seconds": 4.906999999890104
+    },
+    {
+      "stage": 2,
+      "kind": "listen",
+      "task": "2A",
+      "shown": "play",
+      "outcome": "stored",
+      "seconds": 5.265000000130385
+    },
+    {
+      "stage": 2,
+      "kind": "listen",
+      "task": "2B",
+      "shown": "from",
+      "outcome": "stored",
+      "seconds": 4.859000000171363
+    },
+    {
+      "stage": 2,
+      "kind": "listen",
+      "task": "2B",
+      "shown": "stop",
+      "outcome": "stored",
+      "seconds": 4.827999999979511
+    },
+    {
+      "stage": 2,
+      "kind": "listen",
+      "task": "2B",
+      "shown": "think",
+      "outcome": "stored",
+      "seconds": 4.983999999938533
+    },
+    {
+      "stage": 2,
+      "kind": "listen",
+      "task": "2C",
+      "shown": "found",
+      "outcome": "stored",
+      "seconds": 5.233999999938533
+    },
+    {
+      "stage": 2,
+      "kind": "listen",
+      "task": "2C",
+      "shown": "sleep",
+      "outcome": "stored",
+      "seconds": 4.922000000020489
+    },
+    {
+      "stage": 2,
+      "kind": "listen",
+      "task": "2C",
+      "shown": "because",
+      "outcome": "stored",
+      "seconds": 4.9689999998081475
+    },
+    {
+      "stage": 2,
+      "kind": "listen",
+      "task": "2D",
+      "shown": "together",
+      "outcome": "stored",
+      "seconds": 5.359999999869615
+    },
+    {
+      "stage": 2,
+      "kind": "listen",
+      "task": "2D",
+      "shown": "laugh",
+      "outcome": "stored",
+      "seconds": 4.625
+    },
+    {
+      "stage": 2,
+      "kind": "listen",
+      "task": "2D",
+      "shown": "carry",
+      "outcome": "stored",
+      "seconds": 5.0
+    },
+    {
+      "stage": 2,
+      "kind": "listen",
+      "task": "2E",
+      "shown": "zib (rhymes with rib)",
+      "outcome": "stored",
+      "seconds": 4.375
+    },
+    {
+      "stage": 2,
+      "kind": "listen",
+      "task": "2E",
+      "shown": "mep (rhymes with step)",
+      "outcome": "stored",
+      "seconds": 4.1100000001024455
+    },
+    {
+      "stage": 2,
+      "kind": "listen",
+      "task": "2E",
+      "shown": "vot (rhymes with hot)",
+      "outcome": "stored",
+      "seconds": 4.5
+    },
+    {
+      "stage": 2,
+      "kind": "listen",
+      "task": "2E",
+      "shown": "shup (rhymes with cup)",
+      "outcome": "stored",
+      "seconds": 4.109999999869615
+    },
+    {
+      "stage": 3,
+      "kind": "listen",
+      "task": "S3",
+      "shown": "passage \"The Lighthouse\"",
+      "outcome": "stored",
+      "seconds": 60.10900000017136
+    }
+  ]
+}

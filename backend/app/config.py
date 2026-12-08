@@ -37,6 +37,10 @@ class Settings:
     # EVAL-2: give every child who has no study arm yet this one instead of a random one. For
     # internal testing and rehearsals; None (the default) means random assignment.
     force_arm: str | None = None
+    # The researcher/demo session inspector (RS-4): routes under /admin that show how the
+    # adaptive loop chose for a reading session. Off unless ERIS_ADMIN_TRACE is 1/true/yes; when
+    # off the routes do not exist (404), so the child-facing build never serves them.
+    admin_trace: bool = False
 
 
 def _flag(name: str) -> bool:
@@ -72,4 +76,5 @@ def get_settings() -> Settings:
         warm_passage_phones=os.environ.get("ERIS_WARM_PHONES", "1").strip().lower()
         not in {"0", "false", "no"},
         force_arm=_arm("ERIS_FORCE_ARM"),
+        admin_trace=_flag("ERIS_ADMIN_TRACE"),
     )

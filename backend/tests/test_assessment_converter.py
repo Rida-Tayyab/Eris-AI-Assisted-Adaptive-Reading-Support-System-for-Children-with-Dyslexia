@@ -274,6 +274,13 @@ def test_the_listen_timeout_covers_a_whole_passage_and_the_models():
                                         + live["passage_end_silence_s"] + model_time)
 
 
+def test_the_models_have_time_for_the_longest_passage():
+    # Measured on the laptop CPU (SCRUM-149): about 0.1 s plus 0.8 s per second of audio. With
+    # 30 s, a slowly read passage timed out in the ASM-12 laptop run.
+    longest = CONFIG["live_mic"]["max_passage_s"]
+    assert CONFIG["reading_speech"]["worker_timeout_s"] >= 0.1 + 0.8 * longest
+
+
 def test_the_speech_client_uses_the_listen_timeout(monkeypatch):
     from app.speech.client import get_speech_client
 
