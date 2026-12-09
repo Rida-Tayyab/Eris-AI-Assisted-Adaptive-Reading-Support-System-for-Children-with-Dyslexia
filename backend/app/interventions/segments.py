@@ -61,8 +61,10 @@ def segment_rng(session_id: int, position: int) -> random.Random:
 def submit_segment(
     db: Session, session_id: int, segment_id: str, candidate_errors: list[dict[str, Any]],
     *, recording_ms: int | None = None, speech_ms: int | None = None,
+    words_recognised: bool | None = None,
 ) -> SubmittedSegment:
-    """recording_ms / speech_ms: how long the reading took, when it came as a recording."""
+    """The keyword arguments describe a recording: how long the reading took, and whether the
+    word recogniser ran on it."""
     row = db.scalars(
         select(ReadingSession).where(ReadingSession.id == session_id).with_for_update()
     ).first()
@@ -102,7 +104,7 @@ def submit_segment(
         reading_session_id=row.id, segment_id=segment_id, position=position,
         candidate_errors_json=copy.deepcopy(candidate_errors),
         interventions_json=copy.deepcopy(triggered),
-        recording_ms=recording_ms, speech_ms=speech_ms,
+        recording_ms=recording_ms, speech_ms=speech_ms, words_recognised=words_recognised,
     )
     db.add(segment)
     db.flush()

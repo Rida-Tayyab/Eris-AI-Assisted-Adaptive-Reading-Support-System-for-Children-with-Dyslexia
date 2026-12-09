@@ -10,10 +10,21 @@ type Props = {
   variant?: 'primary' | 'secondary';
   disabled?: boolean;
   accessibilityHint?: string;
+  /** For grown-ups' buttons: onPress runs only after holding this long; a tap does nothing. */
+  holdMs?: number;
 };
 
+const ignoreTap = () => {};
+
 /** A large clay button: blue gradient (primary) or outlined (secondary). Shrinks when pressed. */
-export function BigButton({ label, onPress, variant = 'primary', disabled, accessibilityHint }: Props) {
+export function BigButton({
+  label,
+  onPress,
+  variant = 'primary',
+  disabled,
+  accessibilityHint,
+  holdMs,
+}: Props) {
   const { colors, shadows, touchTarget, radius, border, edgeWidth } = useTheme();
   const primary = variant === 'primary';
 
@@ -24,7 +35,9 @@ export function BigButton({ label, onPress, variant = 'primary', disabled, acces
       accessibilityHint={accessibilityHint}
       accessibilityState={{ disabled: !!disabled }}
       disabled={disabled}
-      onPress={onPress}
+      onPress={holdMs ? ignoreTap : onPress}
+      onLongPress={holdMs ? onPress : undefined}
+      delayLongPress={holdMs}
       style={({ pressed }) => ({
         minHeight: touchTarget.button,
         minWidth: touchTarget.buttonWidth,

@@ -211,6 +211,9 @@ const FAKE_SUPPORTS: Record<string, Schemas['TriggeredIntervention'][]> = {
 
 let readingOpen = false;
 let readings = 0;
+let readingChildId = 1;
+// Finished readings, newest first. Kept in memory: the real server keeps them in its database.
+let pastReadings: (Schemas['PastReadingSession'] & { child_id: number })[] = [];
 
 let position = 0;
 let sessionChildId = 1;
@@ -296,7 +299,7 @@ function answer(route: Route, itemId?: number) {
 
 export async function fakeFetch(url: string, init: RequestInit = {}): Promise<Response> {
   // "http://host/sessions/12/finish" -> "/sessions/:id/finish", with id 12
-  const route = url.replace(/^[a-z]+:\/\/[^/]+/i, '');
+  const [route, query = ''] = url.replace(/^[a-z]+:\/\/[^/]+/i, '').split('?');
   const id = Number(route.match(/\/(\d+)(?=\/|$)/)?.[1]);
   const path = route.replace(/\/\d+(?=\/|$)/g, '/:id');
   const body = init.body ? JSON.parse(String(init.body)) : {};
@@ -361,6 +364,7 @@ export async function fakeFetch(url: string, init: RequestInit = {}): Promise<Re
       }
       readingOpen = true;
       readings = 0;
+      readingChildId = body.child_id;
       const reading: Schemas['ReadingSessionStarted'] = {
         reading_session_id: 1,
         child_id: body.child_id,
@@ -369,8 +373,15 @@ export async function fakeFetch(url: string, init: RequestInit = {}): Promise<Re
         config_version: 'fake',
         learner_state_source: 'assessment',
         passage_id: FAKE_PASSAGE.passage_id,
+        reading_environment: PROFILE.reading_environment,
       };
       return reply(reading, 201);
+    }
+    case 'GET /reading-sessions': {
+      const childId = Number(query.match(/child_id=(\d+)/)?.[1]);
+      const sessions = pastReadings.filter((r) => r.child_id === childId);
+      const history: Schemas['ReadingHistory'] = { child_id: childId, sessions };
+      return reply(history);
     }
     case 'GET /reading-sessions/:id/passage':
       return reply({ ...FAKE_PASSAGE, reading_session_id: id });
@@ -397,6 +408,24 @@ export async function fakeFetch(url: string, init: RequestInit = {}): Promise<Re
         interventions_shown: 2,
         unresolved_counts: {},
       };
+      if (readingOpen) {
+        const words = FAKE_PASSAGE.sentences
+          .flatMap((s) => s.tokens)
+          .filter((token) => token.word_index !== null).length;
+        pastReadings.unshift({
+          child_id: readingChildId,
+          reading_session_id: pastReadings.length + 1,
+          status: 'closed',
+          started_at: NOW,
+          ended_at: NOW,
+          passage_title: FAKE_PASSAGE.title,
+          sentences_read: readings,
+          sentences_total: FAKE_PASSAGE.sentences.length,
+          words_read: words,
+          words_as_written: words - 1,
+          interventions_shown: closed.interventions_shown,
+        });
+      }
       readingOpen = false;
       return reply(closed);
     }
