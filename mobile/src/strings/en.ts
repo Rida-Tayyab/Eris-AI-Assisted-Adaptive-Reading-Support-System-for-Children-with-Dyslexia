@@ -12,7 +12,7 @@ export const en = {
     stuck: "Let's ask a grown-up",
     back: 'Go back',
     start: 'Start',
-    readStory: 'Read the story out loud.',
+    readyToRead: 'Ready? Start reading when you see the microphone.',
     nonword: 'This is a silly made-up word.',
     micHeard: 'We can hear you!',
     done: 'You did it!',
@@ -110,6 +110,8 @@ export const en = {
     neutral: "Nice, let's keep going!",
     // After every spoken answer, whatever it was.
     great: 'Great!',
+    // After the story has been read.
+    wellDone: 'Well done!',
   },
   listening: "I'm listening…",
   thinking: 'Let me think…',

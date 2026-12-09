@@ -8,7 +8,8 @@ The assessment runner (FE-5): the loop that drives every screen. Open it at
 | `runner.ts` | Pure reducer: which call to make next and which screen to show. No UI, no network |
 | `useAssessment.ts` | Makes the calls the reducer asks for |
 | `Assessment.tsx` | Maps each view to a screen |
-| `screens/` | One file per screen. The mic check and `SpeechScreen` (listen and say) are built; the other item screens and the result screen are placeholders for FE-8 to FE-11 |
+| `screens/` | One file per screen. The mic check, `SpeechScreen` (listen and say) and `PassageScreen` (the story) are built; the other item screens and the result screen are placeholders for FE-8, FE-10 and FE-11 |
+| `screens/useListenFlow.ts` | The timing a spoken item and the passage share: the move-closer popup and listening again, "thinking" once the microphone must be closed, the kind words and the pause before the next step |
 
 Decisions stay in the backend. The app holds no thresholds.
 
@@ -22,11 +23,27 @@ Replace the placeholder file. An item screen gets `ItemScreenProps` (`screens/It
   the call is made, so call it when the child is ready. The runner fills in the item id, ignores
   a second send while a call is open, and shows the next step the server sends back (a tap asks
   for it).
-- `stored` and `actions.carryOn()`: a passed mic check and a spoken word are the answers that wait.
-  The screen says "We can hear you!" or "Great!", then calls `carryOn()` to show the next step
-  from the reply.
+- `stored` and `actions.carryOn()`: a passed mic check, a spoken word and the passage are the
+  answers that wait. The screen says "We can hear you!", "Great!" or "Well done!", then calls
+  `carryOn()` to show the next step from the reply.
 - `busy`: a call is open.
 - `notHeard`: goes up when nothing was heard. Nothing was stored; show the popup and send again.
+
+## Tap and say-aloud items (FE-8)
+
+Follows the assessment flow chart. A screen is chosen by `response_type`, so the backend decides:
+
+| Item | Child does | Screen |
+| --- | --- | --- |
+| 1B | says the sounds of the word shown (`prompt.word`) | speech |
+| 1C | says the sound of the letters shown (`prompt.grapheme`) | speech |
+| 1E | hears the letter, taps one of b, d, p, q (2 x 2 grid) | tap |
+
+The backend still serves 1B and 1C as tap and choice items (`task_response_type` in
+`assessment_config.json`), and does not send `prompt.grapheme`. Until its own task changes that, they
+show as before (number tiles for 1B, letter tiles for 1C). Once it sends them as speech items they use
+the speech screen with no change here. For that task: 1C must send `grapheme` and must not send the
+answer sound as `prompt.audio`, and the fake API (`api/fake.ts`) already serves both as speech.
 
 ## What the runner handles
 
