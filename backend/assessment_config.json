@@ -158,6 +158,9 @@
     "reliability_confidence_note": "The speech pipeline labels each error candidate with a reliability, not a number. ASM-8 stores it as this confidence. With profile_builder.error_profile.min_event_confidence 0.5, high, medium and candidate count and low does not: the same rule the reading-session error profile uses (medium and up, plus visual_reversal and whole_word_guessing, which the pipeline always labels candidate). A guessing event found by scoring, with no recogniser confidence, takes the candidate value.",
     "reliability_confidence": {"high": 1.0, "medium": 0.75, "candidate": 0.5, "low": 0.25}
   },
+  "study": {
+    "fixed_arm_share": 0.5
+  },
   "intervention": {
     "max_interventions_per_segment": 1,
     "priority_weights": {
@@ -169,9 +172,9 @@
   },
   "reading_speech": {
     "max_recording_s": 60,
-    "worker_timeout_s": 30,
+    "worker_timeout_s": 120,
     "end_silence_s": 3,
-    "note": "end_silence_s: in a reading session the app stops recording a sentence after this much quiet that follows the reader's voice. It has to be longer than asr.hesitation_onset_ms, or a pause to work out a word ends the sentence instead of being recorded as a hesitation; 3 s leaves a second of room above it without a long wait after each sentence."
+    "note": "worker_timeout_s: how long the models may take on one recording, also the model part of the listen timeout (app/speech/client.listen_timeout_s). On the laptop CPU they take about 0.1 s plus 0.8 s per second of audio (SCRUM-149), so the longest recording, a live_mic.max_passage_s (120 s) passage, needs about 100 s; 30 s timed out a slowly read passage in the ASM-12 laptop run. end_silence_s: in a reading session the app stops recording a sentence after this much quiet that follows the reader's voice. It has to be longer than asr.hesitation_onset_ms, or a pause to work out a word ends the sentence instead of being recorded as a hesitation; 3 s leaves a second of room above it without a long wait after each sentence."
   },
   "child_setup": {
     "max_age_years": 18,

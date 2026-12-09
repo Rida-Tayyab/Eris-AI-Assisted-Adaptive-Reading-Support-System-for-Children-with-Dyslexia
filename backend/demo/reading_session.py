@@ -300,6 +300,8 @@ def demo_server(database_url: str | URL, port: int = DEFAULT_PORT,
     url = require_demo_database(database_url)
     _require_free_port(port)
     env = {**os.environ, "DATABASE_URL": url.render_as_string(hide_password=False)}
+    # This tool shows the adaptive loop, so its child is not randomised into an arm (EVAL-2).
+    env.setdefault("ERIS_FORCE_ARM", "adaptive")
     env.pop("DEMO_ASR_URL", None)  # mic mode only when asked for, never inherited
     if asr_url is not None:
         env["DEMO_ASR_URL"] = asr_url

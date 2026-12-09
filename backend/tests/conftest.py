@@ -18,6 +18,10 @@ from tests.test_migrations import TEST_DATABASE_URL, _alembic_config, _reset
 # alongside tests that stand in for eSpeak NG. Tests that want the warm-up set it themselves.
 os.environ["ERIS_WARM_PHONES"] = "0"
 
+# Reading-session tests are about the adaptive loop: give their children that arm instead of a
+# random one (EVAL-2). test_study_arms.py removes this to test random assignment itself.
+os.environ["ERIS_FORCE_ARM"] = "adaptive"
+
 
 @pytest.fixture
 def client() -> TestClient:

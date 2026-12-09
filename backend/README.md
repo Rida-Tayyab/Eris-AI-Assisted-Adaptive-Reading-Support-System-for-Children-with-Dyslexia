@@ -138,6 +138,33 @@ Known limitation: one worker analyses one recording at a time, so readers readin
 moment queue behind each other, and a request still queued at the worker timeout gets 503.
 Fine for a single child; real multi-user use needs more than one worker.
 
+## End-to-end run on the laptop: assessment with the real models and microphone (ASM-12)
+
+`scripts/assessment_live_run.py` drives one whole assessment through the API while you play
+the child: it shows each step, you speak into the laptop microphone (the worker records; the
+app never sends audio) or type a tap, and it writes a run log (level reached, time per stage,
+what was heard for each answer, problems found) to `docs/asm-12-runs/`. Each run uses a new test
+child, because the assessment runs once per child (ASM-10).
+
+```bash
+docker compose up -d db                                          # from the repo root
+cd backend && alembic upgrade head && python -m app.seed && cd ..
+<model python> backend/app/speech/worker.py --port 8766          # real models, laptop mic
+ERIS_ASR_URL=http://127.0.0.1:8766 uvicorn app.main:app          # from backend/, other window
+python scripts/assessment_live_run.py --goal s2 --reading        # backend env, third window
+```
+
+`--goal s1`..`s4` answers right until that stage, then badly on purpose so the child stops
+there (`s4`: read the passage right but slowly); `s5` answers everything well. For each spoken
+step, press Enter and speak only after `>>> SPEAK NOW` appears (`--speak-delay`, default 0.8 s):
+the worker opens the microphone only when the request reaches it, about 0.5 s after Enter, so
+anything said earlier is cut off. To test the
+move-closer flow, press Enter and stay silent: once, then answer (nothing is stored the first
+time); or twice (stored as wrong, `no_response`). Ctrl+C stops; run again with `--child-id` to
+resume the same session. The script checks the repo and the temp folder for audio files
+written during the run. Any threshold the run shows is wrong is changed only in
+`assessment_config.json`.
+
 ## Layout
 
 ```

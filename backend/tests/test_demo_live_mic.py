@@ -367,6 +367,7 @@ def test_the_worker_loads_the_models_once_and_reports_loading_until_ready(worker
     assert seen["loads"] == 1  # never per request
     assert [c[1:] for c in seen["calls"]] == [(SENTENCES[S06], "r1"), (SENTENCES[S06], "r2")]
     assert first == {"status": "final", "transcript": "the rat went under mat", "timing_s": 0.25,
+                     "speech_ms": None,  # this stand-in gives no word timings
                      "candidate_errors": [{"type": "omission", "word": "a", "word_index": 4,
                                            "start": 1.0, "reliability": "medium"}]}
 
