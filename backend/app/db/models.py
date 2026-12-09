@@ -462,4 +462,7 @@ class ReadingSegment(Base):
     # first to last heard word. None when there was no recording or no word timings.
     recording_ms: Mapped[int | None] = mapped_column(Integer)
     speech_ms: Mapped[int | None] = mapped_column(Integer)
+    # False: no word-level result for this recording, so no errors does not mean the words were
+    # read as written. None when there was no recording (or it predates migration 0010).
+    words_recognised: Mapped[bool | None] = mapped_column(Boolean)
     created_at: Mapped[datetime] = created_at_column()

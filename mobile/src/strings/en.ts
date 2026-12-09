@@ -84,7 +84,7 @@ export const en = {
   },
   // For grown-ups: the child's past reading. None of the child's own screens show these.
   history: {
-    open: 'For grown-ups: reading history',
+    open: 'For grown-ups: hold for reading history',
     title: 'Reading history',
     adults: 'For grown-ups',
     loading: 'Getting the list…',
@@ -98,7 +98,8 @@ export const en = {
     noWords: 'Words read as written: not available',
     sentences: (read: number, total: number) =>
       total ? `Sentences read: ${read} of ${total}` : `Sentences read: ${read}`,
-    help: (times: number) => `Reading help shown: ${times}`,
+    // Chosen for the reading; not all of it reaches the screen.
+    help: (times: number) => `Reading help selected: ${times}`,
   },
   // Screens that are not built yet.
   comingSoon: {

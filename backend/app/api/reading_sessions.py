@@ -143,7 +143,8 @@ class PassageToken(BaseModel):
 
 class PassageSentence(BaseModel):
     number: int
-    # The segment_id to send this sentence's reading under (a retake needs a new one).
+    # The segment_id to send this sentence's reading under. A retake needs a new one: this id
+    # plus a "-..." suffix (e.g. "-take-2"), so it is still known as this sentence.
     segment_id: str
     text: str
     tokens: list[PassageToken]
@@ -266,12 +267,14 @@ def submit(
 def _submit(
     db: Session, reading_session_id: int, segment_id: str, errors: list[dict[str, Any]],
     *, recording_ms: int | None = None, speech_ms: int | None = None,
+    words_recognised: bool | None = None,
 ) -> SegmentProcessed:
     """submit_segment() and its outcome as the API answers it - shared by /segments and
     /segments/listen, so both refuse and replay identically. Commits on success."""
     try:
         result = submit_segment(db, reading_session_id, segment_id, errors,
-                                recording_ms=recording_ms, speech_ms=speech_ms)
+                                recording_ms=recording_ms, speech_ms=speech_ms,
+                                words_recognised=words_recognised)
     except SessionNotFound:
         db.rollback()
         raise _session_not_found() from None
@@ -468,6 +471,8 @@ def listen(
     processed = _submit(
         db, reading_session_id, body.segment_id, errors, recording_ms=recording_ms,
         speech_ms=speech_ms if isinstance(speech_ms, int) and speech_ms > 0 else None,
+        # The worker sends a transcript (even an empty one) only when the word recogniser ran.
+        words_recognised=heard.get("transcript") is not None,
     )
     return SegmentListened(
         **processed.model_dump(),
@@ -525,7 +530,7 @@ def close(
 
 class PastReadingSession(BaseModel):
     reading_session_id: int
-    status: str  # "closed", or "in_progress" for one left part way
+    status: Literal["in_progress", "closed"]  # in_progress: one left part way
     started_at: datetime
     ended_at: datetime | None
     # None for a session with no stored passage, or one no longer in the library.
@@ -536,6 +541,7 @@ class PastReadingSession(BaseModel):
     # the words cannot be counted. Shown to adults only.
     words_read: int
     words_as_written: int
+    # Help the engine chose. Not all of it is displayed (e.g. after the last sentence).
     interventions_shown: int
 
 

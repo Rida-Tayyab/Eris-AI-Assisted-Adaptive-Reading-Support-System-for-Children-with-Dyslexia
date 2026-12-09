@@ -17,15 +17,18 @@ to `/reading-session/<reading session id>`.
 
 ## Past reading, for grown-ups (RS-3)
 
-"For grown-ups: reading history" on `/result/<child id>` opens `/history/<child id>`
-(`app/history/`): the child's reading sessions, newest first, from
+Holding "For grown-ups: hold for reading history" on `/result/<child id>` opens
+`/history/<child id>` (`app/history/`); a tap does nothing, so that the child does not land on a
+page of figures. It lists the child's reading sessions, newest first, from
 `GET /reading-sessions?child_id=`. Each shows the story, the date, the words read as written, the
-sentences read and how often help was shown. The server reads these from what it already stores,
-so they are still there after a reload. A session left part way is listed as "Not finished".
+sentences read and how often help was selected. "Selected", not "shown": help chosen after the
+last sentence, or for a word the next sentence does not have, never reaches the screen. The server
+reads all this from what it already stores, so it is still there after a reload. A session left
+part way is listed as "Not finished".
 
 "Words read as written" is counted as the speech pipeline counts a correct word
-(`backend/app/interventions/history.py`). There is no reading speed: how long a sentence took is
-not stored.
+(`backend/app/interventions/history.py`). A sentence the word recogniser did not run on is not
+counted, and a sentence read again counts once. No reading speed is shown.
 
 ## The flow (hands-free)
 

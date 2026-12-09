@@ -1,5 +1,6 @@
 // The grown-ups' reading history (RS-3), on the real routes and the fake API.
-import { fireEvent, renderRouter, screen } from 'expo-router/testing-library';
+import { router } from 'expo-router';
+import { act, fireEvent, renderRouter, screen } from 'expo-router/testing-library';
 
 import * as api from '../src/api/client';
 import { FAKE_PASSAGE } from '../src/api/fake';
@@ -25,10 +26,13 @@ const words = FAKE_PASSAGE.sentences
 
 afterEach(() => jest.restoreAllMocks());
 
-test('the result page leads to the history, which starts empty', async () => {
+test('holding the button on the result page opens the history, which starts empty', async () => {
   const app = await renderRouter('app', { initialUrl: '/result/2' });
+  const button = await screen.findByRole('button', { name: history.open });
 
-  await fireEvent.press(await screen.findByRole('button', { name: history.open }));
+  await fireEvent.press(button); // a tap does nothing
+  expect(app.getPathname()).toBe('/result/2');
+  await fireEvent(button, 'longPress');
 
   expect(await screen.findByText(history.empty)).toBeTruthy();
   expect(app.getPathname()).toBe('/history/2');
@@ -100,6 +104,41 @@ test('when the list cannot be fetched, it can be tried again', async () => {
 
   expect(await screen.findByText(history.empty)).toBeTruthy();
   expect(fetched).toHaveBeenCalledTimes(2);
+});
+
+test('a reply to a request made before leaving the page is dropped', async () => {
+  let answerLate: (reply: Awaited<ReturnType<typeof api.getReadingHistory>>) => void = () => {};
+  jest
+    .spyOn(api, 'getReadingHistory')
+    .mockImplementationOnce(() => new Promise((resolve) => (answerLate = resolve)))
+    .mockResolvedValue({ child_id: 2, sessions: [] });
+  await renderRouter('app', { initialUrl: '/history/2' });
+
+  await act(async () => router.push('/result/2'));
+  await act(async () => router.back());
+  expect(await screen.findByText(history.empty)).toBeTruthy();
+  await act(async () =>
+    answerLate({
+      child_id: 2,
+      sessions: [
+        {
+          reading_session_id: 9,
+          status: 'closed',
+          started_at: '2026-12-08T09:30:00Z',
+          ended_at: '2026-12-08T09:40:00Z',
+          passage_title: 'An older answer',
+          sentences_read: 1,
+          sentences_total: 1,
+          words_read: 4,
+          words_as_written: 4,
+          interventions_shown: 0,
+        },
+      ],
+    }),
+  );
+
+  expect(screen.queryByText('An older answer')).toBeNull();
+  expect(screen.getByText(history.empty)).toBeTruthy();
 });
 
 test('a percentage is rounded down, so 100% means every word', () => {

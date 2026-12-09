@@ -14,7 +14,9 @@ from sqlalchemy import text
 
 from app.interventions.history import count_words
 from app.reading.passages import full_passage_text, load_passage, split_sentences
+from app.speech.client import get_speech_client
 from tests.reading_helpers import SKILLS, add_assessment, count_rows
+from tests.test_reading_listen_api import FakeSpeech, listen
 
 
 def _start(api, child_id):
@@ -147,6 +149,47 @@ def test_newest_first_and_only_this_child(api, db_engine, child_id):
 
     assert [e["reading_session_id"] for e in _history(api, child_id)] == [ids[2], ids[0]]
     assert [e["reading_session_id"] for e in _history(api, other)] == [ids[1]]
+
+
+def test_a_sentence_the_word_recogniser_did_not_run_on_is_not_counted(api, db_engine, child_id):
+    """No stored errors can mean "read as written" or "nothing could be told": the recogniser
+    failed (degraded), or the pipeline ran phone-only (final). Neither sends a transcript."""
+    _ready(db_engine, child_id)
+    started = _start(api, child_id)
+    session_id = started["reading_session_id"]
+    speech = FakeSpeech()
+    api.app.dependency_overrides[get_speech_client] = lambda: speech
+    sentences = _sentences(started["passage_id"])[:3]
+    heard = [("final", "heard"), ("degraded", None), ("final", None)]
+    for (segment_id, sentence), (status, transcript) in zip(sentences, heard, strict=True):
+        speech.answer = {"status": status, "candidate_errors": [], "transcript": transcript}
+        response = listen(api, session_id, segment_id=segment_id, reference_text=sentence)
+        assert response.status_code == 200, response.text
+
+    [entry] = _history(api, child_id)
+
+    words = len(split_reference(sentences[0][1]))  # only the first sentence had a word result
+    assert entry["sentences_read"] == 3
+    assert (entry["words_read"], entry["words_as_written"]) == (words, words)
+
+
+def test_a_retake_is_the_same_sentence_with_its_latest_words(api, db_engine, child_id):
+    _ready(db_engine, child_id)
+    started = _start(api, child_id)
+    session_id = started["reading_session_id"]
+    (first_id, first), (second_id, second) = _sentences(started["passage_id"])[:2]
+    _submit(api, session_id, first_id, [_error("omission", 0), _error("omission", 1)])
+    _submit(api, session_id, second_id, [_error("omission", 0)])
+    _submit(api, session_id, f"{first_id}-take-2", [])
+    # A retake that could not be counted leaves the earlier reading's words in place.
+    _submit(api, session_id, f"{second_id}-mic-2",
+            [_error("phonological_substitution", 0, "low", word_status="unknown")])
+
+    [entry] = _history(api, child_id)
+
+    words = len(split_reference(first)) + len(split_reference(second))
+    assert entry["sentences_read"] == 2
+    assert (entry["words_read"], entry["words_as_written"]) == (words, words - 1)
 
 
 def test_listing_a_session_without_a_passage_stores_nothing(api, db_engine, child_id):

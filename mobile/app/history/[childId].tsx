@@ -59,24 +59,26 @@ function SessionCard({ session }: { session: PastReadingSession }) {
 function History({ childId }: { childId: number }) {
   const [sessions, setSessions] = useState<PastReadingSession[] | null>(null);
   const [problem, setProblem] = useState(false);
-  const focused = useRef(false); // replies that arrive after leaving the screen are dropped
+  // Only the newest request may change the page. Leaving the screen counts as a newer one, so a
+  // reply that arrives late, even after coming back, is dropped.
+  const latest = useRef(0);
 
   const load = useCallback(async () => {
+    const request = ++latest.current;
     setProblem(false);
     try {
       const reply = await getReadingHistory(childId);
-      if (focused.current) setSessions(reply.sessions);
+      if (request === latest.current) setSessions(reply.sessions);
     } catch {
-      if (focused.current) setProblem(true);
+      if (request === latest.current) setProblem(true);
     }
   }, [childId]);
 
   useFocusEffect(
     useCallback(() => {
-      focused.current = true;
       load();
       return () => {
-        focused.current = false;
+        latest.current += 1;
       };
     }, [load]),
   );
