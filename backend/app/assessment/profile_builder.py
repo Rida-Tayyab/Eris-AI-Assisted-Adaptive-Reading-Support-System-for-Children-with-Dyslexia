@@ -260,12 +260,16 @@ def _letter_id_task(config: Mapping[str, Any]) -> str:
 
 
 def _wrong_answers(results: Iterable[ItemResult], targets: Mapping[int, str]) -> list[TargetChoice]:
+    """Wrong answers as (target, chosen). A tapped answer's chosen is the option tapped; a spoken
+    one (1C since config 1.12.0) has none, so it is what was stored as said ("(not decoded)" for
+    a sound the phone model did not match), or "" when nothing was said."""
     wrong = []
     for r in results:
         if r.status is ResponseStatus.SCORED and not r.correct:
             if r.item_id not in targets:
                 raise ValueError(f"item_targets has no target for item {r.item_id}")
-            wrong.append(TargetChoice(target=targets[r.item_id], chosen=r.chosen_option or ""))
+            chosen = r.chosen_option if r.chosen_option is not None else (r.said_word or "")
+            wrong.append(TargetChoice(target=targets[r.item_id], chosen=chosen))
     return wrong
 
 

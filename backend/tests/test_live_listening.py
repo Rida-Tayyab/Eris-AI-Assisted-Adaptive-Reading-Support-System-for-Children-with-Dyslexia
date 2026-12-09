@@ -183,7 +183,9 @@ def test_a_wrong_answer_is_heard_and_scored_wrong(fake_worker):
 
 @pytest.mark.parametrize(
     ("engine_call", "level"),
-    [("administer_blending", None), ("administer_sight_word", 2), ("administer_nonword", None)],
+    [("administer_blending", None), ("administer_segmenting", None),
+     ("administer_letter_sound", None), ("administer_sight_word", 2),
+     ("administer_nonword", None)],
 )
 def test_each_engine_call_runs_only_its_own_scorer(fake_worker, engine_call, level):
     _, _, engine, url = fake_worker(["c"])
@@ -204,11 +206,53 @@ def test_the_nonword_scorer_never_uses_the_word_recogniser():
     assert "nonword.score_nonword(" in engine.split("def administer_nonword", 1)[1].split("def ")[0]
 
 
+def test_sounds_are_judged_by_the_phone_model_only():
+    """1B (a word's sounds one at a time) and 1C (a letter's sound) are sounds, not words: their
+    scorers use Pasketti, never the word recogniser (it would turn a sound into a word)."""
+    scorers = (Path(worker.REPO_ROOT) / "eris_assessment" / "scorers.py").read_text(
+        encoding="utf-8")
+    for name in ("score_segmenting", "score_letter_sound"):
+        body = scorers.split(f"def {name}(", 1)[1].split("\ndef ", 1)[0]
+        assert "load_pasketti" in body and "load_nemotron" not in body, name
+        assert "service.assess" not in body, name
+
+
+@pytest.mark.parametrize(("engine_call", "quiet"), [
+    ("administer_segmenting", SETTINGS.sounds_end_silence_s),
+    ("administer_letter_sound", SETTINGS.end_of_speech_silence_s),
+    ("administer_blending", SETTINGS.end_of_speech_silence_s),
+])
+def test_only_a_words_sounds_wait_longer_for_the_closing_quiet(monkeypatch, engine_call, quiet):
+    """A child saying k - a - t pauses between the sounds: 1B must not stop after the first."""
+    seen = []
+
+    def capture(read_block, settings, end_silence_s=None, max_s=None):
+        seen.append((end_silence_s, max_s))
+        return None  # nothing heard: the call ends here
+
+    monkeypatch.setattr(worker, "capture_answer", capture)
+    listening, _ = worker.fake_listening(SETTINGS, ["c"])
+    w = worker.Worker(lambda: worker.fake_assess, listening)
+    w.load()
+    assert w.listen_item(engine_call, "cat", "x1", None) == {"heard": False}
+    assert seen == [(quiet, None)]
+
+
+def test_a_words_sounds_said_with_pauses_are_one_answer():
+    """Sounds 0.5 s long with 1.5 s pauses (longer than an item's closing quiet, shorter than
+    sounds_end_silence_s) are recorded as one answer."""
+    sound, pause = [LOUD] * 5, [0.0] * 15
+    read_block, _ = blocks(*sound, *pause, *sound, *pause, *sound)
+    answer = worker.capture_answer(read_block, SETTINGS, SETTINGS.sounds_end_silence_s)
+    assert answer is not None and answer.speech_ms >= 4500
+    assert SETTINGS.end_of_speech_silence_s < 1.5 < SETTINGS.sounds_end_silence_s
+
+
 @pytest.mark.parametrize(
     "body",
     [
         item("administer_connected_text"),  # not a single-word task
-        item("administer_segmenting"),
+        item("administer_fluency"),  # the passage gives fluency; never asked for alone
         item(target=""),
         item(level="2"),
         {"target": "cat", "item_id": "x"},

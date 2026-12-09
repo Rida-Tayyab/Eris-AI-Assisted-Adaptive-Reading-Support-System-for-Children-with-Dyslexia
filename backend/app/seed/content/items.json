@@ -147,14 +147,17 @@
       "level": null,
       "active": true,
       "prompt_json": {
-        "response_type": "tap",
-        "instruction": "How many sounds can you hear in this word? Tap the number.",
+        "response_type": "speech",
+        "instruction": "Say each sound in this word, one at a time.",
         "word": "cat",
         "picture": "cat",
-        "tts_text": "How many sounds are in the word cat?"
+        "tts_text": "Say each sound in the word cat."
       },
       "expected_json": {
-        "answer": 3,
+        "answer": "cat",
+        "accepted_variants": [
+          "cat"
+        ],
         "sounds": [
           "k",
           "a",
@@ -170,14 +173,17 @@
       "level": null,
       "active": true,
       "prompt_json": {
-        "response_type": "tap",
-        "instruction": "How many sounds can you hear in this word? Tap the number.",
+        "response_type": "speech",
+        "instruction": "Say each sound in this word, one at a time.",
         "word": "ship",
         "picture": "ship",
-        "tts_text": "How many sounds are in the word ship?"
+        "tts_text": "Say each sound in the word ship."
       },
       "expected_json": {
-        "answer": 3,
+        "answer": "ship",
+        "accepted_variants": [
+          "ship"
+        ],
         "sounds": [
           "sh",
           "i",
@@ -193,14 +199,17 @@
       "level": null,
       "active": true,
       "prompt_json": {
-        "response_type": "tap",
-        "instruction": "How many sounds can you hear in this word? Tap the number.",
+        "response_type": "speech",
+        "instruction": "Say each sound in this word, one at a time.",
         "word": "me",
         "picture": "me",
-        "tts_text": "How many sounds are in the word me?"
+        "tts_text": "Say each sound in the word me."
       },
       "expected_json": {
-        "answer": 2,
+        "answer": "me",
+        "accepted_variants": [
+          "me"
+        ],
         "sounds": [
           "m",
           "ee"
@@ -215,14 +224,17 @@
       "level": null,
       "active": true,
       "prompt_json": {
-        "response_type": "tap",
-        "instruction": "How many sounds can you hear in this word? Tap the number.",
+        "response_type": "speech",
+        "instruction": "Say each sound in this word, one at a time.",
         "word": "frog",
         "picture": "frog",
-        "tts_text": "How many sounds are in the word frog?"
+        "tts_text": "Say each sound in the word frog."
       },
       "expected_json": {
-        "answer": 4,
+        "answer": "frog",
+        "accepted_variants": [
+          "frog"
+        ],
         "sounds": [
           "f",
           "r",
@@ -239,15 +251,9 @@
       "level": null,
       "active": true,
       "prompt_json": {
-        "response_type": "choice",
-        "instruction": "Listen to the sound. Tap the letters that make it.",
-        "grapheme": "m",
-        "options": [
-          "m",
-          "n",
-          "s"
-        ],
-        "tts_text": "mmm"
+        "response_type": "speech",
+        "instruction": "What sound does this make? Say it out loud.",
+        "grapheme": "m"
       },
       "expected_json": {
         "answer": "m",
@@ -255,10 +261,6 @@
           "m",
           "mm",
           "mmm"
-        ],
-        "distractors": [
-          "n",
-          "s"
         ]
       }
     },
@@ -270,25 +272,15 @@
       "level": null,
       "active": true,
       "prompt_json": {
-        "response_type": "choice",
-        "instruction": "Listen to the sound. Tap the letters that make it.",
-        "grapheme": "sh",
-        "options": [
-          "sh",
-          "ch",
-          "th"
-        ],
-        "tts_text": "shh"
+        "response_type": "speech",
+        "instruction": "What sound does this make? Say it out loud.",
+        "grapheme": "sh"
       },
       "expected_json": {
         "answer": "sh",
         "accepted_variants": [
           "sh",
           "shh"
-        ],
-        "distractors": [
-          "ch",
-          "th"
         ]
       }
     },
@@ -300,24 +292,14 @@
       "level": null,
       "active": true,
       "prompt_json": {
-        "response_type": "choice",
-        "instruction": "Listen to the sound. Tap the letters that make it.",
-        "grapheme": "t",
-        "options": [
-          "t",
-          "k",
-          "f"
-        ],
-        "tts_text": "t"
+        "response_type": "speech",
+        "instruction": "What sound does this make? Say it out loud.",
+        "grapheme": "t"
       },
       "expected_json": {
         "answer": "t",
         "accepted_variants": [
           "t"
-        ],
-        "distractors": [
-          "k",
-          "f"
         ]
       }
     },
@@ -329,24 +311,14 @@
       "level": null,
       "active": true,
       "prompt_json": {
-        "response_type": "choice",
-        "instruction": "Listen to the sound. Tap the letters that make it.",
-        "grapheme": "ch",
-        "options": [
-          "ch",
-          "sh",
-          "j"
-        ],
-        "tts_text": "ch"
+        "response_type": "speech",
+        "instruction": "What sound does this make? Say it out loud.",
+        "grapheme": "ch"
       },
       "expected_json": {
         "answer": "ch",
         "accepted_variants": [
           "ch"
-        ],
-        "distractors": [
-          "sh",
-          "j"
         ]
       }
     },
@@ -358,15 +330,9 @@
       "level": null,
       "active": true,
       "prompt_json": {
-        "response_type": "choice",
-        "instruction": "Listen to the sound. Tap the letters that make it.",
-        "grapheme": "s",
-        "options": [
-          "s",
-          "z",
-          "f"
-        ],
-        "tts_text": "sss"
+        "response_type": "speech",
+        "instruction": "What sound does this make? Say it out loud.",
+        "grapheme": "s"
       },
       "expected_json": {
         "answer": "s",
@@ -374,10 +340,6 @@
           "s",
           "ss",
           "sss"
-        ],
-        "distractors": [
-          "z",
-          "f"
         ]
       }
     },

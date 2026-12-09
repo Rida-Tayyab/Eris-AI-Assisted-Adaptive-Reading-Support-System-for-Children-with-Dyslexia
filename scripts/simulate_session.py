@@ -85,6 +85,8 @@ def passage(correct: int, total: int, wpm: float, pauses: int = 0, **extra: Any)
 
 
 NOT_HEARD = {"heard": False}
+# Judged by the phone model only (1B, 1C, 2E): the worker sends no word transcript.
+PHONE_CALLS = frozenset({"administer_segmenting", "administer_letter_sound", "administer_nonword"})
 
 
 def _listen_tokens(token: Any) -> list[Any]:
@@ -135,7 +137,7 @@ class ScriptedWorker:
         words = [{"word": w, "start": round(0.2 + 0.6 * k, 2), "end": round(0.7 + 0.6 * k, 2)}
                  for k, w in enumerate(said)]
         candidates = [{"type": event, "word": target, "reliability": "high"}] if event else []
-        if engine_call == "administer_nonword":  # phones only, never a word transcript
+        if engine_call in PHONE_CALLS:  # phones only, never a word transcript
             evidence = {"phone_events": [], "word_level_transcript": None}
         elif engine_call == "administer_blending":
             evidence = {"heard": " ".join(said), "words": words, "candidate_errors": candidates,
@@ -167,7 +169,7 @@ def _wrong_option(options: list, answer: str) -> str:
         value = option["id"] if isinstance(option, dict) else option
         if str(value) != answer:
             return str(value)
-    return str(int(answer) + 1) if answer.isdigit() else "x"  # 1B: tap a different number
+    return "x"
 
 
 def _answer(token: Any, item: Mapping[str, Any], key: AnswerKey) -> dict:

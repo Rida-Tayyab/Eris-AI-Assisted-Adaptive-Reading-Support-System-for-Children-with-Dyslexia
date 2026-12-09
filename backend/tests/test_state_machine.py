@@ -411,8 +411,8 @@ def test_stage1_with_no_response_at_all_is_a_technical_stop_not_a_placement():
 
 
 def test_stage1_with_taps_answered_but_no_speech_is_a_technical_stop():
-    # A dead microphone: every tap is answered, every spoken answer (1A, 1D) is silent.
-    script = {"1A": "nn", "1B": "cc", "1C": "ccc", "1D": "nnn", "1E": "cc"}
+    # A dead microphone: every tap (1E) is answered, every spoken answer (1A-1D) is silent.
+    script = {"1A": "nn", "1B": "nn", "1C": "nnn", "1D": "nnn", "1E": "cc"}
     _stopped(run(script), 1, StopReason.NO_SPEECH)
 
 

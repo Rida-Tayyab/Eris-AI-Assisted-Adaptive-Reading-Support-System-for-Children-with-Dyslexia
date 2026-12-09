@@ -36,14 +36,15 @@ Recording notes:
 - Trim leading and trailing silence on passage clips: the fluency calculation divides by the whole clip length.
 - Each exercise has a **correct** recording and at least one **error** recording, so you can check both
   directions. "Expect" columns describe what the pipeline should report; they are checks, not guarantees.
-- Stage 1 tap and choice tasks (1B, 1C, 1E) are also listed in speech form because the current
-  `eris_assessment` scorers for 1B and 1C take speech.
+- 1B and 1C are spoken (config 1.12.0, following the assessment flow chart and the app): the child
+  says the word's sounds one at a time (1B) or the sound of the letters shown (1C). Only 1E is
+  tapped in Stage 1.
 
 | Task | Engine call |
 |---|---|
 | 1A | `administer_blending(audio, target, item_id)` |
-| 1B | `administer_segmenting(audio, target_word, item_id)` (speech) or a tap in the app |
-| 1C | `administer_letter_sound(audio, letter, item_id)` (speech) or a choice in the app |
+| 1B | `administer_segmenting(audio, target_word, item_id)` |
+| 1C | `administer_letter_sound(audio, letter, item_id)` |
 | 1D | `administer_sight_word(audio, word, item_id, level=None)` |
 | 1E | `record_letter_identification(shown, tapped, item_id)` |
 | 2A-2D | `administer_sight_word(audio, word, item_id, level=1..4)` |
@@ -74,26 +75,31 @@ Also record two extra clips for 1A_01:
   unscorable status and will report `correct = False`, so expect a difference here.
 - **"umm... I don't know"**: the child responded but not with the target, so this is scored incorrect.
 
-### 1B Segment: how many sounds are in the word
+### 1B Segment: say each sound in the word
 
-| ID | Pool | Word | Sounds | Tap answer | Speech correct (say each sound) | Speech error |
-|---|---|---|---|---|---|---|
-| 1B_01 | core | cat | k-a-t | 3 | "k ... a ... t" | "cat" said as one word |
-| 1B_02 | core | ship | sh-i-p | 3 | "sh ... i ... p" | "s ... h ... i ... p" (4 sounds) |
-| 1B_03 | reserve | me | m-ee | 2 | "m ... ee" | "m ... ee ... e" |
-| 1B_04 | reserve | frog | f-r-o-g | 4 | "f ... r ... o ... g" | "f ... o ... g" (3 sounds) |
+The word and its picture are shown and the app says "Say each sound in the word cat." The scorer
+counts the phones heard against the word's phones, so "cat" said as one word is also counted right
+(a known limit of `score_segmenting`).
 
-### 1C Letter-sound: pick or say the sound
-
-Say the sound, not the letter name.
-
-| ID | Pool | Shown | Choice options | Speech correct | Speech error |
+| ID | Pool | Word | Sounds | Speech correct (say each sound) | Speech error |
 |---|---|---|---|---|---|
-| 1C_01 | core | m | m, n, s | "mmm" | "em" (letter name) |
-| 1C_02 | core | sh | sh, ch, th | "shh" | "ch" |
-| 1C_03 | core | t | t, k, f | "t" (short) | "tee" (letter name) |
-| 1C_04 | reserve | ch | ch, sh, j | "ch" | "sh" |
-| 1C_05 | reserve | s | s, z, f | "sss" | "zzz" |
+| 1B_01 | core | cat | k-a-t | "k ... a ... t" | "k ... t" (a sound left out) |
+| 1B_02 | core | ship | sh-i-p | "sh ... i ... p" | "s ... h ... i ... p" (4 sounds) |
+| 1B_03 | reserve | me | m-ee | "m ... ee" | "m ... ee ... e" |
+| 1B_04 | reserve | frog | f-r-o-g | "f ... r ... o ... g" | "f ... o ... g" (3 sounds) |
+
+### 1C Letter-sound: say the sound of the letters shown
+
+The letters are shown; nothing is played (the sound is the answer). Say the sound, not the letter
+name.
+
+| ID | Pool | Shown | Speech correct | Speech error |
+|---|---|---|---|---|
+| 1C_01 | core | m | "mmm" | "em" (letter name) |
+| 1C_02 | core | sh | "shh" | "ch" |
+| 1C_03 | core | t | "t" (short) | "tee" (letter name) |
+| 1C_04 | reserve | ch | "ch" | "sh" |
+| 1C_05 | reserve | s | "sss" | "zzz" |
 
 ### 1D Simple decoding: read the word aloud
 

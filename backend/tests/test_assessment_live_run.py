@@ -55,7 +55,7 @@ class ScriptedLaptop:
         return reply
 
     def ask(self, prompt: str) -> str:
-        if "Your tap" not in prompt and "How many sounds" not in prompt:
+        if "Your tap" not in prompt:
             return ""  # "press Enter, wait for SPEAK NOW, then speak"
         body = sim._answer(self._token(), self.step["item"], self.key)
         return str(body.get("chosen_option", ""))

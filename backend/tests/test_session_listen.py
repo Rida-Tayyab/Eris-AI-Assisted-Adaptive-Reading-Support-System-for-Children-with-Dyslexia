@@ -204,7 +204,7 @@ def test_a_mic_check_asked_again_after_it_passed_does_not_listen(api, child):
 
 
 def test_listen_refuses_a_tapped_item(seeded, api, child):
-    sid, item = _at(api, child, "1B", 4)
+    sid, item = _at(api, child, "1E", 12)
     got = api.post(f"/sessions/{sid}/listen", json={"item_id": item["item_id"],
                                                     "target": "item"})
     assert got.status_code == 422 and got.json()["detail"]["code"] == "not_a_speech_item"
@@ -317,5 +317,5 @@ def test_a_whole_session_with_the_fake_worker_server(seeded, child, fake_worker_
     calls = [c[0] for c in engine.calls]
     assert calls.count("administer_connected_text") == 1
     assert "administer_fluency" not in calls
-    # practice + 1A x2 + 1D x3 + ladder 12 + nonwords 4
-    assert len(calls) == 1 + 2 + 3 + 12 + 4 + 1
+    # practice + 1A x2 + 1B x2 + 1C x3 + 1D x3 + ladder 12 + nonwords 4 + passage
+    assert len(calls) == 1 + 2 + 2 + 3 + 3 + 12 + 4 + 1

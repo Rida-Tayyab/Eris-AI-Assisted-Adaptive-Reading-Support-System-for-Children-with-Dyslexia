@@ -29,8 +29,10 @@ _spec = importlib.util.spec_from_file_location("simulate_session", _SCRIPT)
 sim = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(sim)
 
+# 1C shows its letters under prompt.grapheme on purpose (the sound said is the answer), so
+# grapheme is checked on its own in test_no_item_payload_carries_an_answer.
 ANSWER_FIELDS = {"answer", "accepted_variants", "correct_option", "expected", "expected_json",
-                 "distractors", "confusion_pairs", "grapheme", "spoken_letter"}
+                 "distractors", "confusion_pairs", "spoken_letter"}
 
 
 @pytest.fixture
@@ -351,13 +353,14 @@ def test_no_speech_in_all_of_stage1_places_nobody(seeded, api, child):
 
 
 def test_taps_answered_but_no_speech_in_stage1_places_nobody(seeded, api, child):
-    script = {**sim.SCENARIOS["stage1_fail"], "1A": "nn", "1D": "nnn"}
+    script = {**sim.SCENARIOS["stage1_fail"], "1A": "nn", "1B": "nn", "1C": "nnn", "1D": "nnn"}
     out = sim.run_session(api, child, script)
     _assert_placed_nobody(seeded, out["result"], child, "no_speech")
     skills = out["result"]["skill_profile"]["skills"]
-    # The spoken skills are left empty; the tapped answers were real and keep their scores.
-    assert (skills["blending"], skills["simple_decoding"]) == (None, None)
-    assert skills["segmenting"]["score"] == 0.5 and skills["letter_id"]["score"] == 0.5
+    # The spoken skills are left empty; the tapped answers (1E) were real and keep their score.
+    spoken = ("blending", "segmenting", "letter_sound", "simple_decoding")
+    assert [skills[s] for s in spoken] == [None] * 4
+    assert skills["letter_id"]["score"] == 0.5
 
 
 # --- Guessing ------------------------------------------------------------------------------------
@@ -397,10 +400,10 @@ def _pass_mic(api, sid: int) -> dict:
 
 
 def _first_tap(api, child) -> tuple[int, dict]:
-    """A session at its first tapped item (1B): mic check, practice and 1A done."""
-    out = sim.run_session(api, child, sim.SCENARIOS["independent_good"], stop_after=4)
+    """A session at its first tapped item (1E): mic check, practice and 1A-1D done."""
+    out = sim.run_session(api, child, sim.SCENARIOS["independent_good"], stop_after=12)
     step = out["steps"][-1]
-    assert step["item"]["task_code"] == "1B"
+    assert step["item"]["task_code"] == "1E"
     return out["session_id"], step["item"]
 
 
@@ -710,6 +713,9 @@ def test_no_item_payload_carries_an_answer(seeded, api):
             if not item:
                 continue
             assert not _keys(item) & ANSWER_FIELDS, item
+            if "grapheme" in item["prompt"]:
+                # Only 1C shows letters, and plays nothing: its sound is the answer.
+                assert item["task_code"] == "1C" and "audio" not in item["prompt"], item
             if item["response_type"] in ("tap", "choice") and item["task_code"] != "S5":
                 # What is shown never holds the answer (spoken cues under "audio" are played).
                 answer = str(key.item(item)["expected_json"]["answer"])

@@ -7,7 +7,8 @@ answers given to that task's items, in the order they are served:
     "c" correct, "w" wrong, "n" no response (scored wrong, reason no_response)
     "u", "s"         an answer stored before every answer was scored (old unscorable / skipped
                      status): it must load but never count
-    "w:d"            a wrong tap / choice that picked "d"
+    "w:d"            a wrong tap / choice that picked "d" (1E); for a spoken item with a
+                     target (1C) a wrong answer is stored as said NOT_DECODED
     "w@hesitation"   a wrong answer with a classified error event (confidence 0.9)
     "c@hesitation~"  the same, but a low-confidence event (0.3), which must not be counted
 
@@ -76,9 +77,12 @@ ANSWERS = {
     "u": (LEGACY_UNSCORABLE, None),
     "s": (ResponseStatus("skipped"), None),
 }
-# Targets for tap and choice items, by task, cycled in serving order.
-TARGETS = {"1B": ["3"], "1C": ["sh", "m", "t"], "1E": ["b", "p", "d", "q"]}
-TAP_TASKS = {"1B", "1C", "1E"}
+# Targets (the expected answer) by task, cycled in serving order: the letters tapped (1E) and the
+# letters whose sound is said (1C, spoken since config 1.12.0).
+TARGETS = {"1C": ["sh", "m", "t"], "1E": ["b", "p", "d", "q"]}
+TAP_TASKS = {"1E"}
+# What a wrong phone-judged answer is stored as said (app/speech/assessment_converter.py).
+NOT_DECODED = "(not decoded)"
 RESPONSE_MS = 2000
 
 
@@ -170,11 +174,14 @@ def drive(script: dict, extra_events: list[ErrorEvent] = (), cfg=None, grade=CHI
             status, correct = ANSWERS[mark]
             n = served_per_task.get(task, 0)
             served_per_task[task] = n + 1
+            said = None
             if task in TARGETS:
                 target = TARGETS[task][n % len(TARGETS[task])]
                 targets[item_id] = target
                 if status is ResponseStatus.SCORED and mark != "n":
                     chosen = target if correct else (chosen or "x")
+                    if task not in TAP_TASKS:
+                        said = target if correct else NOT_DECODED
             results.append(
                 ItemResult(
                     item_id=item_id,
@@ -187,6 +194,7 @@ def drive(script: dict, extra_events: list[ErrorEvent] = (), cfg=None, grade=CHI
                     response_time_ms=RESPONSE_MS if mark in "cw" else None,
                     reason=ScoreReason.NO_RESPONSE if mark == "n" else None,
                     chosen_option=chosen if task in TAP_TASKS and chosen else None,
+                    said_word=said,
                     pool=pool,
                 )
             )
@@ -260,8 +268,8 @@ SESSIONS = {
     "emerging_decoder": (
         {
             "1A": "cc",
-            "1B": ["c", "w:4"],
-            "1C": ["c", "w:s", "w:a"],
+            "1B": "cw",
+            "1C": "cww",
             "1D": ["c", "w@phonological_substitution", "w@whole_word_guessing~"],
             "1E": ["c", "w:d"],
         },
@@ -413,9 +421,10 @@ def test_emerging_decoder_values_by_hand():
     }
     assert s.skills.letter_sound.score == 0.333
     assert s.skills.letter_sound.confidence == "medium"
+    # 1C is spoken: a wrong sound is stored as not decoded, and listed with its letters.
     assert [w.model_dump() for w in s.skills.letter_sound.wrong_choices] == [
-        {"target": "m", "chosen": "s"},
-        {"target": "t", "chosen": "a"},
+        {"target": "m", "chosen": NOT_DECODED},
+        {"target": "t", "chosen": NOT_DECODED},
     ]
     assert [w.model_dump() for w in s.skills.letter_id.wrong_taps] == [
         {"target": "p", "chosen": "d"}
@@ -570,14 +579,14 @@ def test_a_snapshot_with_a_confidence_that_ignores_unreliable_answers_is_rejecte
 
 
 def test_no_speech_in_stage1_leaves_spoken_skills_empty_and_keeps_tap_skills():
-    script = {"1A": "nn", "1B": "cw", "1C": "ccw", "1D": "nnn", "1E": "cc"}
+    # Every spoken task silent (1A-1D since config 1.12.0); only the tapped letters (1E) answered.
+    script = {"1A": "nn", "1B": "nn", "1C": "nnn", "1D": "nnn", "1E": "cc"}
     p = build(drive(script))
     validate_profiles(p, BASE)
     skills = p.skill_profile.skills
-    assert (skills.blending, skills.simple_decoding) == (None, None)
-    assert (skills.segmenting.score, skills.letter_sound.score, skills.letter_id.score) == (
-        0.5, 0.667, 1.0
-    )
+    spoken = (skills.blending, skills.segmenting, skills.letter_sound, skills.simple_decoding)
+    assert spoken == (None, None, None, None)
+    assert skills.letter_id.score == 1.0
     assert p.skill_profile.stage_outcomes.s1.outcome == "insufficient_data"
     assert p.learner_profile_updated is False
 

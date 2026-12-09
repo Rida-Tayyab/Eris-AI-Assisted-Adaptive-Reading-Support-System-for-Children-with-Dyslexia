@@ -163,7 +163,7 @@ def mic_check(session_id: int, db: DB, speech: Speech) -> MicCheckOut:
     },
 )
 def listen(session_id: int, body: ListenBody, db: DB, speech: Speech) -> ListenOut:
-    """Listen for the answer to the served spoken item (1A, 1D, 2A-2E, the practice word) or the
+    """Listen for the answer to the served spoken item (1A-1D, 2A-2E, the practice word) or the
     passage (read once: Stages 3 and 4), then score and store it. Sending it again after it was
     stored returns the stored answer without listening."""
     try:

@@ -157,18 +157,19 @@ def _check_item_fields(items, config) -> list[str]:
             variants = expected.get("accepted_variants")
             if not variants or str(expected.get("answer")) not in variants:
                 problems.append(f"item {key}: accepted_variants must list the answer")
-        if task == "1B":
-            sounds = expected.get("sounds", [])
-            if expected.get("answer") != len(sounds) or not sounds:
-                problems.append(f"item {key}: answer must equal the number of sounds")
-        if task == "1C":
-            opts, answer = prompt.get("options", []), expected.get("answer")
-            if answer not in opts:
-                problems.append(f"item {key}: answer is not among the options")
-            if sorted(expected.get("distractors", [])) != sorted(o for o in opts if o != answer):
-                problems.append(f"item {key}: distractors must be the options minus the answer")
-            if len(opts) < 3:
-                problems.append(f"item {key}: needs at least 2 distractors")
+        if task == "1B":  # the child says the word's sounds one at a time
+            if expected.get("answer") != prompt.get("word"):
+                problems.append(f"item {key}: answer must be the word shown (prompt word)")
+            if not expected.get("sounds"):
+                problems.append(f"item {key}: expected_json needs the word's sounds")
+            if "sounds" in prompt:
+                problems.append(f"item {key}: the sounds are the answer: keep them out of prompt")
+        if task == "1C":  # the child sees the letters and says their sound
+            if not prompt.get("grapheme") or expected.get("answer") != prompt.get("grapheme"):
+                problems.append(f"item {key}: answer must be the letters shown (prompt grapheme)")
+            if prompt.get("tts_text") or prompt.get("audio_file") or prompt.get("options"):
+                problems.append(f"item {key}: 1C plays no sound and offers no options (the "
+                                f"sound is the answer)")
         if task == "1E":
             opts, answer = prompt.get("options", []), expected.get("answer")
             pairs = expected.get("confusion_pairs")

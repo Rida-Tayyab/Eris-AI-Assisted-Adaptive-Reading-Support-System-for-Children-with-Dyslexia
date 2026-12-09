@@ -1,5 +1,5 @@
 {
-  "config_version": "1.11.0",
+  "config_version": "1.12.0",
   "review_status": "draft_pending_therapist_review",
   "language": "en",
   "provisional": [
@@ -28,6 +28,7 @@
     "live_mic.rms_threshold",
     "live_mic.no_speech_timeout_s",
     "live_mic.end_of_speech_silence_s",
+    "live_mic.sounds_end_silence_s",
     "live_mic.max_item_s",
     "live_mic.mic_check_s",
     "live_mic.passage_end_silence_s",
@@ -60,8 +61,8 @@
     "task_response_type": {
       "MIC": "speech",
       "1A": "speech",
-      "1B": "tap",
-      "1C": "choice",
+      "1B": "speech",
+      "1C": "speech",
       "1D": "speech",
       "1E": "tap"
     },
@@ -140,12 +141,13 @@
     "min_distinct_wrong_words": 2
   },
   "live_mic": {
-    "note": "The speech worker's laptop microphone (ASM-6). A block of block_s is speech when its RMS is at or above rms_threshold (0.01, as scripts/test_live.py; asr.silence_rms is not read by any code). The mic check records mic_check_s and passes when any block is speech. An item waits up to no_speech_timeout_s for speech (none: heard false, scored as no response), then records until end_of_speech_silence_s of quiet or max_item_s. A passage (ASM-7) waits the same way, then records until passage_end_silence_s of quiet (a pause to work out a word is shorter and does not end it) or max_passage_s (120 s: about 60 words at the grade 1 benchmark; the reading-session path caps a segment at reading_speech.max_recording_s, 60 s, but a passage is read in one go).",
+    "note": "The speech worker's laptop microphone (ASM-6). A block of block_s is speech when its RMS is at or above rms_threshold (0.01, as scripts/test_live.py; asr.silence_rms is not read by any code). The mic check records mic_check_s and passes when any block is speech. An item waits up to no_speech_timeout_s for speech (none: heard false, scored as no response), then records until end_of_speech_silence_s of quiet or max_item_s. 1B (say each sound of a word, one at a time) has pauses between the sounds, so it records until sounds_end_silence_s of quiet instead; max_item_s (8 s) leaves room for a four-sound word said slowly. A passage (ASM-7) waits the same way, then records until passage_end_silence_s of quiet (a pause to work out a word is shorter and does not end it) or max_passage_s (120 s: about 60 words at the grade 1 benchmark; the reading-session path caps a segment at reading_speech.max_recording_s, 60 s, but a passage is read in one go).",
     "sample_rate": 16000,
     "rms_threshold": 0.01,
     "no_speech_timeout_s": 5,
     "end_of_speech_silence_s": 1.0,
-    "max_item_s": 5,
+    "sounds_end_silence_s": 2.0,
+    "max_item_s": 8,
     "mic_check_s": 2,
     "block_s": 0.1,
     "passage_end_silence_s": 5,
