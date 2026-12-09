@@ -79,7 +79,7 @@ EXPECTED_COLUMNS = {
                              "created_at"},
     "reading_segments": {"id", "reading_session_id", "segment_id", "position",
                          "candidate_errors_json", "interventions_json", "recording_ms",
-                         "speech_ms", "created_at"},
+                         "speech_ms", "words_recognised", "created_at"},
 }
 
 EXPECTED_INDEXES = {

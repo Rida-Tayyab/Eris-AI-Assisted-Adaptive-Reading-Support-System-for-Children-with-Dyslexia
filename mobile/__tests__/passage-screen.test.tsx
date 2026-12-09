@@ -20,11 +20,17 @@ jest.mock('../src/api/fake', () => {
 jest.mock('expo-speech', () => ({ speak: jest.fn(), stop: jest.fn() }));
 jest.mock('expo-router', () => ({ useRouter: () => ({ replace: jest.fn() }) }));
 
+// Some tests move the fake clock by the whole time the microphone may stay open (over two
+// minutes). That is a few seconds of work, so the default 5 s limit is too tight when many
+// suites run at once.
+jest.setTimeout(30_000);
+
 const speak = jest.mocked(Speech.speak);
 const api = jest.mocked(fakeFetch);
 
-const PASSAGE = FAKE_STEPS[5];
-const QUESTION = FAKE_STEPS[6];
+// Found by what they hold, not by position: the fake steps have grown before.
+const PASSAGE = FAKE_STEPS.find(({ item }) => 'title' in item.prompt)!;
+const QUESTION = FAKE_STEPS.find(({ item }) => 'question' in item.prompt)!;
 const { title, text } = PASSAGE.item.prompt as { title: string; text: string };
 const { wellDone } = strings.feedback;
 const { moveCloser, listening, thinking, speak: speakStrings } = strings;

@@ -1,9 +1,11 @@
 """Adaptive reading sessions API: start (SCRUM-130), submit a segment (SCRUM-131), close
-(SCRUM-132), and submit a recorded segment through the speech-model worker (SCRUM-150)."""
+(SCRUM-132), submit a recorded segment through the speech-model worker (SCRUM-150), and list
+a child's past sessions (RS-3)."""
 import base64
 import binascii
 import io
 import wave
+from dataclasses import asdict
 from datetime import datetime
 from typing import Annotated, Any, Literal
 
@@ -22,6 +24,7 @@ from app.db.models import ReadingSegment, ReadingSession
 from app.db.session import get_db
 from app.interventions.arms import ArmConflict
 from app.interventions.closing import close_reading_session
+from app.interventions.history import past_sessions
 from app.interventions.segments import (
     SegmentConflict,
     SessionNotFound,
@@ -140,7 +143,8 @@ class PassageToken(BaseModel):
 
 class PassageSentence(BaseModel):
     number: int
-    # The segment_id to send this sentence's reading under (a retake needs a new one).
+    # The segment_id to send this sentence's reading under. A retake needs a new one: this id
+    # plus a "-..." suffix (e.g. "-take-2"), so it is still known as this sentence.
     segment_id: str
     text: str
     tokens: list[PassageToken]
@@ -263,12 +267,14 @@ def submit(
 def _submit(
     db: Session, reading_session_id: int, segment_id: str, errors: list[dict[str, Any]],
     *, recording_ms: int | None = None, speech_ms: int | None = None,
+    words_recognised: bool | None = None,
 ) -> SegmentProcessed:
     """submit_segment() and its outcome as the API answers it - shared by /segments and
     /segments/listen, so both refuse and replay identically. Commits on success."""
     try:
         result = submit_segment(db, reading_session_id, segment_id, errors,
-                                recording_ms=recording_ms, speech_ms=speech_ms)
+                                recording_ms=recording_ms, speech_ms=speech_ms,
+                                words_recognised=words_recognised)
     except SessionNotFound:
         db.rollback()
         raise _session_not_found() from None
@@ -465,6 +471,8 @@ def listen(
     processed = _submit(
         db, reading_session_id, body.segment_id, errors, recording_ms=recording_ms,
         speech_ms=speech_ms if isinstance(speech_ms, int) and speech_ms > 0 else None,
+        # The worker sends a transcript (even an empty one) only when the word recogniser ran.
+        words_recognised=heard.get("transcript") is not None,
     )
     return SegmentListened(
         **processed.model_dump(),
@@ -515,3 +523,46 @@ def close(
     )
     db.commit()
     return response
+
+
+# --- RS-3: a child's past sessions ------------------------------------------------------------
+
+
+class PastReadingSession(BaseModel):
+    reading_session_id: int
+    status: Literal["in_progress", "closed"]  # in_progress: one left part way
+    started_at: datetime
+    ended_at: datetime | None
+    # None for a session with no stored passage, or one no longer in the library.
+    passage_title: str | None
+    sentences_read: int
+    sentences_total: int
+    # Words in the sentences read, and how many of them were heard as written. Both 0 when
+    # the words cannot be counted. Shown to adults only.
+    words_read: int
+    words_as_written: int
+    # Help the engine chose. Not all of it is displayed (e.g. after the last sentence).
+    interventions_shown: int
+
+
+class ReadingHistory(BaseModel):
+    child_id: int
+    # Newest first.
+    sessions: list[PastReadingSession]
+
+
+@router.get(
+    "",
+    response_model=ReadingHistory,
+    responses={404: {"description": "No child with this id."}},
+)
+def history(child_id: int, db: Annotated[Session, Depends(get_db)]) -> ReadingHistory:
+    """The child's reading sessions, read from what is stored; nothing is changed."""
+    try:
+        sessions = past_sessions(db, child_id)
+    except ChildNotFound:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Child not found.") from None
+    return ReadingHistory(
+        child_id=child_id,
+        sessions=[PastReadingSession(**asdict(s)) for s in sessions],
+    )

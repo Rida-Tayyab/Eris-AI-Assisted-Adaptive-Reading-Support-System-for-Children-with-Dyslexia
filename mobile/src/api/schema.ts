@@ -15,8 +15,11 @@ export interface paths {
         put?: never;
         /**
          * Start
-         * @description Start an assessment. The first step is the mic check, then the practice item. A child
-         *     has at most one assessment in progress.
+         * @description Start a child's assessment. The first step is the mic check, then the practice item.
+         *     The assessment runs once per child: a child it has placed gets 409 `assessment_done`. A
+         *     child has at most one assessment in progress, and an unfinished one is resumed (409
+         *     `session_in_progress` with its id), not started again. One that placed nobody (insufficient
+         *     data, or finished early) lets a new one start.
          */
         post: operations["start_sessions_post"];
         delete?: never;
@@ -161,7 +164,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /**
+         * History
+         * @description The child's reading sessions, read from what is stored; nothing is changed.
+         */
+        get: operations["history_reading_sessions_get"];
         put?: never;
         /** Start */
         post: operations["start_reading_sessions_post"];
@@ -243,6 +250,76 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/children": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Children
+         * @description Every child, oldest added first. MVP: there is no login yet, so this is everyone.
+         */
+        get: operations["list_children_children_get"];
+        put?: never;
+        /**
+         * Add Child
+         * @description Add a child. Bad data is refused with 422 and nothing is stored: a grade outside the
+         *     benchmark table, a birth date in the future or more than child_setup.max_age_years ago, an
+         *     empty or too long name, or an unknown field.
+         */
+        post: operations["add_child_children_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/children/{child_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Child Details
+         * @description The child, and whether an assessment has placed them (has_assessment). The rule is the
+         *     one that lets a reading session start and serves the learner profile (ASM-10), so the app
+         *     can trust it: true means the learner profile is there.
+         */
+        get: operations["child_details_children__child_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/children/{child_id}/learner-profile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Learner Profile
+         * @description The child's learner profile (Assessment Output Blueprint section 3): the reading level,
+         *     instructional focus and reading environment the assessment found. It is written once, by
+         *     the assessment that placed the child (ASM-10).
+         */
+        get: operations["learner_profile_children__child_id__learner_profile_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/health": {
         parameters: {
             query?: never;
@@ -292,6 +369,46 @@ export interface components {
             evidence?: string[] | null;
         } & {
             [key: string]: unknown;
+        };
+        /**
+         * Child
+         * @description A child, as listed and as returned when added.
+         */
+        Child: {
+            /** Id */
+            id: number;
+            /** Display Name */
+            display_name: string;
+            /**
+             * Birth Date
+             * Format: date
+             */
+            birth_date: string;
+            /** Grade */
+            grade: number;
+            /** Consent Audio */
+            consent_audio: boolean;
+        };
+        /** ChildDetail */
+        ChildDetail: {
+            /** Id */
+            id: number;
+            /** Display Name */
+            display_name: string;
+            /**
+             * Birth Date
+             * Format: date
+             */
+            birth_date: string;
+            /** Grade */
+            grade: number;
+            /** Consent Audio */
+            consent_audio: boolean;
+            /**
+             * Has Assessment
+             * @description True once an assessment has placed the child, so the learner profile exists (GET /children/{id}/learner-profile). An assessment that placed nobody (no speech heard) or is still open leaves it false.
+             */
+            has_assessment: boolean;
         };
         /** ComprehensionSkill */
         ComprehensionSkill: {
@@ -660,6 +777,31 @@ export interface components {
             /** @description The next step when passed; null when too quiet. */
             next: components["schemas"]["StepOut"] | null;
         };
+        /** NewChild */
+        NewChild: {
+            /**
+             * Display Name
+             * @description The child's first name or nickname, shown in the app.
+             */
+            display_name: string;
+            /**
+             * Birth Date
+             * Format: date
+             * @description YYYY-MM-DD. Not in the future, and not more than child_setup.max_age_years ago.
+             */
+            birth_date: string;
+            /**
+             * Grade
+             * @description School grade: one in the reading-speed benchmark table (stage4.wpm_benchmark_by_grade).
+             */
+            grade: number;
+            /**
+             * Consent Audio
+             * @description Whether audio may be kept for debugging (also needs DEBUG_STORE_AUDIO). Off unless given.
+             * @default false
+             */
+            consent_audio: boolean;
+        };
         /** PassageSentence */
         PassageSentence: {
             /** Number */
@@ -681,6 +823,35 @@ export interface components {
             word_index: number | null;
             /** Phones */
             phones: string[] | null;
+        };
+        /** PastReadingSession */
+        PastReadingSession: {
+            /** Reading Session Id */
+            reading_session_id: number;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "in_progress" | "closed";
+            /**
+             * Started At
+             * Format: date-time
+             */
+            started_at: string;
+            /** Ended At */
+            ended_at: string | null;
+            /** Passage Title */
+            passage_title: string | null;
+            /** Sentences Read */
+            sentences_read: number;
+            /** Sentences Total */
+            sentences_total: number;
+            /** Words Read */
+            words_read: number;
+            /** Words As Written */
+            words_as_written: number;
+            /** Interventions Shown */
+            interventions_shown: number;
         };
         /** ProgressOut */
         ProgressOut: {
@@ -719,6 +890,13 @@ export interface components {
              * @enum {string}
              */
             activity_type: "sound_and_word_practice" | "word_and_sentence_reading" | "short_text_reading" | "passage_reading" | "extended_reading";
+        };
+        /** ReadingHistory */
+        ReadingHistory: {
+            /** Child Id */
+            child_id: number;
+            /** Sessions */
+            sessions: components["schemas"]["PastReadingSession"][];
         };
         /** ReadingPassage */
         ReadingPassage: {
@@ -782,6 +960,8 @@ export interface components {
             learner_state_source: "assessment" | "saved";
             /** Passage Id */
             passage_id: string;
+            /** @description How to show the text, from the child's learner profile (the assessment's result, ASM-11): text_complexity, reading_unit_size, max_sentence_words, illustration_density, font_size_pt, letter_spacing, activity_type. Null only for a child whose saved reading state has no placed learner profile behind it. */
+            reading_environment: components["schemas"]["ReadingEnvironment"] | null;
         };
         /**
          * ResponseBody
@@ -1019,6 +1199,11 @@ export interface components {
         StartReadingSession: {
             /** Child Id */
             child_id: number;
+            /**
+             * Policy
+             * @description For internal testing only; the app leaves it out. Left out, the session runs under the child's study arm, assigned at random at their first session (EVAL-2). Given for a child with no arm yet, it forces that arm for all their sessions. "fixed" is the evaluation baseline: the top-ranked help every time, and no learning.
+             */
+            policy?: ("adaptive" | "fixed") | null;
         };
         /** StartSession */
         StartSession: {
@@ -1117,7 +1302,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description detail.code is `session_in_progress`: the child already has an assessment in progress (detail.session_id). Finish it first. */
+            /** @description detail.code is `session_in_progress`: the child already has an assessment in progress (detail.session_id); resume it with next-item. Or `assessment_done`: the child has already been placed by an assessment (detail.session_id is that one); it runs once per child, and reading sessions carry on from it. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -1431,6 +1616,44 @@ export interface operations {
             };
         };
     };
+    history_reading_sessions_get: {
+        parameters: {
+            query: {
+                child_id: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReadingHistory"];
+                };
+            };
+            /** @description No child with this id. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     start_reading_sessions_post: {
         parameters: {
             query?: never;
@@ -1460,7 +1683,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description detail.code is `assessment_required` (no finished assessment yet) or `session_in_progress` (detail.reading_session_id is the open session to continue). */
+            /** @description detail.code is `assessment_required` (no finished assessment yet), `session_in_progress` (detail.reading_session_id is the open session to continue) or `arm_conflict` (a policy was given that is not the child's study arm, detail.study_arm). */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -1661,6 +1884,135 @@ export interface operations {
                 };
             };
             /** @description No reading session with this id. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_children_children_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Child"][];
+                };
+            };
+        };
+    };
+    add_child_children_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewChild"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Child"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    child_details_children__child_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                child_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChildDetail"];
+                };
+            };
+            /** @description detail.code is `child_not_found`. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    learner_profile_children__child_id__learner_profile_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                child_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LearnerProfile"];
+                };
+            };
+            /** @description detail.code is `child_not_found`, or `assessment_required`: the child has not been placed by an assessment yet (none finished, or the ones that finished placed nobody: no speech heard). */
             404: {
                 headers: {
                     [name: string]: unknown;
