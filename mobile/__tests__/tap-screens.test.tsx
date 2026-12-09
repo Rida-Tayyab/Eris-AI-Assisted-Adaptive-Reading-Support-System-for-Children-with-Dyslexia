@@ -6,7 +6,7 @@ import { StyleSheet } from 'react-native';
 
 import type { Step } from '../src/api/client';
 import { Assessment } from '../src/assessment/Assessment';
-import { GREAT_PAUSE_MS } from '../src/assessment/screens/SpeechScreen';
+import { GREAT_PAUSE_MS } from '../src/assessment/screens/useListenFlow';
 import { minimumSize, touchTarget } from '../src/theme/tokens';
 
 jest.mock('expo-speech', () => ({ speak: jest.fn(), stop: jest.fn() }));
