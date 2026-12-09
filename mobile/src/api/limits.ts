@@ -6,3 +6,4 @@ export const GRADES: readonly number[] = [1, 2, 3, 4, 5, 6];
 export const MAX_CHILD_AGE_YEARS = 18;
 export const LISTEN_TIMEOUT_S = 250;
 export const ITEM_MIC_OPEN_S = 13;
+export const PASSAGE_MIC_OPEN_S = 130;

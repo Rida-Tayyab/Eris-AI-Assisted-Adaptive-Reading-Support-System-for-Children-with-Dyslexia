@@ -38,6 +38,8 @@ from app.db.enums import (
     ReadingSessionStatus,
     ResponseStatus,
     StageOutcome,
+    StudyArm,
+    StudyArmSource,
 )
 
 # Predictable constraint and index names, so migrations and downgrades are reproducible.
@@ -91,6 +93,11 @@ class Parent(Base):
 
 class Child(Base):
     __tablename__ = "children"
+    __table_args__ = (
+        CheckConstraint(
+            "(study_arm IS NULL) = (study_arm_source IS NULL)", name="study_arm_has_source"
+        ),
+    )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     parent_id: Mapped[int] = fk("parents.id")
@@ -102,6 +109,13 @@ class Child(Base):
         Boolean, server_default=sql_text("false"), nullable=False
     )
     created_at: Mapped[datetime] = created_at_column()
+    # EVAL-2: which selection policy this child's reading sessions run under, assigned once at
+    # the first one (app/interventions/arms.py). Not shown to the child or sent to the app.
+    study_arm: Mapped[StudyArm | None] = mapped_column(enum_column(StudyArm, "study_arm"))
+    study_arm_source: Mapped[StudyArmSource | None] = mapped_column(
+        enum_column(StudyArmSource, "study_arm_source")
+    )
+    study_arm_assigned_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 # --- Sessions ----------------------------------------------------------------------------------
@@ -342,6 +356,8 @@ class ReadingSession(Base):
     # The passage library id the session reads (SCRUM-186, app/reading/passages.py); None only
     # for sessions from before it was stored, until their passage is first asked for.
     passage_id: Mapped[str | None] = mapped_column(String(32))
+    # The selection policy this session ran under (EVAL-2): the child's arm.
+    policy: Mapped[StudyArm] = mapped_column(enum_column(StudyArm, "reading_session_policy"))
 
 
 class LearnerInterventionState(Base):
@@ -442,4 +458,8 @@ class ReadingSegment(Base):
     candidate_errors_json: Mapped[list[Any]] = mapped_column(JSONB)
     # The controller's triggered interventions for this segment, as returned.
     interventions_json: Mapped[list[Any]] = mapped_column(JSONB)
+    # Reading time (migration 0009), never the audio itself: the length of the recording, and
+    # first to last heard word. None when there was no recording or no word timings.
+    recording_ms: Mapped[int | None] = mapped_column(Integer)
+    speech_ms: Mapped[int | None] = mapped_column(Integer)
     created_at: Mapped[datetime] = created_at_column()

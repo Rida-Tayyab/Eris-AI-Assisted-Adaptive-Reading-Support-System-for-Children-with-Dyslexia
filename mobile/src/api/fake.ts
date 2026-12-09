@@ -18,11 +18,12 @@ function step(
   responseType: Item['response_type'],
   prompt: Item['prompt'],
   options: Item['options'] = null,
+  taskCode = 'FAKE',
 ) {
   const item: Item = {
     item_id: 0, // numbered below
     target,
-    task_code: 'FAKE',
+    task_code: taskCode,
     stage_no: stage,
     response_type: responseType,
     attempt_no: 1,
@@ -36,19 +37,33 @@ function step(
 export const FAKE_STEPS = [
   step('mic_check', 1, 'item', 'speech', { instruction: 'Say hello!' }),
   step('practice', 1, 'item', 'speech', { instruction: 'Read this word out loud.', word: 'pan' }),
-  step('item', 1, 'item', 'tap', {
-    instruction: 'How many sounds can you hear in this word? Tap the number.',
-    word: 'cat',
-    picture: 'cat',
-    audio: { tts_text: 'How many sounds are in the word cat?' },
-  }),
+  // 1B and 1C are said aloud, as the backend serves them (config 1.12.0).
   step(
     'item',
     1,
     'item',
-    'choice',
-    { instruction: 'Listen to the sound. Tap the letters.', audio: { tts_text: 'mmm' } },
-    ['m', 'n', 's'],
+    'speech',
+    { instruction: 'Say the sounds in the word.', word: 'cat', picture: 'cat' },
+    null,
+    '1B',
+  ),
+  step(
+    'item',
+    1,
+    'item',
+    'speech',
+    { instruction: 'What sound does this letter make?', grapheme: 'sh' },
+    null,
+    '1C',
+  ),
+  step(
+    'item',
+    1,
+    'item',
+    'tap',
+    { instruction: 'Listen. Tap the letter you hear.', audio: { tts_text: 'Tap the letter bee.' } },
+    ['b', 'd', 'p', 'q'],
+    '1E',
   ),
   step('stage_transition', 2, 'item', 'speech', {
     instruction: 'Read this made-up word out loud.',

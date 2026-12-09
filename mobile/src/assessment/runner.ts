@@ -237,9 +237,9 @@ export function reducer(state: State, event: Event): State {
       return show(state, event.step);
     case 'stored':
       if (!('sessionId' in call)) return state;
-      // A passed mic check and a spoken word wait, so the screen can say so before it moves on
-      // (carryOn).
-      if (call.type === 'micCheck' || (call.type === 'listen' && viewOf(state).screen === 'speech')) {
+      // A passed mic check, a spoken word and the story wait, so the screen can say so before it
+      // moves on (carryOn).
+      if (call.type === 'micCheck' || call.type === 'listen') {
         return { ...state, request: null, stored: { next: event.next } };
       }
       // The screen stays up (and blocked) until the next step arrives.

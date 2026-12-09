@@ -160,6 +160,9 @@
     "reliability_confidence_note": "The speech pipeline labels each error candidate with a reliability, not a number. ASM-8 stores it as this confidence. With profile_builder.error_profile.min_event_confidence 0.5, high, medium and candidate count and low does not: the same rule the reading-session error profile uses (medium and up, plus visual_reversal and whole_word_guessing, which the pipeline always labels candidate). A guessing event found by scoring, with no recogniser confidence, takes the candidate value.",
     "reliability_confidence": {"high": 1.0, "medium": 0.75, "candidate": 0.5, "low": 0.25}
   },
+  "study": {
+    "fixed_arm_share": 0.5
+  },
   "intervention": {
     "max_interventions_per_segment": 1,
     "priority_weights": {

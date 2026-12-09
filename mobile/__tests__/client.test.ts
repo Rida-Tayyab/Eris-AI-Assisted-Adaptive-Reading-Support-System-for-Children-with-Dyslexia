@@ -6,6 +6,7 @@ import {
   GRADES,
   ITEM_MIC_OPEN_S,
   LISTEN_TIMEOUT_S,
+  PASSAGE_MIC_OPEN_S,
   MAX_CHILD_AGE_YEARS,
 } from '../src/api/limits';
 
@@ -141,6 +142,7 @@ test('the listening times are the ones in the backend config', () => {
   // Fails when limits.ts is stale: run `npm run gen:api`.
   const { no_speech_timeout_s, max_item_s, max_passage_s, passage_end_silence_s } = live_mic;
   expect(ITEM_MIC_OPEN_S).toBe(no_speech_timeout_s + max_item_s);
+  expect(PASSAGE_MIC_OPEN_S).toBe(no_speech_timeout_s + max_passage_s + passage_end_silence_s);
   expect(LISTEN_TIMEOUT_S).toBe(
     no_speech_timeout_s + max_passage_s + passage_end_silence_s + reading_speech.worker_timeout_s,
   );

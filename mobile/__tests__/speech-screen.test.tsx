@@ -5,11 +5,8 @@ import * as Speech from 'expo-speech';
 import { fakeFetch, FAKE_STEPS, fakeQuietListens } from '../src/api/fake';
 import { Assessment } from '../src/assessment/Assessment';
 import { MIC_PASSED_PAUSE_MS } from '../src/assessment/screens/MicCheckScreen';
-import {
-  GREAT_PAUSE_MS,
-  POPUP_MIN_MS,
-  THINKING_AFTER_MS,
-} from '../src/assessment/screens/SpeechScreen';
+import { THINKING_AFTER_MS } from '../src/assessment/screens/SpeechScreen';
+import { GREAT_PAUSE_MS, POPUP_MIN_MS } from '../src/assessment/screens/useListenFlow';
 import { longestReadingMs } from '../src/speech';
 import { strings } from '../src/strings';
 
@@ -29,8 +26,9 @@ const api = jest.mocked(fakeFetch);
 const realApi = jest.requireActual('../src/api/fake').fakeFetch as typeof fakeFetch;
 
 const PRACTICE = FAKE_STEPS[1];
+// The item after the practice word (1B, also said aloud).
 const TAP = FAKE_STEPS[2];
-const NONWORD = FAKE_STEPS[4];
+const NONWORD = FAKE_STEPS.find(({ item }) => 'nonword' in item.prompt)!;
 const { great } = strings.feedback;
 const { moveCloser, listening, thinking, speak: speakStrings } = strings;
 
@@ -136,7 +134,7 @@ test('stored: a neutral "Great!", then the next item', async () => {
 
   await wait(GREAT_PAUSE_MS);
 
-  expect(screen.getByTestId('screen-tap')).toBeTruthy();
+  expect(screen.getByTestId('screen-speech')).toBeTruthy();
   expect(screen.getByText(String(TAP.item.prompt.instruction))).toBeTruthy();
   expect(listens()).toBe(1);
 });
@@ -164,7 +162,7 @@ test('move closer: the popup is read, then it listens again by itself', async ()
   await answer();
   expect(screen.getByText(great)).toBeTruthy();
   await wait(GREAT_PAUSE_MS);
-  expect(screen.getByTestId('screen-tap')).toBeTruthy();
+  expect(screen.getByTestId('screen-speech')).toBeTruthy();
   expect(listens()).toBe(2);
 });
 
@@ -204,7 +202,7 @@ test('a second silence moves on to the next item (the backend marks it)', async 
   expect(await screen.findByText(great)).toBeTruthy();
   expect(screen.queryByText(moveCloser.message)).toBeNull();
   await wait(GREAT_PAUSE_MS);
-  expect(screen.getByTestId('screen-tap')).toBeTruthy();
+  expect(screen.getByTestId('screen-speech')).toBeTruthy();
   expect(listens()).toBe(2);
 });
 

@@ -160,6 +160,39 @@ def test_the_production_app_serves_the_listen_route():
         create_app().openapi()["paths"]
 
 
+@pytest.mark.parametrize("sent, kept", [(1234, 1234), (None, None), (0, None), ("12", None)])
+def test_reading_time_is_stored_and_a_bad_speech_time_is_not(
+    client, db_engine, session_id, speech, sent, kept,
+):
+    speech.answer = {"status": "final", "candidate_errors": [], "transcript": "x",
+                     "speech_ms": sent}
+    assert listen(client, session_id, wav=wav_bytes(seconds=1.5)).status_code == 200
+    listen(client, session_id, wav=wav_bytes(seconds=0.5))  # a retry changes nothing
+    [row], _ = stored(db_engine, session_id)
+    assert (row.recording_ms, row.speech_ms) == (1500, kept)
+
+
+def test_a_segment_sent_without_a_recording_has_no_reading_time(client, db_engine, session_id):
+    response = client.post(f"/reading-sessions/{session_id}/segments",
+                           json={"segment_id": "seg-1", "candidate_errors": []})
+    assert response.status_code == 200, response.text
+    [row], _ = stored(db_engine, session_id)
+    assert (row.recording_ms, row.speech_ms) == (None, None)
+
+
+def test_the_worker_finds_the_word_timings_in_the_real_pipeline_output():
+    """eris.pipeline's own result, with only the recogniser replayed. If the worker looked in
+    the wrong place, reading speed would silently never be stored."""
+    from eris.pipeline import ERISSegmentPipeline, PrecomputedWordASR
+
+    replay = PrecomputedWordASR({"text": "the rat", "words": [
+        {"word": "the", "start": 0.4, "end": 0.6}, {"word": "rat", "start": 0.8, "end": 1.9}]})
+    loaded = worker.Worker(lambda: ERISSegmentPipeline(replay, phone_fn=None).run)
+    loaded.load()
+    heard = loaded.assess(np.zeros(32000, dtype=np.float32), SENTENCE, "r1")
+    assert heard["speech_ms"] == 1500
+
+
 # --- retries and retakes ---------------------------------------------------------------------
 
 
@@ -385,7 +418,10 @@ def worker_url() -> Iterator[tuple[str, list]]:
             return {"status": "final", "candidate_errors": [
                 {"type": "omission", "word": "a", "word_index": np.int64(4),
                  "start": np.float32(1.0), "reliability": "medium"}],
-                "asr": {"transcript": "the rat went under mat"}, "timing": {"total_s": 0.25}}
+                "asr": {"transcript": "the rat went under mat", "words": [
+                    {"word": "the", "start": np.float32(0.05), "end": 0.1},
+                    {"word": "mat", "start": 0.15, "end": np.float32(0.2)}]},
+                "timing": {"total_s": 0.25}}
         return assess
 
     port = free_port()
@@ -420,6 +456,9 @@ def test_a_recording_over_real_http_to_the_worker_at_eris_asr_url(
         "status": "final", "transcript": "the rat went under mat",
         "candidate_errors": [{"type": "omission", "word": "a", "word_index": 4, "start": 1.0,
                               "reliability": "medium"}]}
+    # Reading time: the 0.25 s recording, and first to last word heard (0.05 s to 0.2 s).
+    [row], _ = stored(db_engine, session["reading_session_id"])
+    assert (row.recording_ms, row.speech_ms) == (250, 150)
 
 
 # --- opt-in: the real speech models through this route ----------------------------------------
@@ -447,3 +486,7 @@ def test_the_real_models_through_the_listen_route(monkeypatch, db_engine, child_
           f"analysis={response.json().get('analysis')}")
     assert response.status_code == 200, response.text
     assert response.json()["analysis"]["status"] in ("final", "degraded")
+    # The word recogniser's timings reach the database (reading speed cannot be added later).
+    [row], _ = stored(db_engine, session["reading_session_id"])
+    print(f"recording_ms={row.recording_ms} speech_ms={row.speech_ms}")
+    assert row.speech_ms is not None and 0 < row.speech_ms <= row.recording_ms
