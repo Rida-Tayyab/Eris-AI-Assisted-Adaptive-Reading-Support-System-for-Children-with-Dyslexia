@@ -2,10 +2,12 @@
 import { API_URL, FAKE_API, REQUEST_TIMEOUT_MS } from './config';
 import { fakeFetch } from './fake';
 import { LISTEN_TIMEOUT_S } from './limits';
-import type { Child, ChildDetail, NewChild } from './provisional';
 import type { components } from './schema';
 
 type Schemas = components['schemas'];
+export type Child = Schemas['Child'];
+export type ChildDetail = Schemas['ChildDetail'];
+export type NewChild = Schemas['NewChild'];
 export type Step = Schemas['StepOut'];
 export type SessionStarted = Schemas['SessionStarted'];
 export type ResponseStored = Schemas['ResponseStored'];
