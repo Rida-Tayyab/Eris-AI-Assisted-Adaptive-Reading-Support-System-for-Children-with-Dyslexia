@@ -140,7 +140,7 @@
       }
     },
     {
-      "seed_key": "1B_01",
+      "seed_key": "1B_S01",
       "stage_no": 1,
       "task_code": "1B",
       "pool": "core",
@@ -166,7 +166,7 @@
       }
     },
     {
-      "seed_key": "1B_02",
+      "seed_key": "1B_S02",
       "stage_no": 1,
       "task_code": "1B",
       "pool": "core",
@@ -192,7 +192,7 @@
       }
     },
     {
-      "seed_key": "1B_03",
+      "seed_key": "1B_S03",
       "stage_no": 1,
       "task_code": "1B",
       "pool": "reserve",
@@ -217,7 +217,7 @@
       }
     },
     {
-      "seed_key": "1B_04",
+      "seed_key": "1B_S04",
       "stage_no": 1,
       "task_code": "1B",
       "pool": "reserve",
@@ -244,7 +244,7 @@
       }
     },
     {
-      "seed_key": "1C_01",
+      "seed_key": "1C_S01",
       "stage_no": 1,
       "task_code": "1C",
       "pool": "core",
@@ -265,7 +265,7 @@
       }
     },
     {
-      "seed_key": "1C_02",
+      "seed_key": "1C_S02",
       "stage_no": 1,
       "task_code": "1C",
       "pool": "core",
@@ -285,7 +285,7 @@
       }
     },
     {
-      "seed_key": "1C_03",
+      "seed_key": "1C_S03",
       "stage_no": 1,
       "task_code": "1C",
       "pool": "core",
@@ -304,7 +304,7 @@
       }
     },
     {
-      "seed_key": "1C_04",
+      "seed_key": "1C_S04",
       "stage_no": 1,
       "task_code": "1C",
       "pool": "reserve",
@@ -323,7 +323,7 @@
       }
     },
     {
-      "seed_key": "1C_05",
+      "seed_key": "1C_S05",
       "stage_no": 1,
       "task_code": "1C",
       "pool": "reserve",
