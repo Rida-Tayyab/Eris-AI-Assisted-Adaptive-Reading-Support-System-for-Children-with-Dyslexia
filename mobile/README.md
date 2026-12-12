@@ -100,7 +100,8 @@ and answers with the next step (or "move closer" when nothing was heard).
 | `/children` | Pick a child: no finished assessment opens `/assessment/:childId`, otherwise `/result/:childId` |
 | `/children/new` | Add a child (name, birth date, grade, audio consent), then their assessment |
 | `/assessment/:childId` | The assessment, starting with the mic check. Listen and say is built; the other item screens are placeholders until FE-8 to FE-10 |
-| `/result/:childId` | Placeholder until FE-11, with "Start reading" (opens the child's reading session) |
+| `/result/:childId` | The child's end screen: "You did it!" (no level, no figures), "Start reading" (opens the child's reading session) and a "Check results" button |
+| `/grown-ups/:childId` | For grown-ups (`?sessionId=` picks the session, otherwise the one behind the child's current profile): reading level, what to practise, a bar per skill ("not checked" when not reached), top error types and the reading set-up. Links to the reading history. The wording tables are in `src/strings/en.ts` (`grownUps`); the logic is `src/grown-ups/summary.ts` |
 | `/reading-session/:sessionId` | The story, read aloud sentence by sentence, hands-free ([`src/reading-session/README.md`](src/reading-session/README.md)) |
 
 The reading screen records from the browser microphone on Expo web (`src/audio/recorder.web.ts`);

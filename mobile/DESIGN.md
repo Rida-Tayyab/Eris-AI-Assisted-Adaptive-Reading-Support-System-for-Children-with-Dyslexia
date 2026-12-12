@@ -137,6 +137,15 @@ skip. Long rows wrap. During the practice round screen readers hear only "Part 1
   it queues readings, and its `stop()` silences whoever is speaking. A new reading replaces the old
   one, and the function `readAloud` returns stops only that reading.
 
+## Grown-up screens
+
+The results (`app/grown-ups/`) and the reading history are for adults, so they may show figures,
+and the way in is the "Check results" button on the child's end screen. That button is a plain tap,
+so the screens behind it are meant for an adult to open. The child's end screen itself shows no
+level, no skill and no percentage. On the results, a skill that was not reached says "not checked", never 0, and a bar
+always has its percentage written next to it. Levels, focus and error types are put into plain words
+by the tables in `src/strings/en.ts` (`grownUps`), typed by the API's values.
+
 ## Wording
 
 - Speak to the child in short, warm sentences. Never blame the child or the microphone.

@@ -1,8 +1,8 @@
-// Placeholder until FE-11: the child's end screen. Nothing from the result is shown to the child.
-import { strings } from '../../strings';
+// The end of an assessment. The child sees a celebration; the result itself is for grown-ups
+// (app/grown-ups/), one held button away.
 import type { SessionResult } from '../../api/client';
-import { MessageScreen } from './MessageScreen';
+import { ChildEndScreen } from './ChildEndScreen';
 
-export function ResultScreen(_props: { result: SessionResult }) {
-  return <MessageScreen message={strings.assessment.done} />;
+export function ResultScreen({ result }: { result: SessionResult }) {
+  return <ChildEndScreen childId={result.child_id} sessionId={result.session_id} />;
 }

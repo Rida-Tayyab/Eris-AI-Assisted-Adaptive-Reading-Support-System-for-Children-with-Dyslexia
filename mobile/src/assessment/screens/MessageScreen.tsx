@@ -1,5 +1,5 @@
 // A screen with Pip and one short message: getting ready, please wait, try again.
-import { useEffect } from 'react';
+import { type ReactNode, useEffect } from 'react';
 import { View } from 'react-native';
 
 import { AppText, BigButton, Pip, ScreenBackground, ThinkingDots } from '../../components';
@@ -11,9 +11,18 @@ type Props = {
   action?: { label: string; onPress: () => void };
   /** A wait that can be long: bouncing dots show the app is still working. */
   thinking?: boolean;
+  /** More buttons under the action (the end screen's). */
+  children?: ReactNode;
+  pipSize?: number;
 };
 
-export function MessageScreen({ message, action, thinking = false }: Props) {
+export function MessageScreen({
+  message,
+  action,
+  thinking = false,
+  children,
+  pipSize = 110,
+}: Props) {
   useEffect(() => readAloud(message), [message]);
 
   return (
@@ -22,12 +31,13 @@ export function MessageScreen({ message, action, thinking = false }: Props) {
         accessibilityLiveRegion="polite"
         style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 24, padding: 24 }}
       >
-        <Pip size={110} />
+        <Pip size={pipSize} />
         <AppText variant="title" center accessibilityRole="header">
           {message}
         </AppText>
         {thinking ? <ThinkingDots /> : null}
         {action ? <BigButton {...action} /> : null}
+        {children}
       </View>
     </ScreenBackground>
   );
