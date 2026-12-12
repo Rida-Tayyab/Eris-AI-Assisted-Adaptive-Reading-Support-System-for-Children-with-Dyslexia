@@ -29,8 +29,6 @@ export type Prompt = {
   title?: string;
   text?: string;
   question?: string;
-  /** A question's story, for "Look at the story". */
-  passage?: { title?: string; text?: string };
   /** Played, never displayed. */
   audio?: { tts_text?: string };
 };

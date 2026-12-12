@@ -33,9 +33,8 @@ function step(
   return { session_id: SESSION_ID, kind, item, progress };
 }
 
-// Stage 5: four questions about the story the child read. Like the backend, each comes with the
-// story (for "Look at the story") and none says which answer is right.
-const STORY = { title: 'The Red Hen', text: 'The red hen sat on a log. She saw a bug.' };
+// Stage 5: four questions about the story the child read. None says which answer is right, and
+// the story is not sent again with them.
 const QUESTIONS = [
   { question: 'Where did the hen sit?', options: ['On a log', 'On a bed'] },
   { question: 'What did the hen see?', options: ['A bug', 'A fox'] },
@@ -69,7 +68,7 @@ export const FAKE_STEPS = [
   }),
   step('stage_transition', 3, 'passage', 'passage', {
     title: 'The Red Hen',
-    text: STORY.text,
+    text: 'The red hen sat on a log. She saw a bug.',
     word_count: 11,
   }),
   ...QUESTIONS.map((q, i) => ({
@@ -78,7 +77,7 @@ export const FAKE_STEPS = [
       5,
       'question',
       'choice',
-      { question: q.question, type: 'literal', passage: STORY },
+      { question: q.question, type: 'literal' },
       q.options,
     ),
     progress: { stage: 5, item_number: i + 1, items_in_stage: QUESTIONS.length },

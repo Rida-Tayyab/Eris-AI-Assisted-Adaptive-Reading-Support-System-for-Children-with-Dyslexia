@@ -572,19 +572,11 @@ def _serve_passage(passage: Passage, run: StageRun, cfg) -> ServedItem:
     )
 
 
-def _serve_question(
-    question: ComprehensionQuestion, passage: Passage, run: StageRun, cfg
-) -> ServedItem:
+def _serve_question(question: ComprehensionQuestion, run: StageRun, cfg) -> ServedItem:
     options = [{"id": o["id"], "text": o["text"]} for o in question.options_json]
     return ServedItem(
         QUESTION, question.id, cfg["stage5"]["task_code"], 5, "choice", 1,
-        {
-            "question": question.question,
-            "type": question.type,
-            # The story the question is about, so the child can look at it again.
-            "passage": {"title": passage.title, "text": passage.text},
-        },
-        options, run.id,
+        {"question": question.question, "type": question.type}, options, run.id,
     )
 
 
@@ -627,8 +619,7 @@ def _pick(db: Session, loaded: _Loaded, action: ServeItems) -> ServedItem:
                 task_code=action.task_code,
                 passage_id=passage_id,
             )
-        passage = db.get(Passage, question.passage_id)
-        return _serve_question(question, passage, _open_run(db, loaded, 5), cfg)
+        return _serve_question(question, _open_run(db, loaded, 5), cfg)
 
     used = _used(loaded, ITEM)
     query = (
