@@ -8,7 +8,7 @@ not here cannot be scored: the scorer raises, so seed validation refuses such an
 LETTER_SOUNDS = {
     # Single letters - common sounds
     "a": "æ", "b": "b", "c": "k", "d": "d", "e": "ɛ", "f": "f", "g": "g", "h": "h",
-    "i": "ɪ", "j": "dʒ", "k": "k", "l": "l", "m": "m", "n": "n", "o": "ɒ", "p": "p",
+    "i": "ɪ", "j": "dʒ", "k": "k", "l": "l", "m": "m", "n": "n", "o": "ɑ", "p": "p",
     "q": "k", "r": "r", "s": "s", "t": "t", "u": "ʌ", "v": "v", "w": "w", "x": "ks",
     "y": "j", "z": "z",
 

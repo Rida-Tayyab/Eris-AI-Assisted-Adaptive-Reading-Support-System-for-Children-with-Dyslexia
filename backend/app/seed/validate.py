@@ -15,6 +15,8 @@ from typing import Any
 
 from eris.letter_sounds import LETTER_SOUNDS
 
+from app.assessment.sound_clips import missing_clips
+
 DATA_DIR = Path(__file__).resolve().parent / "content"
 
 # D1-4 ticket: "at least 3 passages per level for Levels 1-4".
@@ -152,6 +154,14 @@ def _check_item_fields(items, config) -> list[str]:
                             f"match config ({response_types[task]!r})")
         if task in AUDIO_TASKS and not (prompt.get("tts_text") or prompt.get("audio_file")):
             problems.append(f"item {key}: {task} needs tts_text or audio_file in prompt_json")
+        if task == "1A":  # the child hears the sounds, played from recordings, and says the word
+            if not prompt.get("sounds"):
+                problems.append(f"item {key}: 1A needs the sounds it plays (prompt sounds)")
+            # Only served items need their recordings: "reserve" items are never served (ASM-3).
+            served = item.get("pool") != "reserve"
+            for sound in missing_clips(prompt.get("sounds") or []) if served else []:
+                problems.append(f"item {key}: no recording for sound {sound!r} "
+                                f"(backend/app/seed/content/sounds/{sound}.wav)")
         if "answer" not in expected:
             problems.append(f"item {key}: expected_json has no answer")
         if prompt.get("response_type") == "speech":

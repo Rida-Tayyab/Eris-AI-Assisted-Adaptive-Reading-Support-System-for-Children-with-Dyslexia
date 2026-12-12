@@ -82,8 +82,11 @@ def run_pasketti_eris(audio_16k, reference_text, recording_id, *,
     ref_words = [w for w in ref_words if w]
     word_phone_rows, flat_targets, flat_word_index = [], [], []
     for wi, w in enumerate(ref_words):
-        phones = eris_fixes.espeak_word_phones(w)
-        phones = pc.refine_reference_phones(phones)   # affricate / r-coloured-schwa merge, ɜ/a -> vocab symbols
+        if reference_is_raw_phones:
+            phones = pc.raw_reference_phones(w)   # 1C: the letter sound itself, not eSpeak's letter name
+        else:
+            phones = eris_fixes.espeak_word_phones(w)
+            phones = pc.refine_reference_phones(phones)   # affricate / r-coloured-schwa merge, ɜ/a -> vocab symbols
         word_phone_rows.append({'word': w, 'word_index': wi, 'phones': phones})
         for p in phones:
             tid = canon_to_tid.get(p)
