@@ -217,6 +217,15 @@ class PhoneEvent:
     prev_expected: str = ""                # previous expected phone in the SAME word ("" = word-initial)
 
 
+def phones_all_said(events) -> bool:
+    """True when sounds were heard and none of them is an error_candidate: every expected sound
+    was said, as itself or as a known, accepted variant (match, tolerated_equivalent, any
+    expected_reduction, function_word_variation). Takes phone events as dicts, as the phone
+    branch reports them. 1B (saying a word's sounds) is scored with it."""
+    events = list(events)
+    return bool(events) and all(e["category"] != "error_candidate" for e in events)
+
+
 def _is_plausible_reduction(expected: str, predicted: str, flap_allowed: bool = False) -> bool:
     """Rule (b): is (expected -> predicted) a phonetically sane reduction, not a random swap?
     flap_allowed: t<->d only counts as plausible when the caller has established flap

@@ -1,0 +1,33 @@
+{
+  "heard": true,
+  "pipeline_version": "eris 0.1.0 / eris_assessment",
+  "models": {
+    "word": "nvidia/nemotron-speech-streaming-en-0.6b",
+    "phone": "drivendata/pasketti-phonetic"
+  },
+  "speech_ms": 700,
+  "task_result": {
+    "task_id": "1C",
+    "skill": "letter_sound",
+    "item": "sh",
+    "correct": true,
+    "response_time_ms": null,
+    "signals": {
+      "expected_phone": "ʃ"
+    },
+    "evidence": {
+      "phone_events": [
+        {
+          "word": "ʃ",
+          "word_index": 0,
+          "expected": "ʃ",
+          "predicted": "ʃ",
+          "category": "match",
+          "start": 0.3,
+          "end": 0.9
+        }
+      ]
+    },
+    "scoring_source": "phone_branch"
+  }
+}

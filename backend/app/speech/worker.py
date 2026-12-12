@@ -13,7 +13,7 @@ time, so the backend tests can run this server with fakes.
 
     GET  /health       -> {"status": "loading" | "ready" | "error", "detail": ..., "live": ...}
     POST /assess       JSON {"reference_text", "recording_id", "wav_base64"} (16 kHz mono PCM16)
-                       -> {"status", "candidate_errors", "transcript", "timing_s"}
+                       -> {"status", "candidate_errors", "transcript", "speech_ms", "timing_s"}
     POST /mic-check    -> {"ok": true, "peak_rms"}
                         | {"ok": false, "reason": "too_quiet", "peak_rms"}
     POST /listen-item  JSON {"engine_call", "target", "item_id", "level"}
@@ -32,10 +32,12 @@ block is at or above rms_threshold (a short word in a quiet room still passes). 
 waits up to no_speech_timeout_s for a block at or above rms_threshold; none means
 {"heard": false} (the backend scores that as no response). Once speech starts, it records until
 end_of_speech_silence_s of quiet or max_item_s, then runs the matching
-AssessmentEngine.administer_*: blending (1A), sight_word (1D, 2A-2D) or nonword (2E, Pasketti
-only: never the word recogniser). A model failure is an HTTP error, never {"heard": false},
-so a crash is never taken for a silent child. One microphone request at a time: another one
-while it is busy gets 409.
+AssessmentEngine.administer_*: blending (1A), segmenting (1B), letter_sound (1C), sight_word
+(1D, 2A-2D) or nonword (2E). 1B, 1C and 2E are judged by Pasketti only, never the word
+recogniser: they are sounds, not words. A child saying the sounds of a word one at a time (1B)
+pauses between them, so 1B records until sounds_end_silence_s of quiet instead. A model failure
+is an HTTP error, never {"heard": false}, so a crash is never taken for a silent child. One
+microphone request at a time: another one while it is busy gets 409.
 
 Passage listening (ASM-7). /listen-passage handles the microphone the same way, but once
 reading starts it records until live_mic.passage_end_silence_s of quiet (a child stopping to
@@ -93,10 +95,13 @@ FAKE_ENV, FAKE_ANSWERS_ENV, FAKE_MIC_ENV = (
 Assess = Callable[[np.ndarray, str, str], dict[str, Any]]
 ReadBlock = Callable[[int], np.ndarray]  # frames -> that many mono float32 samples
 
-# engine_call -> what it scores. Anything else is refused: only spoken single-word tasks are
-# listened for here. administer_nonword is Pasketti only (eris_assessment/nonword.py).
+# engine_call -> what it scores. Anything else is refused: only spoken single-item tasks are
+# listened for here. administer_segmenting, administer_letter_sound and administer_nonword are
+# Pasketti only (eris_assessment/scorers.py, nonword.py).
 LIVE_ENGINE_CALLS = {
     "administer_blending": "1A",
+    "administer_segmenting": "1B",
+    "administer_letter_sound": "1C",
     "administer_sight_word": "1D, 2A-2D",
     "administer_nonword": "2E",
 }
@@ -172,6 +177,7 @@ class LiveMicSettings:
     rms_threshold: float
     no_speech_timeout_s: float
     end_of_speech_silence_s: float
+    sounds_end_silence_s: float
     max_item_s: float
     mic_check_s: float
     block_s: float
@@ -434,6 +440,8 @@ class FakeEngine:
 
     SKILLS = {
         "administer_blending": ("1A", "blending"),
+        "administer_segmenting": ("1B", "segmenting"),
+        "administer_letter_sound": ("1C", "letter_sound"),
         "administer_sight_word": ("1D", "sight_word"),
         "administer_nonword": ("2E", "nonword_decoding"),
     }
@@ -482,7 +490,7 @@ class FakeEngine:
                          "status": "correct" if correct else "substituted"}
                 evidence = {"word_events": [event], "asr_words": words, "extra_words": [],
                             "candidate_errors": [], "asr_model": self.MODELS["word"]}
-            else:  # nonword: phones only, never a word transcript
+            else:  # 1B, 1C, 2E: phones only, never a word transcript
                 evidence = {"phone_events": [], "word_level_transcript": None}
             return {"task_id": task, "skill": skill, "item": target, "correct": correct,
                     "response_time_ms": None, "signals": {"level": level, "self_corrections": 0},
@@ -496,7 +504,8 @@ def run_engine_call(engine: Any, call: str, audio: np.ndarray, target: str, item
     """The one dispatch from engine_call to AssessmentEngine (shared by real and fake)."""
     if call == "administer_sight_word":
         return engine.administer_sight_word(audio, target, item_id, level)
-    if call in ("administer_blending", "administer_nonword"):
+    if call in ("administer_blending", "administer_segmenting", "administer_letter_sound",
+                "administer_nonword"):
         return getattr(engine, call)(audio, target, item_id)
     raise BadRequest(f"engine_call must be one of {sorted(LIVE_ENGINE_CALLS)}, got {call!r}")
 
@@ -530,6 +539,16 @@ def fake_assess(audio: np.ndarray, reference_text: str, recording_id: str) -> di
 
 
 # --- the worker ----------------------------------------------------------------------------------
+
+
+def speech_span_ms(words: list[dict[str, Any]] | None) -> int | None:
+    """First heard word's start to the last heard word's end, the speech time the passage
+    reading uses (eris.pipeline.passage_reading_metrics). None without word timings."""
+    timed = [w for w in words or [] if w.get("start") is not None and w.get("end") is not None]
+    if not timed:
+        return None
+    span = round(1000 * float(max(w["end"] for w in timed) - min(w["start"] for w in timed)))
+    return span if span > 0 else None
 
 
 class MicBusy(RuntimeError):
@@ -587,6 +606,7 @@ class Worker:
             "status": result["status"],
             "candidate_errors": jsonable(result.get("candidate_errors", [])),
             "transcript": (result.get("asr") or {}).get("transcript"),
+            "speech_ms": speech_span_ms((result.get("asr") or {}).get("words")),
             "timing_s": jsonable((result.get("timing") or {}).get("total_s")),
         }
 
@@ -611,8 +631,12 @@ class Worker:
                 f"engine_call must be one of {sorted(LIVE_ENGINE_CALLS)}, got {engine_call!r}"
             )
         self._wait_for_engine()
+        s = self.listening.settings
+        # Saying a word's sounds one at a time (1B) has pauses between them: a longer closing quiet.
+        end_silence = (s.sounds_end_silence_s if engine_call == "administer_segmenting"
+                       else s.end_of_speech_silence_s)
         with self._microphone("item") as read_block:
-            answer = capture_answer(read_block, self.listening.settings)
+            answer = capture_answer(read_block, s, end_silence)
             if answer is None:
                 return {"heard": False}
             with self._lock:

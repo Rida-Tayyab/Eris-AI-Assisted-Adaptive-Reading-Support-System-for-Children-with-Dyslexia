@@ -142,6 +142,9 @@ export const readingLayout = {
   pageMinWidth: 640,
   pageMaxWidth: 960,
   screenPadding: 16,
+  /** A passage read in one go: line height as a share of the text size, and the picture's height. */
+  passageLineHeight: 1.7,
+  passagePictureHeight: 260,
 } as const;
 
 /**

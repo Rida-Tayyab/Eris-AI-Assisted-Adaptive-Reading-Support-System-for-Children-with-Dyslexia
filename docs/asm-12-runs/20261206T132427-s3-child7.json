@@ -1,0 +1,343 @@
+{
+  "goal": "s3",
+  "child_id": 7,
+  "started_at": "2026-12-06T13:24:27+00:00",
+  "session_id": 7,
+  "stage_seconds": {
+    "mic check + practice": 11.9,
+    "Stage 1 (sounds and letters)": 56.0,
+    "Stage 2 (word ladder, made-up words)": 23.7
+  },
+  "decision": {
+    "reading_profile": "developing_decoder",
+    "comprehension_status": "not_assessed",
+    "decoding_level": 0,
+    "passage_level": 1,
+    "stage_reached": 2,
+    "failed_stage": 2,
+    "assessment_outcome": "stopped_at_gate",
+    "borderline_decision": false,
+    "stop_reason": null
+  },
+  "learner_profile": {
+    "child_id": "7",
+    "last_session_id": "7",
+    "last_assessed_at": "2026-12-06T13:25:59.076751Z",
+    "assessments_completed": 1,
+    "config_version": "1.11.0",
+    "grade_at_assessment": 2,
+    "age_months_at_assessment": 102,
+    "reading_profile": "developing_decoder",
+    "comprehension_status": "not_assessed",
+    "decoding_level": 0,
+    "passage_level": 1,
+    "stage_reached": 2,
+    "failed_stage": 2,
+    "assessment_outcome": "stopped_at_gate",
+    "borderline_decision": false,
+    "instructional_focus": [
+      "digraphs_blends_multisyllabic",
+      "nonword_decoding"
+    ],
+    "reading_environment": {
+      "text_complexity": 1,
+      "reading_unit_size": "phrase",
+      "max_sentence_words": 6,
+      "illustration_density": "high",
+      "font_size_pt": 28,
+      "letter_spacing": "wide",
+      "activity_type": "word_and_sentence_reading"
+    },
+    "skill_profile_snapshot_id": "7",
+    "error_profile_snapshot_id": "7",
+    "error_evidence_level": "low",
+    "top_error_types": [
+      "phonological_substitution"
+    ],
+    "previous_reading_profile": null,
+    "reading_profile_since": "2026-12-06T13:25:59.076751Z",
+    "updated_at": "2026-12-06T13:25:59.076751Z"
+  },
+  "answers": [
+    {
+      "stage": 1,
+      "task": "MIC",
+      "shown": "Say hello!",
+      "heard": "",
+      "correct": true,
+      "note": "mic check"
+    },
+    {
+      "stage": 1,
+      "task": "1D",
+      "shown": "pan",
+      "heard": "ben",
+      "correct": false,
+      "note": "(practice, not scored)"
+    },
+    {
+      "stage": 1,
+      "task": "1A",
+      "shown": "m a n",
+      "heard": "man",
+      "correct": true,
+      "note": ""
+    },
+    {
+      "stage": 1,
+      "task": "1A",
+      "shown": "s i t",
+      "heard": "it",
+      "correct": false,
+      "note": ""
+    },
+    {
+      "stage": 1,
+      "task": "1B",
+      "shown": "cat",
+      "heard": "3",
+      "correct": true,
+      "note": ""
+    },
+    {
+      "stage": 1,
+      "task": "1B",
+      "shown": "ship",
+      "heard": "3",
+      "correct": true,
+      "note": ""
+    },
+    {
+      "stage": 1,
+      "task": "1C",
+      "shown": "mmm",
+      "heard": "m",
+      "correct": true,
+      "note": ""
+    },
+    {
+      "stage": 1,
+      "task": "1C",
+      "shown": "shh",
+      "heard": "sh",
+      "correct": true,
+      "note": ""
+    },
+    {
+      "stage": 1,
+      "task": "1C",
+      "shown": "t",
+      "heard": "t",
+      "correct": true,
+      "note": ""
+    },
+    {
+      "stage": 1,
+      "task": "1D",
+      "shown": "hot",
+      "heard": "hot",
+      "correct": true,
+      "note": ""
+    },
+    {
+      "stage": 1,
+      "task": "1D",
+      "shown": "bed",
+      "heard": "",
+      "correct": false,
+      "note": "no_response"
+    },
+    {
+      "stage": 1,
+      "task": "1D",
+      "shown": "map",
+      "heard": "map",
+      "correct": true,
+      "note": ""
+    },
+    {
+      "stage": 1,
+      "task": "1E",
+      "shown": "Tap the letter bee.",
+      "heard": "b",
+      "correct": true,
+      "note": ""
+    },
+    {
+      "stage": 1,
+      "task": "1E",
+      "shown": "Tap the letter dee.",
+      "heard": "d",
+      "correct": true,
+      "note": ""
+    },
+    {
+      "stage": 2,
+      "task": "2A",
+      "shown": "and",
+      "heard": "and",
+      "correct": true,
+      "note": ""
+    },
+    {
+      "stage": 2,
+      "task": "2A",
+      "shown": "she",
+      "heard": "g",
+      "correct": false,
+      "note": ""
+    },
+    {
+      "stage": 2,
+      "task": "2A",
+      "shown": "play",
+      "heard": "lay",
+      "correct": false,
+      "note": ""
+    }
+  ],
+  "reading": null,
+  "audio_files_written": [],
+  "problems": [
+    "goal s3: expected to stop at stage 3, stopped at 2 (developing_decoder)"
+  ],
+  "total_seconds": 91.70299999997951,
+  "events": [
+    {
+      "stage": 0,
+      "kind": "mic_check",
+      "task": "MIC",
+      "shown": "Say hello!",
+      "outcome": "passed",
+      "seconds": 3.046000000089407
+    },
+    {
+      "stage": 0,
+      "kind": "listen",
+      "task": "1D",
+      "shown": "pan",
+      "outcome": "stored",
+      "seconds": 4.734999999869615
+    },
+    {
+      "stage": 1,
+      "kind": "listen",
+      "task": "1A",
+      "shown": "m - a - n",
+      "outcome": "stored",
+      "seconds": 4.609999999869615
+    },
+    {
+      "stage": 1,
+      "kind": "listen",
+      "task": "1A",
+      "shown": "s - i - t",
+      "outcome": "stored",
+      "seconds": 4.358999999938533
+    },
+    {
+      "stage": 1,
+      "kind": "tap",
+      "task": "1B",
+      "shown": "cat",
+      "outcome": "3",
+      "seconds": 0.03100000019185245
+    },
+    {
+      "stage": 1,
+      "kind": "tap",
+      "task": "1B",
+      "shown": "ship",
+      "outcome": "3",
+      "seconds": 0.0470000000204891
+    },
+    {
+      "stage": 1,
+      "kind": "tap",
+      "task": "1C",
+      "shown": "mmm",
+      "outcome": "m",
+      "seconds": 0.04600000008940697
+    },
+    {
+      "stage": 1,
+      "kind": "tap",
+      "task": "1C",
+      "shown": "shh",
+      "outcome": "sh",
+      "seconds": 0.0470000000204891
+    },
+    {
+      "stage": 1,
+      "kind": "tap",
+      "task": "1C",
+      "shown": "t",
+      "outcome": "t",
+      "seconds": 0.031999999890103936
+    },
+    {
+      "stage": 1,
+      "kind": "listen",
+      "task": "1D",
+      "shown": "hot",
+      "outcome": "stored",
+      "seconds": 4.3600000001024455
+    },
+    {
+      "stage": 1,
+      "kind": "listen",
+      "task": "1D",
+      "shown": "bed",
+      "outcome": "stored",
+      "seconds": 4.75
+    },
+    {
+      "stage": 1,
+      "kind": "listen",
+      "task": "1D",
+      "shown": "map",
+      "outcome": "stored",
+      "seconds": 4.686999999918044
+    },
+    {
+      "stage": 1,
+      "kind": "tap",
+      "task": "1E",
+      "shown": "Tap the letter bee.",
+      "outcome": "b",
+      "seconds": 0.04600000008940697
+    },
+    {
+      "stage": 1,
+      "kind": "tap",
+      "task": "1E",
+      "shown": "Tap the letter dee.",
+      "outcome": "d",
+      "seconds": 0.030999999959021807
+    },
+    {
+      "stage": 2,
+      "kind": "listen",
+      "task": "2A",
+      "shown": "and",
+      "outcome": "stored",
+      "seconds": 4.687000000150874
+    },
+    {
+      "stage": 2,
+      "kind": "listen",
+      "task": "2A",
+      "shown": "she",
+      "outcome": "stored",
+      "seconds": 4.765999999828637
+    },
+    {
+      "stage": 2,
+      "kind": "listen",
+      "task": "2A",
+      "shown": "play",
+      "outcome": "stored",
+      "seconds": 4.531999999890104
+    }
+  ]
+}

@@ -2,10 +2,12 @@
 import { API_URL, FAKE_API, REQUEST_TIMEOUT_MS } from './config';
 import { fakeFetch } from './fake';
 import { LISTEN_TIMEOUT_S } from './limits';
-import type { Child, ChildDetail, NewChild } from './provisional';
 import type { components } from './schema';
 
 type Schemas = components['schemas'];
+export type Child = Schemas['Child'];
+export type ChildDetail = Schemas['ChildDetail'];
+export type NewChild = Schemas['NewChild'];
 export type Step = Schemas['StepOut'];
 export type SessionStarted = Schemas['SessionStarted'];
 export type ResponseStored = Schemas['ResponseStored'];
@@ -19,6 +21,8 @@ export type ListenSegmentBody = Schemas['ListenSegment'];
 export type SegmentListened = Schemas['SegmentListened'];
 export type TriggeredIntervention = Schemas['TriggeredIntervention'];
 export type ReadingSessionClosed = Schemas['ReadingSessionClosed'];
+export type ReadingHistory = Schemas['ReadingHistory'];
+export type PastReadingSession = Schemas['PastReadingSession'];
 /** The server listens on its microphone: the app only says which served item it is for. */
 export type ListenBody = Schemas['ListenBody'];
 export type ListenResult = Schemas['ListenOut'];
@@ -163,6 +167,10 @@ export const listenSegment = (readingSessionId: number, body: ListenSegmentBody)
     body,
     LISTEN_TIMEOUT_MS,
   );
+
+/** The child's reading sessions, newest first (for grown-ups). */
+export const getReadingHistory = (childId: number) =>
+  request<ReadingHistory>(`/reading-sessions?child_id=${childId}`);
 
 export const closeReadingSession = (readingSessionId: number) =>
   request<ReadingSessionClosed>(`/reading-sessions/${readingSessionId}/close`, null);

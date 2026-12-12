@@ -50,6 +50,22 @@ class ReadingSessionStatus(StrEnum):
     CLOSED = "closed"
 
 
+class StudyArm(StrEnum):
+    """The two selection policies being compared (EVAL-2). Must match eris_intervention's
+    POLICIES (backend/tests/test_study_arms.py checks this)."""
+
+    ADAPTIVE = "adaptive"
+    FIXED = "fixed"
+
+
+class StudyArmSource(StrEnum):
+    """How a child's arm was chosen. Only "random" children were randomised."""
+
+    RANDOM = "random"
+    FORCED = "forced"          # set on purpose, for internal testing
+    BACKFILLED = "backfilled"  # already reading before arms existed
+
+
 class InterventionOutcome(StrEnum):
     """Where an intervention record is in its life cycle. Must match eris_intervention's
     OUTCOME_* values exactly (backend/tests/test_reading_persistence.py checks this).

@@ -46,7 +46,7 @@ EXPECTED_TABLES = {
 EXPECTED_COLUMNS = {
     "parents": {"id", "email", "auth_provider", "created_at"},
     "children": {"id", "parent_id", "display_name", "birth_date", "grade", "consent_audio",
-                 "created_at"},
+                 "created_at", "study_arm", "study_arm_source", "study_arm_assigned_at"},
     "assessment_sessions": {"id", "child_id", "started_at", "ended_at", "status",
                             "config_version", "final_reading_profile", "comprehension_status",
                             "decoding_level", "passage_level"},
@@ -69,7 +69,7 @@ EXPECTED_COLUMNS = {
                          "updated_at"},
     # SCRUM-129 (migration 0003) and SCRUM-131 (migration 0004).
     "reading_sessions": {"id", "child_id", "started_at", "ended_at", "status",
-                         "config_version", "controller_state_json", "passage_id"},
+                         "config_version", "controller_state_json", "passage_id", "policy"},
     "learner_intervention_states": {"child_id", "skill_profile_json", "error_profile_json",
                                     "updated_at"},
     "effectiveness_cells": {"id", "child_id", "error_type", "intervention_id", "q_value",
@@ -78,7 +78,8 @@ EXPECTED_COLUMNS = {
                              "error_type", "intervention_id", "reward", "outcome",
                              "created_at"},
     "reading_segments": {"id", "reading_session_id", "segment_id", "position",
-                         "candidate_errors_json", "interventions_json", "created_at"},
+                         "candidate_errors_json", "interventions_json", "recording_ms",
+                         "speech_ms", "words_recognised", "created_at"},
 }
 
 EXPECTED_INDEXES = {
@@ -380,3 +381,58 @@ def test_upgrade_points_learner_profiles_at_the_latest_snapshot(empty_db: Engine
 
     with Session(empty_db) as db, db.begin():
         assert start_reading_session(db, no_profile).learner_state_source == "assessment"
+
+
+def test_upgrade_records_the_arm_of_children_already_reading(empty_db: Engine):
+    """EVAL-2 (0008): existing sessions get the policy they stored (none stored means adaptive),
+    and a child who was already reading keeps their first one, marked as never randomised."""
+    cfg = _alembic_config()
+    command.upgrade(cfg, "0007")
+    with empty_db.begin() as conn:
+        parent = _insert(
+            conn, "INSERT INTO parents (email, auth_provider) VALUES ('p@example.com', 'email')"
+        )
+        children = [
+            _insert(
+                conn,
+                "INSERT INTO children (parent_id, display_name, birth_date, grade) "
+                "VALUES (:p, 'Test Child', '2018-01-01', 2)",
+                p=parent,
+            )
+            for _ in range(3)
+        ]
+        old, fixed_first, never_read = children
+        for child, day, settings in (
+            (old, 1, "{}"),                          # from before EVAL-1: no policy stored
+            (fixed_first, 1, '{"policy": "fixed"}'),
+            (fixed_first, 2, '{"policy": "adaptive"}'),
+        ):
+            _insert(
+                conn,
+                "INSERT INTO reading_sessions (child_id, config_version, status, started_at, "
+                "controller_state_json) VALUES (:c, '1.1.0', 'closed', :at, "
+                "CAST(:state AS jsonb))",
+                c=child, at=f"2026-12-0{day} 10:00:00+00",
+                state=f'{{"settings": {settings}, "state": {{}}}}',
+            )
+
+    command.upgrade(cfg, "head")
+
+    with empty_db.connect() as conn:
+        policies = conn.execute(text(
+            "SELECT child_id, policy FROM reading_sessions ORDER BY child_id, started_at"
+        )).all()
+        arms = {
+            row.id: (row.study_arm, row.study_arm_source, row.study_arm_assigned_at is not None)
+            for row in conn.execute(text(
+                "SELECT id, study_arm, study_arm_source, study_arm_assigned_at FROM children"
+            ))
+        }
+    assert [tuple(p) for p in policies] == [
+        (old, "adaptive"), (fixed_first, "fixed"), (fixed_first, "adaptive"),
+    ]
+    assert arms == {
+        old: ("adaptive", "backfilled", True),
+        fixed_first: ("fixed", "backfilled", True),
+        never_read: (None, None, False),
+    }

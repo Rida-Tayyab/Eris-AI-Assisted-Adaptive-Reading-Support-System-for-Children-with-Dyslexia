@@ -4,7 +4,7 @@ import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
 
 import { getChild, listChildren } from '../../src/api/client';
-import type { Child } from '../../src/api/provisional';
+import type { Child } from '../../src/api/client';
 import { AppText, BigButton } from '../../src/components';
 import { Page } from '../../src/components/Page';
 import { strings } from '../../src/strings';

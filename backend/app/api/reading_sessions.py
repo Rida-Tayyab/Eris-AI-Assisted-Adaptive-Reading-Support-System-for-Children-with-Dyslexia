@@ -1,9 +1,11 @@
 """Adaptive reading sessions API: start (SCRUM-130), submit a segment (SCRUM-131), close
-(SCRUM-132), and submit a recorded segment through the speech-model worker (SCRUM-150)."""
+(SCRUM-132), submit a recorded segment through the speech-model worker (SCRUM-150), and list
+a child's past sessions (RS-3)."""
 import base64
 import binascii
 import io
 import wave
+from dataclasses import asdict
 from datetime import datetime
 from typing import Annotated, Any, Literal
 
@@ -20,7 +22,9 @@ from app.config import get_config
 from app.db.enums import ReadingSessionStatus
 from app.db.models import ReadingSegment, ReadingSession
 from app.db.session import get_db
+from app.interventions.arms import ArmConflict
 from app.interventions.closing import close_reading_session
+from app.interventions.history import past_sessions
 from app.interventions.segments import (
     SegmentConflict,
     SessionNotFound,
@@ -41,9 +45,13 @@ router = APIRouter(prefix="/reading-sessions", tags=["reading-sessions"])
 
 class StartReadingSession(BaseModel):
     child_id: int
-    # EVAL-1: "fixed" is the evaluation baseline (top-ranked intervention every time, no
-    # per-learner estimate updates). Holds for this session only.
-    policy: Literal["adaptive", "fixed"] = "adaptive"
+    policy: Literal["adaptive", "fixed"] | None = Field(
+        default=None,
+        description="For internal testing only; the app leaves it out. Left out, the session runs "
+        "under the child's study arm, assigned at random at their first session (EVAL-2). "
+        "Given for a child with no arm yet, it forces that arm for all their sessions. "
+        '"fixed" is the evaluation baseline: the top-ranked help every time, and no learning.',
+    )
 
 
 class ReadingSessionStarted(BaseModel):
@@ -70,8 +78,9 @@ class ReadingSessionStarted(BaseModel):
     responses={
         404: {"description": "No child with this id."},
         409: {"description": "detail.code is `assessment_required` (no finished assessment "
-                             "yet) or `session_in_progress` (detail.reading_session_id is the "
-                             "open session to continue)."},
+                             "yet), `session_in_progress` (detail.reading_session_id is the "
+                             "open session to continue) or `arm_conflict` (a policy was given "
+                             "that is not the child's study arm, detail.study_arm)."},
     },
 )
 def start(
@@ -88,6 +97,14 @@ def start(
             status.HTTP_409_CONFLICT,
             {"code": "assessment_required",
              "message": "An assessment is needed before reading sessions can start."},
+        ) from None
+    except ArmConflict as exc:
+        db.rollback()
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            {"code": "arm_conflict",
+             "message": "This child already has a study arm; leave `policy` out.",
+             "study_arm": exc.arm},
         ) from None
     except SessionInProgress as exc:
         db.rollback()
@@ -126,7 +143,8 @@ class PassageToken(BaseModel):
 
 class PassageSentence(BaseModel):
     number: int
-    # The segment_id to send this sentence's reading under (a retake needs a new one).
+    # The segment_id to send this sentence's reading under. A retake needs a new one: this id
+    # plus a "-..." suffix (e.g. "-take-2"), so it is still known as this sentence.
     segment_id: str
     text: str
     tokens: list[PassageToken]
@@ -247,12 +265,16 @@ def submit(
 
 
 def _submit(
-    db: Session, reading_session_id: int, segment_id: str, errors: list[dict[str, Any]]
+    db: Session, reading_session_id: int, segment_id: str, errors: list[dict[str, Any]],
+    *, recording_ms: int | None = None, speech_ms: int | None = None,
+    words_recognised: bool | None = None,
 ) -> SegmentProcessed:
     """submit_segment() and its outcome as the API answers it - shared by /segments and
     /segments/listen, so both refuse and replay identically. Commits on success."""
     try:
-        result = submit_segment(db, reading_session_id, segment_id, errors)
+        result = submit_segment(db, reading_session_id, segment_id, errors,
+                                recording_ms=recording_ms, speech_ms=speech_ms,
+                                words_recognised=words_recognised)
     except SessionNotFound:
         db.rollback()
         raise _session_not_found() from None
@@ -303,7 +325,8 @@ def _session_not_in_progress(session_status: ReadingSessionStatus) -> HTTPExcept
 #      ends, so no row lock or open transaction is held while the worker runs (seconds);
 #   3. the worker; a failed analysis submits nothing;
 #   4. submit_segment() in its own short transaction, which locks and re-checks everything.
-# Nothing here keeps the audio, the transcript or the reference text.
+# Nothing here keeps the audio, the transcript or the reference text. How long the recording and
+# the speech in it were is kept, as two numbers (reading speed).
 
 # The worker's audio contract (app/speech/worker.py decode_wav): 16 kHz mono 16-bit PCM WAV.
 SAMPLE_RATE = 16000
@@ -346,8 +369,9 @@ def _refuse(code: int, name: str, message: str) -> HTTPException:
     return HTTPException(code, {"code": name, "message": message})
 
 
-def _read_recording(wav_base64: str, max_seconds: float) -> bytes:
-    """The WAV bytes, or 413/415 - checked here, before the session or the worker is touched."""
+def _read_recording(wav_base64: str, max_seconds: float) -> tuple[bytes, int]:
+    """The WAV bytes and their length in ms, or 413/415 - checked here, before the session or
+    the worker is touched."""
     too_long = _refuse(status.HTTP_413_CONTENT_TOO_LARGE, "recording_too_long",
                        f"Recordings are limited to {max_seconds:g} seconds.")
     max_bytes = int(max_seconds * SAMPLE_RATE) * 2 + WAV_HEADER_ALLOWANCE
@@ -368,7 +392,7 @@ def _read_recording(wav_base64: str, max_seconds: float) -> bytes:
         raise _refuse(status.HTTP_415_UNSUPPORTED_MEDIA_TYPE, "not_wav", not_wav)
     if frames / SAMPLE_RATE > max_seconds:
         raise too_long
-    return wav
+    return wav, round(1000 * frames / SAMPLE_RATE)
 
 
 @router.post(
@@ -394,7 +418,9 @@ def listen(
     db: Annotated[Session, Depends(get_db)],
     speech: Annotated[AsrClient | None, Depends(get_speech_client)],
 ) -> SegmentListened:
-    wav = _read_recording(body.wav_base64, get_config()["reading_speech"]["max_recording_s"])
+    wav, recording_ms = _read_recording(
+        body.wav_base64, get_config()["reading_speech"]["max_recording_s"]
+    )
 
     session_row = db.get(ReadingSession, reading_session_id)
     if session_row is None:
@@ -441,7 +467,13 @@ def listen(
                       f"The speech-model worker's output was not accepted: {error}") from None
     errors = [e.model_dump(exclude_unset=True) for e in checked]  # as /segments stores them
 
-    processed = _submit(db, reading_session_id, body.segment_id, errors)
+    speech_ms = heard.get("speech_ms")  # None from a worker that does not send it
+    processed = _submit(
+        db, reading_session_id, body.segment_id, errors, recording_ms=recording_ms,
+        speech_ms=speech_ms if isinstance(speech_ms, int) and speech_ms > 0 else None,
+        # The worker sends a transcript (even an empty one) only when the word recogniser ran.
+        words_recognised=heard.get("transcript") is not None,
+    )
     return SegmentListened(
         **processed.model_dump(),
         analysis=SegmentAnalysis(status=analysis_status, transcript=heard.get("transcript"),
@@ -491,3 +523,46 @@ def close(
     )
     db.commit()
     return response
+
+
+# --- RS-3: a child's past sessions ------------------------------------------------------------
+
+
+class PastReadingSession(BaseModel):
+    reading_session_id: int
+    status: Literal["in_progress", "closed"]  # in_progress: one left part way
+    started_at: datetime
+    ended_at: datetime | None
+    # None for a session with no stored passage, or one no longer in the library.
+    passage_title: str | None
+    sentences_read: int
+    sentences_total: int
+    # Words in the sentences read, and how many of them were heard as written. Both 0 when
+    # the words cannot be counted. Shown to adults only.
+    words_read: int
+    words_as_written: int
+    # Help the engine chose. Not all of it is displayed (e.g. after the last sentence).
+    interventions_shown: int
+
+
+class ReadingHistory(BaseModel):
+    child_id: int
+    # Newest first.
+    sessions: list[PastReadingSession]
+
+
+@router.get(
+    "",
+    response_model=ReadingHistory,
+    responses={404: {"description": "No child with this id."}},
+)
+def history(child_id: int, db: Annotated[Session, Depends(get_db)]) -> ReadingHistory:
+    """The child's reading sessions, read from what is stored; nothing is changed."""
+    try:
+        sessions = past_sessions(db, child_id)
+    except ChildNotFound:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Child not found.") from None
+    return ReadingHistory(
+        child_id=child_id,
+        sessions=[PastReadingSession(**asdict(s)) for s in sessions],
+    )

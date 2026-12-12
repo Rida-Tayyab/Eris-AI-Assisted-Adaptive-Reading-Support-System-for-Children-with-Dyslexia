@@ -5,17 +5,21 @@ and /listen-passage with eris_assessment's TaskResult and its own measures. The 
 torch, so it never runs the models; it converts those answers into the request models that
 POST /sessions/{id}/responses already validates and service.py already stores:
 
-    1A               administer_blending   -> SpeechResultIn
-    1D, 2A-2D        administer_sight_word -> SpeechResultIn
-    2E               administer_nonword    -> SpeechResultIn (phones only, see below)
+    1A               administer_blending     -> SpeechResultIn
+    1B               administer_segmenting   -> SpeechResultIn (phones only, see below)
+    1C               administer_letter_sound -> SpeechResultIn (phones only, see below)
+    1D, 2A-2D        administer_sight_word   -> SpeechResultIn
+    2E               administer_nonword      -> SpeechResultIn (phones only, see below)
     S3 (the passage) administer_connected_text, via /listen-passage -> PassageResultIn
 
 The backend still judges every spoken answer itself (scoring.score_speech_response judges the
 last non-filler word heard against the item's accepted answers), so `words` are the words heard,
 in the order said, with their timings. Nemotron gives no per-word confidence, so `confidence` is
-null, never invented. Nonwords (2E) are never put through the word recogniser (it would turn
-"zib" into a real word); Pasketti judges them phone by phone, so a correct 2E answer is stored as
-the nonword itself and a wrong one as NONWORD_NOT_DECODED, which no item accepts.
+null, never invented. Sounds are never put through the word recogniser: nonwords (2E, it would
+turn "zib" into a real word), a word's sounds said one at a time (1B) and a letter's sound (1C).
+Pasketti judges them phone by phone, so a correct answer is stored as the item's own answer (the
+nonword, the word whose sounds were said, the letters) and a wrong one as NONWORD_NOT_DECODED,
+which no item accepts.
 
 Error candidates: only the six error types reach `error_events` (phonological_omission is folded
 into phonological_substitution, as the reading sessions do). word_substitution, insertion and any
@@ -39,6 +43,8 @@ ANALYSIS_VERSION = "assessment-converter/1"
 # Task code -> the worker's engine_call (ASM-6 /listen-item). S3 goes to /listen-passage.
 ENGINE_CALL_FOR_TASK: Mapping[str, str] = {
     "1A": "administer_blending",
+    "1B": "administer_segmenting",
+    "1C": "administer_letter_sound",
     "1D": "administer_sight_word",
     "2A": "administer_sight_word",
     "2B": "administer_sight_word",
@@ -47,11 +53,12 @@ ENGINE_CALL_FOR_TASK: Mapping[str, str] = {
     "2E": "administer_nonword",
 }
 PASSAGE_TASK = "S3"
-NONWORD_TASKS = frozenset({"2E"})
+# Judged by the phone model only (Pasketti): no word transcript, no word-level error candidates.
+PHONE_TASKS = frozenset({"1B", "1C", "2E"})
 SIX_ERROR_TYPES = frozenset(e.value for e in ErrorType)
 
-# A wrong nonword: Pasketti says the phones were not decoded, and there is no word transcript.
-# Not a word any item accepts (it has a space and brackets, so it never matches a nonword).
+# A wrong phone-judged answer (1B, 1C, 2E): Pasketti says the phones were not decoded, and there
+# is no word transcript. Not a word any item accepts (it has a space and brackets).
 NONWORD_NOT_DECODED = "(not decoded)"
 
 
@@ -142,7 +149,7 @@ def _sight_words(evidence: Mapping[str, Any]) -> list[SpeechWordIn]:
     return _ordered(said)
 
 
-def _nonword_words(task_result: Mapping[str, Any], target: str) -> list[SpeechWordIn]:
+def _phone_words(task_result: Mapping[str, Any], target: str) -> list[SpeechWordIn]:
     phones = (task_result.get("evidence") or {}).get("phone_events") or []
     starts = [p["start"] for p in phones if p.get("start") is not None]
     ends = [p["end"] for p in phones if p.get("end") is not None]
@@ -153,15 +160,15 @@ def _nonword_words(task_result: Mapping[str, Any], target: str) -> list[SpeechWo
 
 def speech_result(task_code: str, answer: Mapping[str, Any], target: str,
                   config: Mapping[str, Any]) -> SpeechResultIn:
-    """A heard /listen-item answer for a spoken item (1A, 1D, 2A-2E) -> SpeechResultIn."""
+    """A heard /listen-item answer for a spoken item (1A-1D, 2A-2E) -> SpeechResultIn."""
     _heard(answer)
     if task_code not in ENGINE_CALL_FOR_TASK:
-        raise ConversionError(f"{task_code} is not a spoken word task")
+        raise ConversionError(f"{task_code} is not a spoken item task")
     task_result = answer.get("task_result") or {}
     evidence = task_result.get("evidence") or {}
     signals = task_result.get("signals") or {}
-    if task_code in NONWORD_TASKS:
-        words, model = _nonword_words(task_result, target), _model(answer, "phone")
+    if task_code in PHONE_TASKS:
+        words, model = _phone_words(task_result, target), _model(answer, "phone")
         events, detail = [], []  # the verdict comes from the phones; no word-level candidates
     else:
         words = _blending_words(evidence) if task_code == "1A" else _sight_words(evidence)

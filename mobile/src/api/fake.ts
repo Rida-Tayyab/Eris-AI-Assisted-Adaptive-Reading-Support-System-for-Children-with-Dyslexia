@@ -1,10 +1,11 @@
 // A stand-in backend (EXPO_PUBLIC_FAKE_API=1): it answers client.ts with scripted steps, one for
 // every screen type, so screens can be built without the server or the speech worker. It scores
 // nothing and decides nothing.
-import type { Child, ChildDetail } from './provisional';
 import type { components } from './schema';
 
 type Schemas = components['schemas'];
+type Child = Schemas['Child'];
+type ChildDetail = Schemas['ChildDetail'];
 type Item = Schemas['ItemOut'];
 type Step = Schemas['StepOut'];
 
@@ -18,11 +19,12 @@ function step(
   responseType: Item['response_type'],
   prompt: Item['prompt'],
   options: Item['options'] = null,
+  taskCode = 'FAKE',
 ) {
   const item: Item = {
     item_id: 0, // numbered below
     target,
-    task_code: 'FAKE',
+    task_code: taskCode,
     stage_no: stage,
     response_type: responseType,
     attempt_no: 1,
@@ -48,19 +50,33 @@ const QUESTIONS = [
 export const FAKE_STEPS = [
   step('mic_check', 1, 'item', 'speech', { instruction: 'Say hello!' }),
   step('practice', 1, 'item', 'speech', { instruction: 'Read this word out loud.', word: 'pan' }),
-  step('item', 1, 'item', 'tap', {
-    instruction: 'How many sounds can you hear in this word? Tap the number.',
-    word: 'cat',
-    picture: 'cat',
-    audio: { tts_text: 'How many sounds are in the word cat?' },
-  }),
+  // 1B and 1C are said aloud, as the backend serves them (config 1.12.0).
   step(
     'item',
     1,
     'item',
-    'choice',
-    { instruction: 'Listen to the sound. Tap the letters.', audio: { tts_text: 'mmm' } },
-    ['m', 'n', 's'],
+    'speech',
+    { instruction: 'Say the sounds in the word.', word: 'cat', picture: 'cat' },
+    null,
+    '1B',
+  ),
+  step(
+    'item',
+    1,
+    'item',
+    'speech',
+    { instruction: 'What sound does this letter make?', grapheme: 'sh' },
+    null,
+    '1C',
+  ),
+  step(
+    'item',
+    1,
+    'item',
+    'tap',
+    { instruction: 'Listen. Tap the letter you hear.', audio: { tts_text: 'Tap the letter bee.' } },
+    ['b', 'd', 'p', 'q'],
+    '1E',
   ),
   step('stage_transition', 2, 'item', 'speech', {
     instruction: 'Read this made-up word out loud.',
@@ -208,6 +224,9 @@ const FAKE_SUPPORTS: Record<string, Schemas['TriggeredIntervention'][]> = {
 
 let readingOpen = false;
 let readings = 0;
+let readingChildId = 1;
+// Finished readings, newest first. Kept in memory: the real server keeps them in its database.
+let pastReadings: (Schemas['PastReadingSession'] & { child_id: number })[] = [];
 
 let position = 0;
 let sessionChildId = 1;
@@ -293,7 +312,7 @@ function answer(route: Route, itemId?: number) {
 
 export async function fakeFetch(url: string, init: RequestInit = {}): Promise<Response> {
   // "http://host/sessions/12/finish" -> "/sessions/:id/finish", with id 12
-  const route = url.replace(/^[a-z]+:\/\/[^/]+/i, '');
+  const [route, query = ''] = url.replace(/^[a-z]+:\/\/[^/]+/i, '').split('?');
   const id = Number(route.match(/\/(\d+)(?=\/|$)/)?.[1]);
   const path = route.replace(/\/\d+(?=\/|$)/g, '/:id');
   const body = init.body ? JSON.parse(String(init.body)) : {};
@@ -358,6 +377,7 @@ export async function fakeFetch(url: string, init: RequestInit = {}): Promise<Re
       }
       readingOpen = true;
       readings = 0;
+      readingChildId = body.child_id;
       const reading: Schemas['ReadingSessionStarted'] = {
         reading_session_id: 1,
         child_id: body.child_id,
@@ -366,8 +386,15 @@ export async function fakeFetch(url: string, init: RequestInit = {}): Promise<Re
         config_version: 'fake',
         learner_state_source: 'assessment',
         passage_id: FAKE_PASSAGE.passage_id,
+        reading_environment: PROFILE.reading_environment,
       };
       return reply(reading, 201);
+    }
+    case 'GET /reading-sessions': {
+      const childId = Number(query.match(/child_id=(\d+)/)?.[1]);
+      const sessions = pastReadings.filter((r) => r.child_id === childId);
+      const history: Schemas['ReadingHistory'] = { child_id: childId, sessions };
+      return reply(history);
     }
     case 'GET /reading-sessions/:id/passage':
       return reply({ ...FAKE_PASSAGE, reading_session_id: id });
@@ -394,6 +421,24 @@ export async function fakeFetch(url: string, init: RequestInit = {}): Promise<Re
         interventions_shown: 2,
         unresolved_counts: {},
       };
+      if (readingOpen) {
+        const words = FAKE_PASSAGE.sentences
+          .flatMap((s) => s.tokens)
+          .filter((token) => token.word_index !== null).length;
+        pastReadings.unshift({
+          child_id: readingChildId,
+          reading_session_id: pastReadings.length + 1,
+          status: 'closed',
+          started_at: NOW,
+          ended_at: NOW,
+          passage_title: FAKE_PASSAGE.title,
+          sentences_read: readings,
+          sentences_total: FAKE_PASSAGE.sentences.length,
+          words_read: words,
+          words_as_written: words - 1,
+          interventions_shown: closed.interventions_shown,
+        });
+      }
       readingOpen = false;
       return reply(closed);
     }

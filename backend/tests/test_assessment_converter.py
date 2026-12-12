@@ -53,6 +53,11 @@ ITEM_CASES = [
     # error events (type, confidence), detail types (not counted)
     ("1A_sounded_out", "1A", "cat", ["c", "a", "t", "cat"], True, False, NEMOTRON, [], []),
     ("1A_no_timings", "1A", "sun", ["fun"], False, False, NEMOTRON, [], []),
+    # 1B and 1C are sounds: judged by Pasketti, stored as the answer or not decoded (as 2E).
+    ("1B_correct", "1B", "cat", ["cat"], True, False, PASKETTI, [], []),
+    ("1B_wrong", "1B", "frog", [conv.NONWORD_NOT_DECODED], False, False, PASKETTI, [], []),
+    ("1C_correct", "1C", "sh", ["sh"], True, False, PASKETTI, [], []),
+    ("1C_wrong", "1C", "m", [conv.NONWORD_NOT_DECODED], False, False, PASKETTI, [], []),
     ("1D_self_corrected", "1D", "dog", ["bog", "dog"], True, True, NEMOTRON, [], ["insertion"]),
     ("2A_repetition", "2A", "the", ["the", "the"], True, False, NEMOTRON,
      [("repetition", CONF["medium"])], []),
@@ -203,7 +208,16 @@ def test_an_answer_without_its_models_is_refused():
 
 def test_a_task_that_is_not_spoken_is_refused():
     with pytest.raises(conv.ConversionError):
-        conv.speech_result("1B", answer("2A_repetition"), "the", CONFIG)
+        conv.speech_result("S5", answer("2A_repetition"), "the", CONFIG)
+
+
+def test_sounds_keep_the_time_span_of_the_phones_heard():
+    """1B: the sounds said with pauses between them span from the first to the last phone."""
+    got = conv.speech_result("1B", answer("1B_correct"), "cat", CONFIG)
+    assert (got.words[0].start, got.words[0].end) == (0.4, 3.3)
+    # A wrong letter sound is never stored as the letters, whatever the phone model heard.
+    wrong = conv.speech_result("1C", answer("1C_wrong"), "m", CONFIG)
+    assert judged(wrong, "m", ("m", "mm", "mmm"))[0] is False
 
 
 def test_every_spoken_task_has_an_engine_call():
@@ -254,7 +268,8 @@ def test_the_client_reaches_each_worker_route(fake_worker):
 
 @pytest.mark.parametrize(
     ("task", "call", "level"),
-    [("1A", "administer_blending", None), ("1D", "administer_sight_word", None),
+    [("1A", "administer_blending", None), ("1B", "administer_segmenting", None),
+     ("1C", "administer_letter_sound", None), ("1D", "administer_sight_word", None),
      ("2C", "administer_sight_word", 3), ("2E", "administer_nonword", None)],
 )
 def test_fake_worker_answers_convert(fake_worker, task, call, level):
@@ -272,6 +287,13 @@ def test_the_listen_timeout_covers_a_whole_passage_and_the_models():
     assert listen_timeout_s(CONFIG) > live["max_passage_s"] + model_time
     assert listen_timeout_s(CONFIG) == (live["no_speech_timeout_s"] + live["max_passage_s"]
                                         + live["passage_end_silence_s"] + model_time)
+
+
+def test_the_models_have_time_for_the_longest_passage():
+    # Measured on the laptop CPU (SCRUM-149): about 0.1 s plus 0.8 s per second of audio. With
+    # 30 s, a slowly read passage timed out in the ASM-12 laptop run.
+    longest = CONFIG["live_mic"]["max_passage_s"]
+    assert CONFIG["reading_speech"]["worker_timeout_s"] >= 0.1 + 0.8 * longest
 
 
 def test_the_speech_client_uses_the_listen_timeout(monkeypatch):

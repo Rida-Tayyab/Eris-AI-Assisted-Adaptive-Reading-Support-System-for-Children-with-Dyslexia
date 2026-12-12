@@ -85,6 +85,8 @@ def passage(correct: int, total: int, wpm: float, pauses: int = 0, **extra: Any)
 
 
 NOT_HEARD = {"heard": False}
+# Judged by the phone model only (1B, 1C, 2E): the worker sends no word transcript.
+PHONE_CALLS = frozenset({"administer_segmenting", "administer_letter_sound", "administer_nonword"})
 
 
 def _listen_tokens(token: Any) -> list[Any]:
@@ -135,7 +137,7 @@ class ScriptedWorker:
         words = [{"word": w, "start": round(0.2 + 0.6 * k, 2), "end": round(0.7 + 0.6 * k, 2)}
                  for k, w in enumerate(said)]
         candidates = [{"type": event, "word": target, "reliability": "high"}] if event else []
-        if engine_call == "administer_nonword":  # phones only, never a word transcript
+        if engine_call in PHONE_CALLS:  # phones only, never a word transcript
             evidence = {"phone_events": [], "word_level_transcript": None}
         elif engine_call == "administer_blending":
             evidence = {"heard": " ".join(said), "words": words, "candidate_errors": candidates,
@@ -167,7 +169,7 @@ def _wrong_option(options: list, answer: str) -> str:
         value = option["id"] if isinstance(option, dict) else option
         if str(value) != answer:
             return str(value)
-    return str(int(answer) + 1) if answer.isdigit() else "x"  # 1B: tap a different number
+    return "x"
 
 
 def _answer(token: Any, item: Mapping[str, Any], key: AnswerKey) -> dict:
@@ -286,14 +288,14 @@ def run_session(
 
 # --- Scenarios (one per final result, plus the borderline and no-response paths) ---------------
 
-S1_PASS = {"1A": "cc", "1B": "cc", "1C": "ccc", "1D": "ccc", "1E": "cc"}
+S1_PASS = {"1A": "cc", "1B": "cc", "1C": "ccc", "1D": "ccc"}
 S2_PASS = {"2A": "ccc", "2B": "ccc", "2C": "ccc", "2D": "ccc", "2E": "cccc"}
 # For a grade 2 child (benchmark 84 words correct per minute).
 GOOD_READ = passage(98, 100, wpm=90)
 
 SCENARIOS: dict[str, dict] = {
-    # 6 of 12; the wrong 1E tap is a b/d confusion.
-    "stage1_fail": {"1A": "cc", "1B": "cw", "1C": "cww", "1D": "cww", "1E": ["c", "w:b"]},
+    # 5 of 10.
+    "stage1_fail": {"1A": "cc", "1B": "cw", "1C": "cww", "1D": "cww"},
     "stage2_fail": {**S1_PASS, "2A": "ccc", "2B": "cwc", "2C": "wwc"},
     "stage3_fail": {**S1_PASS, **S2_PASS, "S3": [passage(80, 100, wpm=70)]},
     "stage4_fail": {
@@ -301,19 +303,18 @@ SCENARIOS: dict[str, dict] = {
     },
     "independent_good": {**S1_PASS, **S2_PASS, "S3": [GOOD_READ], "S5": "cccc"},
     "independent_needs_support": {**S1_PASS, **S2_PASS, "S3": [GOOD_READ], "S5": "ccww"},
-    # 9 of 12 (75%) is inside the band around the 70% pass mark: the lower level is taken, with
+    # 7 of 10 (70%) is inside the band around the 70% pass mark: the lower level is taken, with
     # borderline_decision, and no extra item is served.
-    "borderline": {"1A": "cc", "1B": "cc", "1C": "ccc", "1D": "cww", "1E": "cw"},
+    "borderline": {"1A": "cc", "1B": "cc", "1C": "ccc", "1D": "www"},
     # No response to anything: no speech at all in Stage 1 most likely means the microphone did
     # not work, so the session places nobody (insufficient_data, stop_reason no_speech).
-    "no_response": {"1A": "nn", "1B": "nn", "1C": "nnn", "1D": "nnn", "1E": "nn"},
+    "no_response": {"1A": "nn", "1B": "nn", "1C": "nnn", "1D": "nnn"},
     # The speech pipeline heard nothing in the passage (words_total=0): no speech in Stage 3, so
     # the session places nobody either.
     "silent_reading": {**S1_PASS, **S2_PASS, "S3": [passage(0, 0, 0)]},
     # The mic check is too quiet twice: nothing is stored and it is asked again, then it passes
     # and the session goes on (Stage 1 is only served after a passed mic check).
-    "quiet_mic_then_ok": {"MIC": "nnc", "1A": "cc", "1B": "cw", "1C": "cww", "1D": "cww",
-                          "1E": ["c", "w:b"]},
+    "quiet_mic_then_ok": {"MIC": "nnc", "1A": "cc", "1B": "cw", "1C": "cww", "1D": "cww"},
     # The child is asked to move closer once per spoken Stage 1 item, then answers right.
     "move_closer": {**S1_PASS, "1A": "mm", "1D": "mmm", "2A": "ccc", "2B": "cwc", "2C": "wwc"},
 }

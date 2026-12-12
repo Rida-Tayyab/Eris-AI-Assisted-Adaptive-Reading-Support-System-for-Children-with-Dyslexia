@@ -5,7 +5,7 @@ import * as Speech from 'expo-speech';
 import HomeScreen from '../app/index';
 import { FAKE_STEPS } from '../src/api/fake';
 import { Assessment } from '../src/assessment/Assessment';
-import { GREAT_PAUSE_MS } from '../src/assessment/screens/SpeechScreen';
+import { GREAT_PAUSE_MS } from '../src/assessment/screens/useListenFlow';
 import { MIC_PASSED_PAUSE_MS } from '../src/assessment/screens/MicCheckScreen';
 import { strings } from '../src/strings';
 
@@ -49,18 +49,23 @@ async function shows(name: string, words: unknown) {
   expect(screen.getByTestId(`screen-${name}`)).toBeTruthy();
 }
 
-/** A spoken word needs no button: once it has been read out, the app listens. */
-async function say(words: unknown) {
-  await shows('speech', words);
+/** Needs no button: once the instruction has been read out, the app listens. */
+async function finishReading() {
   const [, options] = jest.mocked(Speech.speak).mock.calls.at(-1)!;
   await act(async () => (options as { onDone: () => void }).onDone());
 }
 
+async function say(words: unknown) {
+  await shows('speech', words);
+  await finishReading();
+}
+
 test('a full run reaches the result screen, also after closing the app part-way', async () => {
-  const [mic, practice, tap, choice, nonword, , ...questions] = FAKE_STEPS.map(
+  const [mic, practice, sounds, letter, letterId, nonword] = FAKE_STEPS.map(
     (s) => s.item.prompt as Record<string, unknown>,
   );
-  const { start, readStory } = strings.assessment;
+  const { start, readyToRead } = strings.assessment;
+  const questions = FAKE_STEPS.filter((s) => s.item.target === 'question').map((s) => s.item);
 
   // The first mic check is too quiet: Stage 1 stays shut, also after reopening.
   const quiet = await render(<Assessment childId={1} />);
@@ -79,21 +84,20 @@ test('a full run reaches the result screen, also after closing the app part-way'
   await render(<Assessment childId={1} />);
   expect(await screen.findByText(strings.assessment.practice)).toBeTruthy();
   await say(practice.instruction);
-  await pass('tap', tap.instruction, '3');
-  await pass('tap', choice.instruction, 'm');
+  await say(sounds.instruction);
+  await say(letter.instruction);
+  await pass('tap', letterId.instruction, 'b');
   await say(nonword.instruction);
-  await pass('passage', readStory, start);
-  // Each of the four questions moves on to the next, and the answer sent is the tapped option.
+  await shows('passage', readyToRead);
+  await finishReading();
+  // Each of the four questions moves on to the next; the question steps are found by their target,
+  // never by their place in the list.
   expect(questions).toHaveLength(4);
-  const tapped: string[] = [];
-  for (const [n, { question }] of questions.entries()) {
-    await shows('question', question);
+  for (const [n, { prompt, options }] of questions.entries()) {
+    await shows('question', (prompt as { question: string }).question);
     expect(screen.getByLabelText(`Part 5. Question ${n + 1} of 4`)).toBeTruthy();
-    const [first] = FAKE_STEPS[6 + n].item.options as { text: string }[];
-    await fireEvent.press(screen.getByRole('button', { name: first.text }));
-    tapped.push(first.text);
+    await fireEvent.press(screen.getByText((options as { text: string }[])[0].text));
   }
-  expect(tapped).toHaveLength(4);
   expect(await screen.findByText(strings.assessment.done)).toBeTruthy();
   expect(globalThis.fetch).not.toHaveBeenCalled();
 }, 15000);

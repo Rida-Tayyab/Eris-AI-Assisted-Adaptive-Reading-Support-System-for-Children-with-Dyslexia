@@ -134,19 +134,15 @@ def test_speech_scored_words_avoid_homophones(items):
     assert not set(words) & HOMOPHONES
 
 
-def test_letter_identification_items_hold_confusion_pairs(items, config):
-    groups = [set(g) for g in config["error_signals"]["reversal_groups"]]
-    for item in (i for i in items if i["task_code"] == "1E"):
-        pairs = item["expected_json"]["confusion_pairs"]
-        assert pairs
-        for pair in pairs:
-            assert item["expected_json"]["answer"] in pair
-            assert any(set(pair) <= g for g in groups)
+def test_there_is_no_tapped_letter_task(items, config):
+    """1E (hear a letter, tap it) was removed with config 1.12.0. Stage 1 is all spoken."""
+    assert not [i["seed_key"] for i in items if i["task_code"] == "1E"]
+    assert set(config["stage1"]["task_response_type"].values()) == {"speech"}
 
 
 def test_audio_prompts_are_kept_in_prompt_json(items):
     for item in items:
-        if item["task_code"] in ("1A", "1E"):
+        if item["task_code"] == "1A":
             assert item["prompt_json"].get("tts_text") or item["prompt_json"].get("audio_file")
 
 
@@ -205,8 +201,9 @@ def _diagnostic_wording(items, passages):
     passages[0]["questions"][0]["question"] = "Does this show dyslexia?"
 
 
-def _missing_confusion_pairs(items, passages):
-    del next(i for i in items if i["seed_key"] == "1E_01")["expected_json"]["confusion_pairs"]
+def _a_tapped_letter_item_comes_back(items, passages):
+    item = {**next(i for i in items if i["task_code"] == "1C"), "seed_key": "1E_99"}
+    items.append({**item, "task_code": "1E"})
 
 
 def _missing_audio(items, passages):
@@ -239,7 +236,7 @@ BREAKERS = [
     (_drop_a_level_2_passage, "Level 2: 2 passages"),
     (_homophone_word, "homophone"),
     (_diagnostic_wording, "diagnostic wording"),
-    (_missing_confusion_pairs, "confusion_pairs"),
+    (_a_tapped_letter_item_comes_back, "unknown task_code"),
     (_missing_audio, "needs tts_text"),
     (_two_questions_of_one_kind, "needs exactly 1 question"),
     (_nonword_is_a_real_word, "is a real word"),

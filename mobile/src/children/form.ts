@@ -1,6 +1,6 @@
 // The checks on the "add a child" form. Pure logic: no UI and no calls.
 import { GRADES, MAX_CHILD_AGE_YEARS } from '../api/limits';
-import type { NewChild } from '../api/provisional';
+import type { NewChild } from '../api/client';
 import { isoDay } from './date';
 
 export type ChildDraft = {

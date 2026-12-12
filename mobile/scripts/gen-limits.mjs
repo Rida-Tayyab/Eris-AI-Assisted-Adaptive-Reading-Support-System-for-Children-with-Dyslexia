@@ -12,13 +12,13 @@ const grades = Object.keys(stage4.wpm_benchmark_by_grade)
   .map(Number)
   .sort((a, b) => a - b);
 const live = config.live_mic;
+// The longest the server's microphone stays open for a passage: waiting for speech, the longest
+// recording and its closing silence.
+const passage_mic_open_s =
+  live.no_speech_timeout_s + live.max_passage_s + live.passage_end_silence_s;
 // The longest a listen can take on the server (backend app/speech/client.py listen_timeout_s):
-// waiting for speech, the longest recording (a passage) and its closing silence, then the models.
-const listen_timeout_s =
-  live.no_speech_timeout_s +
-  live.max_passage_s +
-  live.passage_end_silence_s +
-  reading_speech.worker_timeout_s;
+// the microphone, then the models.
+const listen_timeout_s = passage_mic_open_s + reading_speech.worker_timeout_s;
 // The longest the server's microphone stays open for one spoken word: waiting for speech, then
 // the longest recording.
 const item_mic_open_s = live.no_speech_timeout_s + live.max_item_s;
@@ -33,5 +33,6 @@ export const GRADES: readonly number[] = [${grades.join(', ')}];
 export const MAX_CHILD_AGE_YEARS = ${child_setup.max_age_years};
 export const LISTEN_TIMEOUT_S = ${listen_timeout_s};
 export const ITEM_MIC_OPEN_S = ${item_mic_open_s};
+export const PASSAGE_MIC_OPEN_S = ${passage_mic_open_s};
 `,
 );
