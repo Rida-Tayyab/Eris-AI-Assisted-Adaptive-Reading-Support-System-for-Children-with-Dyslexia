@@ -49,22 +49,20 @@
   },
   "stage1": {
     "preamble": ["mic_check", "practice"],
-    "task_order": ["1A", "1B", "1C", "1D", "1E"],
-    "item_counts": {"1A": 2, "1B": 2, "1C": 3, "1D": 3, "1E": 2},
+    "task_order": ["1A", "1B", "1C", "1D"],
+    "item_counts": {"1A": 2, "1B": 2, "1C": 3, "1D": 3},
     "task_skill": {
       "1A": "blending",
       "1B": "segmenting",
       "1C": "letter_sound",
-      "1D": "simple_decoding",
-      "1E": "letter_identification"
+      "1D": "simple_decoding"
     },
     "task_response_type": {
       "MIC": "speech",
       "1A": "speech",
       "1B": "speech",
       "1C": "speech",
-      "1D": "speech",
-      "1E": "tap"
+      "1D": "speech"
     },
     "pass_threshold": 0.70,
     "borderline_margin": 0.05,
@@ -198,7 +196,7 @@
     "error_profile": {
       "note": "Only events at or above min_event_confidence, linked to a scored item or a usable passage, are counted. Opportunities = scored responses on opportunity_tasks + words read in usable passages; rate = count / opportunities. Evidence is low when the assessment had too little data or stopped at a stage no later than low_if_failed_stage_at_most.",
       "min_event_confidence": 0.5,
-      "opportunity_tasks": ["1A", "1D", "1E", "2A", "2B", "2C", "2D", "2E"],
+      "opportunity_tasks": ["1A", "1D", "2A", "2B", "2C", "2D", "2E"],
       "max_top_error_types": 3,
       "low_if_failed_stage_at_most": 1,
       "medium_min_opportunities": 20,

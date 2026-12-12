@@ -37,8 +37,8 @@ Recording notes:
 - Each exercise has a **correct** recording and at least one **error** recording, so you can check both
   directions. "Expect" columns describe what the pipeline should report; they are checks, not guarantees.
 - 1B and 1C are spoken (config 1.12.0, following the assessment flow chart and the app): the child
-  says the word's sounds one at a time (1B) or the sound of the letters shown (1C). Only 1E is
-  tapped in Stage 1.
+  says the word's sounds one at a time (1B) or the sound of the letters shown (1C). 1E (hear a
+  letter name, tap it) was removed in the same version, so all of Stage 1 is spoken.
 
 | Task | Engine call |
 |---|---|
@@ -46,7 +46,6 @@ Recording notes:
 | 1B | `administer_segmenting(audio, target_word, item_id)` |
 | 1C | `administer_letter_sound(audio, letter, item_id)` |
 | 1D | `administer_sight_word(audio, word, item_id, level=None)` |
-| 1E | `record_letter_identification(shown, tapped, item_id)` |
 | 2A-2D | `administer_sight_word(audio, word, item_id, level=1..4)` |
 | 2E | `administer_nonword(audio, nonword, item_id)` |
 | S3 | `administer_connected_text(audio, passage, item_id)` |
@@ -78,8 +77,10 @@ Also record two extra clips for 1A_01:
 ### 1B Segment: say each sound in the word
 
 The word and its picture are shown and the app says "Say each sound in the word cat." The scorer
-counts the phones heard against the word's phones, so "cat" said as one word is also counted right
-(a known limit of `score_segmenting`).
+is right only when every one of the word's sounds was said (no phone judged an error candidate),
+so another word or a wrong sound is wrong. Forced alignment has no idea of pauses, so "cat" said
+as one word is also right: 1B checks that the word's sounds were said, not that they were said
+apart (a known limit of `score_segmenting`).
 
 | ID | Pool | Word | Sounds | Speech correct (say each sound) | Speech error |
 |---|---|---|---|---|---|
@@ -112,17 +113,6 @@ name.
 | 1D_05 | reserve | pig | "pig" | "dog" | substitution, not close (whole word) |
 
 Add one **slow-start** variant of 1D_01: wait about 3 seconds, then say "sun". Expect correct, with a late first-word time (hesitation signal).
-
-### 1E Letter ID (tap): hear the letter name, tap it among look-alikes
-
-Options on screen: **b  d  p  q**.
-
-| ID | Pool | Heard | Correct tap | Error tap | Expect on error |
-|---|---|---|---|---|---|
-| 1E_01 | core | "bee" | b | d | incorrect, b/d confusion |
-| 1E_02 | core | "dee" | d | b | incorrect, b/d confusion |
-| 1E_03 | reserve | "pee" | p | q | incorrect, p/q confusion |
-| 1E_04 | reserve | "cue" | q | p | incorrect, p/q confusion |
 
 ---
 
@@ -339,8 +329,10 @@ Test sets for S5 (pass in the engine with `record_comprehension(type, correct, i
 
 ## 6. End-to-end scenarios (one per final profile)
 
-Settings: `grade_wpm_benchmark=60`. Core Stage 1 has 12 items. With the default rules, 10 or more of 12 is a clear pass,
-7 or fewer a clear fail, and 8-9 of 12 triggers the borderline round.
+Settings: `grade_wpm_benchmark=60`. Core Stage 1 had 12 items when these scenarios were written; it
+has 10 since config 1.12.0 (1E removed), and the borderline round of extra items was removed in
+ASM-3. The Stage 1 counts below are kept as written; the current rules and scenarios are in
+`scripts/simulate_session.py`.
 
 | Scenario | S1 (12 core) | S2 | S3 (decoding-level passage) | S4 | S5 | Expected profile |
 |---|---|---|---|---|---|---|

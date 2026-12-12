@@ -9,9 +9,9 @@ tells you what to do for the run's goal, and sends your answer:
   when the request arrives, about 0.5 s after Enter. Press Enter and stay silent to test the
   move-closer flow (the first silence stores nothing and asks again; the second is stored as
   wrong, reason no_response).
-* tapped steps: type the option (the letter or its number for 1E, a letter for the
-  questions), or just Enter for no tap. 1B (say each sound of the word, one at a time) and 1C
-  (say the sound of the letters shown) are spoken, like 1A and 1D.
+* tapped steps (only the Stage 5 questions): type the option's letter, or just Enter for no
+  tap. All of Stage 1 is spoken: 1B (say each sound of the word, one at a time) and 1C (say the
+  sound of the letters shown) like 1A and 1D.
 
 --start-at 2, 3 or 4 answers the mic check, practice and the stages before it right without the
 microphone (marked as scripted in the log), so the run starts at that stage. --skip-stage1 is
@@ -246,8 +246,8 @@ def show(item: dict, out: Callable[[str], None]) -> None:
 
 
 def tap_value(item: dict, typed: str) -> str | None:
-    """What /responses gets for what was typed: None for no tap. 1E accepts the option or its
-    number; the questions take the option id."""
+    """What /responses gets for what was typed: None for no tap. A plain list of options also
+    takes the option's number; the questions take the option id."""
     typed = typed.strip()
     if not typed:
         return None

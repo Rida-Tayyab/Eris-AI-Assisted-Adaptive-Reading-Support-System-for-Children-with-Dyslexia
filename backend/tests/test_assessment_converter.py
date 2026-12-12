@@ -208,7 +208,7 @@ def test_an_answer_without_its_models_is_refused():
 
 def test_a_task_that_is_not_spoken_is_refused():
     with pytest.raises(conv.ConversionError):
-        conv.speech_result("1E", answer("2A_repetition"), "the", CONFIG)
+        conv.speech_result("S5", answer("2A_repetition"), "the", CONFIG)
 
 
 def test_sounds_keep_the_time_span_of_the_phones_heard():

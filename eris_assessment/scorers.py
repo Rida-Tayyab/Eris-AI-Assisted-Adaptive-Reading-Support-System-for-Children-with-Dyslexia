@@ -7,6 +7,8 @@ reading session in the same process share warm models.
 """
 from eris import models, phone_branch, service
 from eris.assessment_config import guessing_min_distinct_wrong_words
+from eris.classifier import phones_all_said
+from eris.letter_sounds import LETTER_SOUNDS  # noqa: F401 (also read from here)
 from eris.pipeline import (  # reuse the existing pipeline helpers, don't reimplement them
     count_self_corrections,
     norm_word,
@@ -44,9 +46,12 @@ def score_segmenting(audio_16k, target_word: str, item_id: str, response_time_ms
         audio_16k, target_word, item_id, **pasketti, save_report=False, verbose=False,
     )
     events = report["phone_events"]
+    # Each expected sound gets a category; one judged an error_candidate was not said (a wrong
+    # sound, or another word). Alignment has no idea of pauses, so this checks that the word's
+    # sounds were said, not that they were said apart: "cat" said whole passes too.
     expected_count = len(events)
-    produced_count = sum(1 for e in events if e["category"] != "insufficient_evidence")
-    correct = produced_count == expected_count
+    produced_count = sum(1 for e in events if e["category"] != "error_candidate")
+    correct = phones_all_said(events)
     return TaskResult(
         task_id="1B", skill="segmenting", item=target_word, correct=correct,
         response_time_ms=response_time_ms,
@@ -60,25 +65,6 @@ def score_segmenting(audio_16k, target_word: str, item_id: str, response_time_ms
 # 1C - Letter-sound knowledge: child sees a letter, says its sound.
 # Isolated phoneme, not a real word -> phone branch only, same reasoning as nonwords.
 # ---------------------------------------------------------------------------
-LETTER_SOUNDS = {
-    # Single letters - common sounds
-    "a": "æ", "b": "b", "c": "k", "d": "d", "e": "ɛ", "f": "f", "g": "g", "h": "h",
-    "i": "ɪ", "j": "dʒ", "k": "k", "l": "l", "m": "m", "n": "n", "o": "ɒ", "p": "p",
-    "q": "k", "r": "r", "s": "s", "t": "t", "u": "ʌ", "v": "v", "w": "w", "x": "ks",
-    "y": "j", "z": "z",
-    
-    # Common digraphs
-    "sh": "ʃ", "ch": "ʧ", "th": "θ", "ph": "f", "wh": "w",
-    "ng": "ŋ", "ck": "k", "qu": "kw",
-    
-    # Vowel combinations
-    "ee": "i", "oo": "u", "ai": "eɪ", "ay": "eɪ", "ea": "i",
-    "oa": "oʊ", "ow": "aʊ", "ou": "aʊ", "oi": "ɔɪ", "oy": "ɔɪ",
-    "ar": "ɑr", "er": "ər", "ir": "ɜr", "or": "ɔr", "ur": "ɜr",
-    
-    # Other common patterns
-    "tion": "ʃən", "sion": "ʒən", "ture": "ʧər",
-}
 
 
 def score_letter_sound(audio_16k, letter: str, item_id: str, response_time_ms: float = None) -> TaskResult:

@@ -105,7 +105,7 @@ class PassageResultIn(_Strict):
 
 
 class ResponseBody(_Strict):
-    """One tapped or chosen answer (1E, S5): chosen_option, or nothing for no answer.
+    """One chosen answer (S5): chosen_option, or nothing for no answer.
     Spoken items, the passage and the mic check are listened for by the server instead
     (POST /sessions/{id}/listen and /mic-check): a speech_result or passage_result is refused."""
 
@@ -357,7 +357,7 @@ def next_item(session_id: int, db: DB) -> StepOut:
 
 @router.post("/{session_id}/responses", response_model=ResponseStored, responses=_ERROR_DOCS)
 def submit(session_id: int, body: ResponseBody, db: DB) -> ResponseStored:
-    """Score and store one tapped or chosen answer (1E, S5). Sending the same item_id
+    """Score and store one chosen answer (S5). Sending the same item_id
     and attempt_no again returns the stored result without adding a row. Spoken items, the
     passage and the mic check are refused here (422 `not_a_speech_item`): the server listens
     for them through /listen and /mic-check."""

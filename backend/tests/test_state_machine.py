@@ -72,7 +72,7 @@ def s1(n_correct: int) -> dict:
     return ranked(n_correct, BASE["stage1"]["item_counts"])
 
 
-S1_PASS = s1(12)
+S1_PASS = s1(10)
 L_PASS = {"2A": "ccc", "2B": "ccc", "2C": "ccc", "2D": "ccc"}
 S2_PASS = {**L_PASS, "2E": "cccc"}
 GOOD_PASSAGE = [passage(98, wpm=100)]  # 98%; 103% of the grade 3 benchmark (97)
@@ -209,17 +209,15 @@ def case(id_, script, profile, *, comp="not_assessed", dec, failed, borderline=F
     return pytest.param(script, cfg, expected, id=id_)
 
 
-TWENTY_FIVE = make_cfg({"stage1.item_counts": {t: 5 for t in BASE["stage1"]["task_order"]}})
+TWENTY_FIVE = make_cfg({"stage1.item_counts": {"1A": 7, "1B": 6, "1C": 6, "1D": 6}})
 
 PATHS = [
     # S1 under 70% -> emerging_decoder, failed_stage=1, decoding_level=0
-    case("s1_50pct", s1(6), "emerging_decoder", dec=0, failed=1),
+    case("s1_50pct", s1(5), "emerging_decoder", dec=0, failed=1),
     # S1 inside the band -> emerging_decoder with borderline_decision
     case("s1_68pct_in_band", ranked(17, TWENTY_FIVE["stage1"]["item_counts"]),
          "emerging_decoder", dec=0, failed=1, borderline=True, cfg=TWENTY_FIVE),
-    case("s1_67pct_in_band", s1(8), "emerging_decoder", dec=0, failed=1, borderline=True),
-    case("s1_75pct_upper_edge_in_band", s1(9), "emerging_decoder", dec=0, failed=1,
-         borderline=True),
+    case("s1_70pct_in_band", s1(7), "emerging_decoder", dec=0, failed=1, borderline=True),
     # S2 ladder stops at the first failed level; decoding_level = highest level passed
     case("s2_fails_level_1", {**S1_PASS, "2A": "cww"}, "developing_decoder", dec=0, failed=2),
     case("s2_fails_level_2", {**S1_PASS, "2A": "ccc", "2B": "wcw"}, "developing_decoder",
@@ -333,7 +331,7 @@ def test_the_module_has_no_extra_item_or_repeat_actions():
     ],
 )
 def test_stage1_band_edges_take_the_lower_level(n_correct, outcome, in_band):
-    cfg = make_cfg({"stage1.item_counts": {t: 4 for t in BASE["stage1"]["task_order"]}})
+    cfg = make_cfg({"stage1.item_counts": {t: 5 for t in BASE["stage1"]["task_order"]}})
     r = run(ranked(n_correct, cfg["stage1"]["item_counts"]), cfg, until_stage=1)
     assert r.stage_completes[0] == StageComplete(1, outcome, n_correct / 20, in_band, {})
 
@@ -342,7 +340,7 @@ def test_stage1_band_edges_take_the_lower_level(n_correct, outcome, in_band):
     ("n_correct", "expected"), [(6, StageOutcome.FAIL), (7, StageOutcome.PASS)]
 )
 def test_a_margin_of_zero_compares_with_the_pass_mark(n_correct, expected):
-    counts = {"1A": 2, "1B": 2, "1C": 2, "1D": 2, "1E": 2}
+    counts = {"1A": 3, "1B": 3, "1C": 2, "1D": 2}
     cfg = make_cfg({"stage1.item_counts": counts, "stage1.borderline_margin": 0.0})
     first = run(ranked(n_correct, counts), cfg, until_stage=1).stage_completes[0]
     assert (first.outcome, first.borderline) == (expected, False)
@@ -370,10 +368,10 @@ def test_too_many_pauses_with_a_speed_in_band_is_not_a_borderline_decision():
 
 
 def test_stage1_no_response_counts_as_wrong():
-    # 10 right, 2 with no response: 10/12 = 83%. Leaving the 2 out (10/10) would be 100%.
-    script = {"1A": "nn", "1B": "cc", "1C": "ccc", "1D": "ccc", "1E": "cc"}
+    # 8 right, 2 with no response: 8/10 = 80%. Leaving the 2 out (8/8) would be 100%.
+    script = {"1A": "nn", "1B": "cc", "1C": "ccc", "1D": "ccc"}
     first = run(script, until_stage=1).stage_completes[0]
-    assert (first.outcome, first.score) == (StageOutcome.PASS, pytest.approx(10 / 12))
+    assert (first.outcome, first.score) == (StageOutcome.PASS, pytest.approx(8 / 10))
 
 
 # ------------------------------------------- no speech at all: a technical stop, not a result
@@ -410,15 +408,9 @@ def test_stage1_with_no_response_at_all_is_a_technical_stop_not_a_placement():
     _stopped(run(ranked(0, BASE["stage1"]["item_counts"], "n")), 1, StopReason.NO_SPEECH)
 
 
-def test_stage1_with_taps_answered_but_no_speech_is_a_technical_stop():
-    # A dead microphone: every tap (1E) is answered, every spoken answer (1A-1D) is silent.
-    script = {"1A": "nn", "1B": "nn", "1C": "nnn", "1D": "nnn", "1E": "cc"}
-    _stopped(run(script), 1, StopReason.NO_SPEECH)
-
-
 def test_one_spoken_answer_with_speech_is_enough_to_place_the_child():
     # Wrong, but heard: the microphone works, so silence elsewhere is the child's answer.
-    script = {"1A": "wn", "1B": "nn", "1C": "nnn", "1D": "nnn", "1E": "nn"}
+    script = {"1A": "wn", "1B": "nn", "1C": "nnn", "1D": "nnn"}
     r = run(script)
     assert r.decision.assessment_outcome is AssessmentOutcome.STOPPED_AT_GATE
     assert (r.decision.reading_profile, r.decision.stop_reason) == ("emerging_decoder", None)
@@ -525,8 +517,8 @@ def test_stage5_serves_the_configured_questions_at_the_passage_level():
 
 def test_changing_a_config_number_changes_the_behaviour():
     cfg = make_cfg({"stage1.pass_threshold": 0.95, "stage1.borderline_margin": 0.0})
-    assert run(s1(11), cfg).decision.failed_stage == 1  # 11/12 = 92% < 95%
-    assert run(s1(11), until_stage=1).completed(1).outcome is StageOutcome.PASS
+    assert run(s1(9), cfg).decision.failed_stage == 1  # 9/10 = 90% < 95%
+    assert run(s1(9), until_stage=1).completed(1).outcome is StageOutcome.PASS
 
 
 def test_no_threshold_is_hard_coded_in_the_state_machine():

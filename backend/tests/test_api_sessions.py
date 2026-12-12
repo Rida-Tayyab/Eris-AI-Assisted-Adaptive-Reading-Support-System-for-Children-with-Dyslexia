@@ -127,20 +127,20 @@ def test_stage_transitions_are_announced(api, child):
 def test_progress_counts_items_in_the_stage(api, child):
     out = sim.run_session(api, child, sim.SCENARIOS["stage1_fail"])
     stage1 = [s["progress"] for s in out["steps"] if s["kind"] == "item"]
-    assert [p["item_number"] for p in stage1] == list(range(1, 13))
-    assert {p["items_in_stage"] for p in stage1} == {12}
+    assert [p["item_number"] for p in stage1] == list(range(1, 11))
+    assert {p["items_in_stage"] for p in stage1} == {10}
 
 
 # --- Borderline at Stage 1 ---------------------------------------------------------------------
 
 
 def test_a_borderline_stage1_takes_the_lower_level_without_extra_items(api, child):
-    # 9 of 12 (75%) is inside the band around the 70% pass mark.
+    # 7 of 10 (70%) is inside the band around the 70% pass mark.
     out = sim.run_session(api, child, sim.SCENARIOS["borderline"])
     stage1_items = [s for s in out["steps"] if s["kind"] == "item" and s["item"]["stage_no"] == 1]
-    assert len(stage1_items) == 12  # exactly the planned items, nothing extra
+    assert len(stage1_items) == 10  # exactly the planned items, nothing extra
     s1 = out["result"]["skill_profile"]["stage_outcomes"]["s1"]
-    assert (s1["outcome"], s1["score"], s1["extra_items_used"]) == ("fail", 0.75, False)
+    assert (s1["outcome"], s1["score"], s1["extra_items_used"]) == ("fail", 0.7, False)
     d = out["result"]["decision"]
     assert (d["reading_profile"], d["borderline_decision"]) == ("emerging_decoder", True)
     assert out["result"]["learner_profile"]["borderline_decision"] is True
@@ -158,7 +158,7 @@ def test_every_stage_serves_exactly_its_planned_items(seeded, api, child, scenar
     served = [s["item"] for s in out["steps"] if s["kind"] in ("item", "stage_transition")]
     per_stage = {n: sum(1 for i in served if i["stage_no"] == n) for n in range(1, 6)}
     d = out["result"]["decision"]
-    assert per_stage[1] == 12
+    assert per_stage[1] == 10
     if d["stage_reached"] >= 3:
         assert (per_stage[2], per_stage[3]) == (16, 1)  # 4 levels x 3 words + 4 nonwords
     if d["stage_reached"] == 5:
@@ -270,7 +270,7 @@ def _item_rows(seeded, session_id: int) -> list[dict]:
 
 
 def test_no_response_is_scored_wrong_and_never_offered_again(seeded, api, child):
-    # 1A is spoken (nothing heard), 1B is tapped (no tap): each once with no response.
+    # 1A and 1B are spoken: nothing heard (twice) on one item of each, so no response.
     script = {**sim.SCENARIOS["stage2_fail"], "1A": "nc", "1B": "nc"}
     out = sim.run_session(api, child, script)
     stored = [r["stored"] for r in out["responses"]]
@@ -284,7 +284,7 @@ def test_no_response_is_scored_wrong_and_never_offered_again(seeded, api, child)
     for name in ("blending", "segmenting"):
         s = skills[name]
         assert (s["n_scorable"], s["n_unscorable"], s["score"]) == (2, 0, 0.5)
-    assert out["result"]["skill_profile"]["stage_outcomes"]["s1"]["score"] == 0.833  # 10 of 12
+    assert out["result"]["skill_profile"]["stage_outcomes"]["s1"]["score"] == 0.8  # 8 of 10
     assert out["result"]["skill_profile"]["n_unscorable_total"] == 0
 
     rows = _item_rows(seeded, out["session_id"])
@@ -352,17 +352,6 @@ def test_no_speech_in_all_of_stage1_places_nobody(seeded, api, child):
     assert out["result"]["skill_profile"]["stage_outcomes"]["s1"]["outcome"] == "insufficient_data"
 
 
-def test_taps_answered_but_no_speech_in_stage1_places_nobody(seeded, api, child):
-    script = {**sim.SCENARIOS["stage1_fail"], "1A": "nn", "1B": "nn", "1C": "nnn", "1D": "nnn"}
-    out = sim.run_session(api, child, script)
-    _assert_placed_nobody(seeded, out["result"], child, "no_speech")
-    skills = out["result"]["skill_profile"]["skills"]
-    # The spoken skills are left empty; the tapped answers (1E) were real and keep their score.
-    spoken = ("blending", "segmenting", "letter_sound", "simple_decoding")
-    assert [skills[s] for s in spoken] == [None] * 4
-    assert skills["letter_id"]["score"] == 0.5
-
-
 # --- Guessing ------------------------------------------------------------------------------------
 
 
@@ -399,15 +388,22 @@ def _pass_mic(api, sid: int) -> dict:
     return got.json()
 
 
+# Answers before the first question: mic check, practice, Stage 1 (10), Stage 2 (16), passage.
+ANSWERS_BEFORE_QUESTIONS = 29
+
+
 def _first_tap(api, child) -> tuple[int, dict]:
-    """A session at its first tapped item (1E): mic check, practice and 1A-1D done."""
-    out = sim.run_session(api, child, sim.SCENARIOS["independent_good"], stop_after=12)
+    """A session at its first tapped step: the first Stage 5 question (Stage 1 has no tapped
+    task since 1E was removed)."""
+    out = sim.run_session(api, child, sim.SCENARIOS["independent_good"],
+                          stop_after=ANSWERS_BEFORE_QUESTIONS)
     step = out["steps"][-1]
-    assert step["item"]["task_code"] == "1E"
+    assert (step["item"]["task_code"], step["item"]["target"]) == ("S5", "question"), step
     return out["session_id"], step["item"]
 
 
-def _tap(item: dict, option: str = "1") -> dict:
+def _tap(item: dict, option: str | None = None) -> dict:
+    option = option if option is not None else item["options"][0]["id"]
     return {"item_id": item["item_id"], "target": item["target"], "attempt_no": 1,
             "chosen_option": option}
 
@@ -651,8 +647,8 @@ def test_stored_rows_for_a_finished_session(seeded, api, child):
         "SELECT r.* FROM item_responses r JOIN stage_runs s ON s.id = r.stage_run_id "
         "WHERE s.session_id = :s"
     ), s=sid)
-    # mic check + practice + 12 Stage 1 + 12 ladder + 4 nonwords + 1 passage + 4 questions
-    assert len(responses) == 35
+    # mic check + practice + 10 Stage 1 + 12 ladder + 4 nonwords + 1 passage + 4 questions
+    assert len(responses) == 33
     assert sum(r["passage_id"] is not None for r in responses) == 1
     assert sum(r["question_id"] is not None for r in responses) == 4
     passage = next(r for r in responses if r["passage_id"] is not None)
@@ -743,14 +739,20 @@ def test_openapi_lists_every_endpoint_without_answer_fields(api):
 def test_a_duplicate_must_match_the_kind_as_well_as_the_id(api, child):
     """Items, passages and questions have separate ids: an answer for question N is not a
     resend of the answer stored for item N."""
-    sid, item = _first_tap(api, child)
-    stored = api.post(f"/sessions/{sid}/responses", json=_tap(item)).json()
-    same_id_other_kind = {**_tap(item, "a"), "target": "question"}
+    out = sim.run_session(api, child, sim.SCENARIOS["independent_good"],
+                          stop_after=ANSWERS_BEFORE_QUESTIONS)
+    sid = out["session_id"]
+    item = next(r["step"]["item"] for r in out["responses"]
+                if r["step"]["item"]["task_code"] == "1A")  # answered; no question is yet
+    stored = next(r["stored"] for r in out["responses"] if r["step"]["item"] is item)
+    same_id_other_kind = {"item_id": item["item_id"], "target": "question", "attempt_no": 1,
+                          "chosen_option": "a"}
     got = api.post(f"/sessions/{sid}/responses", json=same_id_other_kind)
     assert got.status_code == 409, got.text
     assert got.json()["detail"]["code"] == "item_not_served"
     # The real resend is still recognised.
-    again = api.post(f"/sessions/{sid}/responses", json=_tap(item)).json()
+    resend = {"item_id": item["item_id"], "target": "item", "attempt_no": 1}
+    again = api.post(f"/sessions/{sid}/responses", json=resend).json()
     assert again["duplicate"] is True and again["response_id"] == stored["response_id"]
 
 
@@ -763,24 +765,27 @@ def test_target_is_required(api, child):
 
 def test_a_question_sharing_an_items_id_does_not_change_its_target(seeded, api, child):
     """Items and questions number their ids apart. Give a question of the passage the child
-    reads the same id as the 1E item it taps wrong: the wrong tap must keep the item's target."""
+    reads the same id as the 1C item it gets wrong: the wrong answer must keep the item's
+    target (its letters)."""
+    # The first 1C item comes after the mic check, practice, 1A (2) and 1B (2).
+    script = {**sim.SCENARIOS["independent_good"], "1C": "wcc"}  # 9 of 10: Stage 1 passes
+    out = sim.run_session(api, child, script, stop_after=6, finish=False)
+    first_1c = out["steps"][-1]["item"]
+    assert first_1c["task_code"] == "1C"
     with seeded.begin() as conn:
-        tap = conn.execute(text("SELECT id FROM items WHERE seed_key = '1E_02'")).scalar_one()
         question = conn.execute(text(
             "SELECT q.id FROM comprehension_questions q JOIN passages p ON p.id = q.passage_id "
             "WHERE p.level = 4 AND p.active ORDER BY p.seed_key, q.seed_key LIMIT 1"
         )).scalar_one()
-        if question != tap:  # swap ids (no answers are stored yet)
+        if question != first_1c["item_id"]:  # swap ids (no question is answered yet)
             swap = "UPDATE comprehension_questions SET id = :new WHERE id = :old"
-            conn.execute(text(swap), {"new": -1, "old": tap})
-            conn.execute(text(swap), {"new": tap, "old": question})
+            conn.execute(text(swap), {"new": -1, "old": first_1c["item_id"]})
+            conn.execute(text(swap), {"new": first_1c["item_id"], "old": question})
             conn.execute(text(swap), {"new": question, "old": -1})
 
-    # 1E_02 asks for "d"; the child taps "b" (a b/d confusion). The level-4 passage is read.
-    script = {**sim.SCENARIOS["independent_good"], "1E": ["c", "w:b"]}
-    result = sim.run_session(api, child, script)["result"]
-    assert result["skill_profile"]["skills"]["letter_id"]["wrong_taps"] == [
-        {"target": "d", "chosen": "b"}
+    # The rest of the session, on to the level-4 passage and its questions.
+    result = sim.run_session(api, child, out["remaining"], session_id=out["session_id"])["result"]
+    assert result["skill_profile"]["skills"]["letter_sound"]["wrong_choices"] == [
+        {"target": first_1c["prompt"]["grapheme"], "chosen": "not decoded"}
     ]
-    assert result["error_profile"]["counts_json"]["visual_reversal"]["count"] == 1
     assert result["decision"]["comprehension_status"] == "good"

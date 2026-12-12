@@ -13,6 +13,8 @@ from collections.abc import Collection
 from pathlib import Path
 from typing import Any
 
+from eris.letter_sounds import LETTER_SOUNDS
+
 DATA_DIR = Path(__file__).resolve().parent / "content"
 
 # D1-4 ticket: "at least 3 passages per level for Levels 1-4".
@@ -44,7 +46,7 @@ DIAGNOSTIC_WORDS = re.compile(
 SHOWN_FIELDS = ("word", "nonword", "grapheme", "spoken_letter", "sounds")
 
 # Task codes whose prompts must carry an audio reference (text-to-speech text or a file name).
-AUDIO_TASKS = {"MIC", "1A", "1E"}
+AUDIO_TASKS = {"MIC", "1A"}
 
 
 def load_seed_data(data_dir: Path = DATA_DIR) -> tuple[list[dict], list[dict]]:
@@ -138,7 +140,6 @@ def _check_item_counts(items, config) -> list[str]:
 def _check_item_fields(items, config) -> list[str]:
     problems = []
     response_types = config["stage1"]["task_response_type"]
-    reversal_groups = [set(g) for g in config["error_signals"]["reversal_groups"]]
     for item in items:
         key, task = item["seed_key"], item["task_code"]
         prompt, expected = item["prompt_json"], item["expected_json"]
@@ -170,19 +171,10 @@ def _check_item_fields(items, config) -> list[str]:
             if prompt.get("tts_text") or prompt.get("audio_file") or prompt.get("options"):
                 problems.append(f"item {key}: 1C plays no sound and offers no options (the "
                                 f"sound is the answer)")
-        if task == "1E":
-            opts, answer = prompt.get("options", []), expected.get("answer")
-            pairs = expected.get("confusion_pairs")
-            if answer not in opts:
-                problems.append(f"item {key}: answer is not among the options")
-            if not pairs:
-                problems.append(f"item {key}: 1E needs confusion_pairs in expected_json")
-            for pair in pairs or []:
-                if answer not in pair or len(pair) != 2:
-                    problems.append(f"item {key}: confusion pair {pair} must contain the answer")
-                if not any(set(pair) <= group for group in reversal_groups):
-                    problems.append(f"item {key}: confusion pair {pair} is not inside a "
-                                    f"config reversal group")
+            if str(prompt.get("grapheme", "")).lower() not in LETTER_SOUNDS:
+                # The scorer has no sound for it and fails on every try: the child is stuck.
+                problems.append(f"item {key}: the speech scorer has no sound for "
+                                f"{prompt.get('grapheme')!r} (eris/letter_sounds.py)")
     return problems
 
 

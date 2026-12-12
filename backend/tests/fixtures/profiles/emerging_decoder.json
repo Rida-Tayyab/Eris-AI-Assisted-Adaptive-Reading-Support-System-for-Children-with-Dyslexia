@@ -69,11 +69,11 @@
         "wrong_choices": [
           {
             "target": "m",
-            "chosen": "(not decoded)"
+            "chosen": "not decoded"
           },
           {
             "target": "t",
-            "chosen": "(not decoded)"
+            "chosen": "not decoded"
           }
         ]
       },
@@ -85,20 +85,7 @@
         "mean_response_time_ms": 2000,
         "n_unreliable": 0
       },
-      "letter_id": {
-        "score": 0.5,
-        "n_scorable": 2,
-        "n_unscorable": 0,
-        "confidence": "low",
-        "mean_response_time_ms": 2000,
-        "n_unreliable": 0,
-        "wrong_taps": [
-          {
-            "target": "p",
-            "chosen": "d"
-          }
-        ]
-      },
+      "letter_id": null,
       "sight_word": null,
       "nonword": null,
       "connected_text": null,
@@ -115,11 +102,11 @@
     "counts_json": {
       "phonological_substitution": {
         "count": 1,
-        "rate": 0.143
+        "rate": 0.2
       },
       "visual_reversal": {
-        "count": 1,
-        "rate": 0.143
+        "count": 0,
+        "rate": 0.0
       },
       "whole_word_guessing": {
         "count": 0,
@@ -138,11 +125,10 @@
         "rate": 0.0
       }
     },
-    "n_opportunities": 7,
+    "n_opportunities": 5,
     "evidence_level": "low",
     "top_error_types": [
-      "phonological_substitution",
-      "visual_reversal"
+      "phonological_substitution"
     ]
   },
   "learner_profile": {
@@ -179,8 +165,7 @@
     "error_profile_snapshot_id": "error-1",
     "error_evidence_level": "low",
     "top_error_types": [
-      "phonological_substitution",
-      "visual_reversal"
+      "phonological_substitution"
     ],
     "previous_reading_profile": null,
     "reading_profile_since": "2026-11-24T10:13:05Z",

@@ -65,7 +65,7 @@ def _listen(api, sid: int, item: dict, *heard) -> dict:
 
 
 def _rows_for(seeded, sid: int, item: dict) -> list[dict]:
-    key = "passage_id" if item["target"] == "passage" else "item_id"
+    key = {"passage": "passage_id", "question": "question_id"}.get(item["target"], "item_id")
     return [r for r in _item_rows(seeded, sid) if r[key] == item["item_id"]]
 
 
@@ -122,7 +122,7 @@ def test_move_closer_is_remembered_per_served_item(seeded, api, child):
 
 
 def test_the_passage_is_read_once_through_listen(seeded, api, child):
-    answered = 2 + 12 + 16  # mic check, practice, Stage 1, Stage 2
+    answered = 2 + 10 + 16  # mic check, practice, Stage 1, Stage 2
     sid, item = _at(api, child, "S3", answered)
     reply = _listen(api, sid, item, sim.GOOD_READ)
     assert reply["status"] == "stored"
@@ -204,9 +204,9 @@ def test_a_mic_check_asked_again_after_it_passed_does_not_listen(api, child):
 
 
 def test_listen_refuses_a_tapped_item(seeded, api, child):
-    sid, item = _at(api, child, "1E", 12)
+    sid, item = _at(api, child, "S5", 29)  # a question: the first tapped step
     got = api.post(f"/sessions/{sid}/listen", json={"item_id": item["item_id"],
-                                                    "target": "item"})
+                                                    "target": item["target"]})
     assert got.status_code == 422 and got.json()["detail"]["code"] == "not_a_speech_item"
     assert _rows_for(seeded, sid, item) == []
 

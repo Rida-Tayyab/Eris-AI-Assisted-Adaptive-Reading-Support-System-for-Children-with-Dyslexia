@@ -18,7 +18,7 @@ Results describe reading-support needs only. They are not a clinical assessment.
 
 | Stage | What is measured | Pass mark (check-again zone) | If passed | If not passed |
 |---|---|---|---|---|
-| **1 Sounds and letters** (12 items: blending 2, saying a word's sounds 2, letter sounds 3, simple words 3, letter names 2; plus a practice item) | Share of scorable items answered correctly | 70% (65% to 75%): 2 extra items | Go to Stage 2 | **Emerging Decoder**, decoding level 0. Error profile marked "low evidence"; no extra word probe. |
+| **1 Sounds and letters** (10 items: blending 2, saying a word's sounds 2, letter sounds 3, simple words 3; plus a practice item) | Share of scorable items answered correctly | 70% (65% to 75%): 2 extra items | Go to Stage 2 | **Emerging Decoder**, decoding level 0. Error profile marked "low evidence"; no extra word probe. |
 | | Fewer than 3 scorable items | | | "Not enough information": repeat the mic check and Stage 1, up to 2 repeats, then stop without a profile. |
 | **2 Words and nonwords** (levels 1-4, 3 words each; 4 nonwords) | Words: a level is passed with 2 of 3 correct; levels run upward and stop at the first level not passed. Nonwords: share correct | Reach and pass Level 3, and nonwords at 50% or better (45% to 55%): 2 extra nonwords | Go to Stage 3 | **Developing Decoder**. Decoding level = highest level passed (0-4). |
 | **3 Reading a passage** (1 passage at the child's decoding level) | Words read correctly out of all words in the passage | 90% (85% to 95%): 1 extra passage | Go to Stage 4 | **Developing Reader** |
@@ -72,7 +72,7 @@ length, confidence cut-off, slow-start time. The exact list is in the `provision
 
 ## Questions for the therapist
 
-1. Is 70% the right Stage 1 pass mark for children aged roughly 6-10, and are the 12 items enough?
+1. Is 70% the right Stage 1 pass mark for children aged roughly 6-10, and are the 10 items enough?
 2. Is 3 long pauses a sensible limit, and is 1 second the right length?
 3. Is a second passage a fair way to settle a result between 85% and 95% accuracy?
 4. Do the grade speeds suit these children, or should they be lowered?

@@ -80,15 +80,7 @@
         "mean_response_time_ms": 2000,
         "n_unreliable": 0
       },
-      "letter_id": {
-        "score": 1.0,
-        "n_scorable": 2,
-        "n_unscorable": 0,
-        "confidence": "low",
-        "mean_response_time_ms": 2000,
-        "n_unreliable": 0,
-        "wrong_taps": []
-      },
+      "letter_id": null,
       "sight_word": {
         "score": 1.0,
         "n_scorable": 12,
@@ -203,7 +195,7 @@
         "rate": 0.0
       }
     },
-    "n_opportunities": 123,
+    "n_opportunities": 121,
     "evidence_level": "low",
     "top_error_types": [
       "repetition"

@@ -77,15 +77,7 @@
         "mean_response_time_ms": 2000,
         "n_unreliable": 0
       },
-      "letter_id": {
-        "score": 1.0,
-        "n_scorable": 2,
-        "n_unscorable": 0,
-        "confidence": "low",
-        "mean_response_time_ms": 2000,
-        "n_unreliable": 0,
-        "wrong_taps": []
-      },
+      "letter_id": null,
       "sight_word": {
         "score": 0.667,
         "n_scorable": 9,
@@ -137,7 +129,7 @@
       },
       "visual_reversal": {
         "count": 1,
-        "rate": 0.062
+        "rate": 0.071
       },
       "whole_word_guessing": {
         "count": 0,
@@ -156,7 +148,7 @@
         "rate": 0.0
       }
     },
-    "n_opportunities": 16,
+    "n_opportunities": 14,
     "evidence_level": "low",
     "top_error_types": [
       "visual_reversal"

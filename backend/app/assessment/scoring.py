@@ -167,7 +167,7 @@ def normalise_word(text: str) -> str:
 
 
 def score_tap_response(expected: str, chosen: str | None) -> Verdict:
-    """Tap and multiple-choice items (1E, Stage 5). No choice is wrong (no_response)."""
+    """Tap and multiple-choice items (Stage 5 questions). No choice is wrong (no_response)."""
     if chosen is None or chosen == "":
         return Verdict(status=ResponseStatus.SCORED, correct=False, reason=ScoreReason.NO_RESPONSE)
     return Verdict(
