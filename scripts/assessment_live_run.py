@@ -9,8 +9,9 @@ tells you what to do for the run's goal, and sends your answer:
   when the request arrives, about 0.5 s after Enter. Press Enter and stay silent to test the
   move-closer flow (the first silence stores nothing and asks again; the second is stored as
   wrong, reason no_response).
-* tapped steps: type the option (a number for 1B, an option for 1C/1E, a letter for the
-  questions), or just Enter for no tap.
+* tapped steps (only the Stage 5 questions): type the option's letter, or just Enter for no
+  tap. All of Stage 1 is spoken: 1B (say each sound of the word, one at a time) and 1C (say the
+  sound of the letters shown) like 1A and 1D.
 
 --start-at 2, 3 or 4 answers the mic check, practice and the stages before it right without the
 microphone (marked as scripted in the log), so the run starts at that stage. --skip-stage1 is
@@ -210,7 +211,7 @@ def describe(item: dict) -> str:
         return f"passage \"{p.get('title')}\""
     if item["target"] == "question":
         return p.get("question", "")
-    for key in ("word", "nonword"):
+    for key in ("word", "nonword", "grapheme"):
         if key in p:
             extra = f" ({p['say_like']})" if p.get("say_like") else ""
             return f"{p[key]}{extra}"
@@ -224,11 +225,15 @@ def show(item: dict, out: Callable[[str], None]) -> None:
     out(f"  [{item['task_code']}] {p.get('instruction') or p.get('question', '')}")
     if "audio" in p:
         out(f"  (the app says: \"{p['audio'].get('tts_text')}\")")
-    for key in ("word", "nonword", "say_like", "picture"):
+    for key in ("word", "nonword", "grapheme", "say_like", "picture"):
         if key in p:
             out(f"  {key}: {p[key]}")
     if "sounds" in p:
         out(f"  sounds: {' - '.join(p['sounds'])}  -> say the whole word")
+    if item["task_code"] == "1B":
+        out("  -> say each sound of the word, one at a time (a short pause between them)")
+    if item["task_code"] == "1C":
+        out("  -> say the sound the letters make (not their name)")
     if item["target"] == "passage":
         out(f"  --- {p.get('title')} ---")
         out("  " + str(p.get("text", "")).replace("\n", "\n  "))
@@ -241,8 +246,8 @@ def show(item: dict, out: Callable[[str], None]) -> None:
 
 
 def tap_value(item: dict, typed: str) -> str | None:
-    """What /responses gets for what was typed: None for no tap. 1C/1E accept the option or
-    its number; the questions take the option id; 1B takes the number of sounds."""
+    """What /responses gets for what was typed: None for no tap. A plain list of options also
+    takes the option's number; the questions take the option id."""
     typed = typed.strip()
     if not typed:
         return None
@@ -351,10 +356,7 @@ class Driver:
 
     def tap(self, step: dict, stage: int) -> dict:
         sid, item = step["session_id"], step["item"]
-        prompt = "  Your tap (Enter = no tap): "
-        if item["task_code"] == "1B":
-            prompt = "  How many sounds? Type a number (Enter = no tap): "
-        typed = self.ask(prompt)
+        typed = self.ask("  Your tap (Enter = no tap): ")
         start = self.clock()
         body = {"item_id": item["item_id"], "target": item["target"],
                 "attempt_no": item["attempt_no"], "response_time_ms": 1500}
@@ -550,7 +552,8 @@ def stored_answers(database_url: str, session_id: int) -> list[dict]:
             task = r["task_code"] or ""
             sounds = " ".join(prompt.get("sounds", []))
             spoken = (prompt.get("audio") or {}).get("tts_text") or prompt.get("tts_text")
-            shown = (prompt.get("word") or prompt.get("nonword") or sounds or spoken
+            shown = (prompt.get("word") or prompt.get("nonword") or prompt.get("grapheme")
+                     or sounds or spoken
                      or prompt.get("instruction", ""))
             heard = asr.get("said_word") or events.get("chosen_option") or ""
         note = events.get("reason") or ("mic check" if events.get("mic_check") else "")

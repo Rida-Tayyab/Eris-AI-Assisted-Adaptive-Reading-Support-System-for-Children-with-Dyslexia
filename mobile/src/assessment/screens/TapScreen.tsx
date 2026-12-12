@@ -1,6 +1,6 @@
 // Tapped items. 1E (letter ID) shows its four look-alike letters as a 2 x 2 grid of big letters.
-// 1B and 1C are said aloud in the assessment plan; until the backend serves them as spoken items
-// they are tapped here, as the backend sends them (a number for 1B, the letters for 1C).
+// 1B and 1C are spoken items since backend config 1.12.0 (the speech screen); the number tiles
+// below were for the old tapped 1B and are no longer served.
 import { AppText } from '../../components';
 import { ItemFrame, type ItemScreenProps, promptOf } from './ItemFrame';
 import { Card, OptionTiles } from './parts';

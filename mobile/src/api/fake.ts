@@ -38,7 +38,7 @@ function step(
 export const FAKE_STEPS = [
   step('mic_check', 1, 'item', 'speech', { instruction: 'Say hello!' }),
   step('practice', 1, 'item', 'speech', { instruction: 'Read this word out loud.', word: 'pan' }),
-  // 1B and 1C are said aloud (flow chart); the backend still serves them as tap items.
+  // 1B and 1C are said aloud, as the backend serves them (config 1.12.0).
   step(
     'item',
     1,

@@ -1,0 +1,61 @@
+{
+  "heard": true,
+  "pipeline_version": "eris 0.1.0 / eris_assessment",
+  "models": {
+    "word": "nvidia/nemotron-speech-streaming-en-0.6b",
+    "phone": "drivendata/pasketti-phonetic"
+  },
+  "speech_ms": 2200,
+  "task_result": {
+    "task_id": "1B",
+    "skill": "segmenting",
+    "item": "frog",
+    "correct": false,
+    "response_time_ms": null,
+    "signals": {
+      "expected_phone_count": 4,
+      "produced_phone_count": 2
+    },
+    "evidence": {
+      "phone_events": [
+        {
+          "word": "frog",
+          "word_index": 0,
+          "expected": "f",
+          "predicted": "f",
+          "category": "match",
+          "start": 0.5,
+          "end": 0.7
+        },
+        {
+          "word": "frog",
+          "word_index": 0,
+          "expected": "ɹ",
+          "predicted": null,
+          "category": "insufficient_evidence",
+          "start": null,
+          "end": null
+        },
+        {
+          "word": "frog",
+          "word_index": 0,
+          "expected": "ɒ",
+          "predicted": "ɒ",
+          "category": "match",
+          "start": 1.8,
+          "end": 2.1
+        },
+        {
+          "word": "frog",
+          "word_index": 0,
+          "expected": "ɡ",
+          "predicted": null,
+          "category": "insufficient_evidence",
+          "start": null,
+          "end": null
+        }
+      ]
+    },
+    "scoring_source": "phone_branch"
+  }
+}

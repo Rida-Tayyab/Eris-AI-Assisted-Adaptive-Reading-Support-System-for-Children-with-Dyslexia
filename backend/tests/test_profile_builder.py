@@ -7,7 +7,8 @@ answers given to that task's items, in the order they are served:
     "c" correct, "w" wrong, "n" no response (scored wrong, reason no_response)
     "u", "s"         an answer stored before every answer was scored (old unscorable / skipped
                      status): it must load but never count
-    "w:d"            a wrong tap / choice that picked "d"
+    "w:d"            a wrong tap / choice that picked "d"; for a spoken item with a
+                     target (1C) a wrong answer is stored as said NOT_DECODED
     "w@hesitation"   a wrong answer with a classified error event (confidence 0.9)
     "c@hesitation~"  the same, but a low-confidence event (0.3), which must not be counted
 
@@ -76,9 +77,14 @@ ANSWERS = {
     "u": (LEGACY_UNSCORABLE, None),
     "s": (ResponseStatus("skipped"), None),
 }
-# Targets for tap and choice items, by task, cycled in serving order.
-TARGETS = {"1B": ["3"], "1C": ["sh", "m", "t"], "1E": ["b", "p", "d", "q"]}
-TAP_TASKS = {"1B", "1C", "1E"}
+# Targets (the expected answer) by task, cycled in serving order: the letters whose sound is said
+# (1C, spoken since config 1.12.0).
+TARGETS = {"1C": ["sh", "m", "t"]}
+# Stage 1 has no tapped task since config 1.12.0 (1E, tap the letter heard, was removed).
+TAP_TASKS: set[str] = set()
+# What a wrong phone-judged answer is stored as said: the converter's "(not decoded)"
+# (app/speech/assessment_converter.py) after scoring's normalise_word drops the brackets.
+NOT_DECODED = "not decoded"
 RESPONSE_MS = 2000
 
 
@@ -170,11 +176,14 @@ def drive(script: dict, extra_events: list[ErrorEvent] = (), cfg=None, grade=CHI
             status, correct = ANSWERS[mark]
             n = served_per_task.get(task, 0)
             served_per_task[task] = n + 1
+            said = None
             if task in TARGETS:
                 target = TARGETS[task][n % len(TARGETS[task])]
                 targets[item_id] = target
                 if status is ResponseStatus.SCORED and mark != "n":
                     chosen = target if correct else (chosen or "x")
+                    if task not in TAP_TASKS:
+                        said = target if correct else NOT_DECODED
             results.append(
                 ItemResult(
                     item_id=item_id,
@@ -187,6 +196,7 @@ def drive(script: dict, extra_events: list[ErrorEvent] = (), cfg=None, grade=CHI
                     response_time_ms=RESPONSE_MS if mark in "cw" else None,
                     reason=ScoreReason.NO_RESPONSE if mark == "n" else None,
                     chosen_option=chosen if task in TAP_TASKS and chosen else None,
+                    said_word=said,
                     pool=pool,
                 )
             )
@@ -250,20 +260,19 @@ def build(session: Session, previous=None, n: int = 1, finished=FINISHED, cfg=No
 
 # --- Scripted sessions, one per final result -----------------------------------------------------
 
-S1_PASS = {"1A": "cc", "1B": "cc", "1C": "ccc", "1D": "ccc", "1E": "cc"}
+S1_PASS = {"1A": "cc", "1B": "cc", "1C": "ccc", "1D": "ccc"}
 L_PASS = {"2A": "ccc", "2B": "ccc", "2C": "ccc", "2D": "ccc"}
 S2_PASS = {**L_PASS, "2E": "cccc"}
 GOOD_READ = passage("passage-4a", 98, 100, wpm=90)  # 98% accurate, 90 wcpm > 84 (grade 2)
 
 SESSIONS = {
-    # 6 of 12 correct (50%): well below the Stage 1 pass mark.
+    # 5 of 10 correct (50%): well below the Stage 1 pass mark.
     "emerging_decoder": (
         {
             "1A": "cc",
-            "1B": ["c", "w:4"],
-            "1C": ["c", "w:s", "w:a"],
+            "1B": "cw",
+            "1C": "cww",
             "1D": ["c", "w@phonological_substitution", "w@whole_word_guessing~"],
-            "1E": ["c", "w:d"],
         },
         [],
     ),
@@ -378,9 +387,9 @@ def test_growing_fluency_values_by_hand():
     assert sw.by_level.L4.model_dump() == {"correct": 3, "attempted": 3, "passed": True}
     assert s.skills.comprehension is None
 
-    # 7 scored opportunity items in S1 (1A 2, 1D 3, 1E 2) + 16 in S2 + 62 words = 85
-    assert e.n_opportunities == 85
-    assert e.counts_json.hesitation.model_dump() == {"count": 7, "rate": 0.082}
+    # 5 scored opportunity items in S1 (1A 2, 1D 3) + 16 in S2 + 62 words = 83
+    assert e.n_opportunities == 83
+    assert e.counts_json.hesitation.model_dump() == {"count": 7, "rate": 0.084}
     assert e.counts_json.repetition.count == 2
     assert e.evidence_level == "medium"
     assert e.top_error_types == ["hesitation", "repetition"]
@@ -413,21 +422,19 @@ def test_emerging_decoder_values_by_hand():
     }
     assert s.skills.letter_sound.score == 0.333
     assert s.skills.letter_sound.confidence == "medium"
+    # 1C is spoken: a wrong sound is stored as not decoded, and listed with its letters.
     assert [w.model_dump() for w in s.skills.letter_sound.wrong_choices] == [
-        {"target": "m", "chosen": "s"},
-        {"target": "t", "chosen": "a"},
+        {"target": "m", "chosen": NOT_DECODED},
+        {"target": "t", "chosen": NOT_DECODED},
     ]
-    assert [w.model_dump() for w in s.skills.letter_id.wrong_taps] == [
-        {"target": "p", "chosen": "d"}
-    ]
+    assert s.skills.letter_id is None  # no task measures it since 1E was removed
 
-    # One confident substitution on 1D, one b/d/p/q tap confusion; the low-confidence
-    # guessing event is left out.
+    # One confident substitution on 1D; the low-confidence guessing event is left out.
     assert e.counts_json.phonological_substitution.count == 1
-    assert e.counts_json.visual_reversal.count == 1
+    assert e.counts_json.visual_reversal.count == 0
     assert e.counts_json.whole_word_guessing.count == 0
     assert e.evidence_level == "low"
-    assert e.top_error_types == ["phonological_substitution", "visual_reversal"]
+    assert e.top_error_types == ["phonological_substitution"]
 
     assert (lp.decoding_level, lp.passage_level) == (0, 1)
     assert lp.instructional_focus == [
@@ -444,16 +451,16 @@ def test_emerging_decoder_values_by_hand():
     [
         (
             "emerging_decoder",
-            {"sight_word", "nonword", "connected_text", "fluency", "comprehension"},
+            {"letter_id", "sight_word", "nonword", "connected_text", "fluency", "comprehension"},
             [2, 3, 4, 5],
         ),
         (
             "developing_decoder",
-            {"nonword", "connected_text", "fluency", "comprehension"},
+            {"letter_id", "nonword", "connected_text", "fluency", "comprehension"},
             [3, 4, 5],
         ),
-        ("developing_reader", {"fluency", "comprehension"}, [4, 5]),
-        ("growing_fluency", {"comprehension"}, [5]),
+        ("developing_reader", {"letter_id", "fluency", "comprehension"}, [4, 5]),
+        ("growing_fluency", {"letter_id", "comprehension"}, [5]),
     ],
 )
 def test_stages_not_reached_give_null_skills_and_not_reached_outcomes(
@@ -569,15 +576,15 @@ def test_a_snapshot_with_a_confidence_that_ignores_unreliable_answers_is_rejecte
 # --- No speech at all: no placement, and no scores built from the silence ----------------------
 
 
-def test_no_speech_in_stage1_leaves_spoken_skills_empty_and_keeps_tap_skills():
-    script = {"1A": "nn", "1B": "cw", "1C": "ccw", "1D": "nnn", "1E": "cc"}
+def test_no_speech_in_stage1_leaves_its_skills_empty():
+    # Every Stage 1 task is spoken (since config 1.12.0) and every one was silent.
+    script = {"1A": "nn", "1B": "nn", "1C": "nnn", "1D": "nnn"}
     p = build(drive(script))
     validate_profiles(p, BASE)
     skills = p.skill_profile.skills
-    assert (skills.blending, skills.simple_decoding) == (None, None)
-    assert (skills.segmenting.score, skills.letter_sound.score, skills.letter_id.score) == (
-        0.5, 0.667, 1.0
-    )
+    stage1 = (skills.blending, skills.segmenting, skills.letter_sound, skills.simple_decoding,
+              skills.letter_id)
+    assert stage1 == (None,) * 5
     assert p.skill_profile.stage_outcomes.s1.outcome == "insufficient_data"
     assert p.learner_profile_updated is False
 
@@ -635,12 +642,6 @@ def test_events_from_an_unusable_passage_are_not_counted():
     assert (s3.outcome, s3.score) == ("fail", None)
     assert p.learner_profile.reading_profile == "developing_reader"
     assert p.skill_profile.n_unscorable_total == 0
-
-
-def test_a_wrong_tap_outside_a_reversal_group_is_not_a_reversal():
-    script = {**SESSIONS["emerging_decoder"][0], "1E": ["c", "w:x"]}
-    e = build(drive(script)).error_profile
-    assert e.counts_json.visual_reversal.count == 0
 
 
 def test_an_error_event_must_be_linked_to_an_item_or_a_passage():
@@ -728,7 +729,7 @@ def test_full_session_with_many_events_gives_high_evidence():
     script = {**S1_PASS, **S2_PASS, "S3": [GOOD_READ], "S5": "cccc"}
     events = passage_events("passage-4a", omission=4, repetition=3, hesitation=3)
     e = build(drive(script, events)).error_profile
-    assert e.n_opportunities == 123  # 7 + 16 + 100 words
+    assert e.n_opportunities == 121  # 5 + 16 + 100 words
     assert e.evidence_level == "high"
     assert e.top_error_types == ["omission", "hesitation", "repetition"]  # ties in blueprint order
 
@@ -752,7 +753,7 @@ def test_error_evidence_thresholds_come_from_config():
 
 # The state machine no longer produces insufficient_data (ASM-2, ASM-3), but sessions stored
 # with it must still build. Such a session is made by hand from a run of old unscored answers.
-ALL_UNSCORABLE = {"1A": "uu", "1B": "uu", "1C": "uuu", "1D": "uuu", "1E": "uu"}
+ALL_UNSCORABLE = {"1A": "uu", "1B": "uu", "1C": "uuu", "1D": "uuu"}
 
 
 def insufficient_session(script: dict = ALL_UNSCORABLE, stage: int = 1) -> Session:

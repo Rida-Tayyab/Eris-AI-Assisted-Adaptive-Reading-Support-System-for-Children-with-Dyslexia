@@ -4,7 +4,7 @@
     "session_id": "session-1",
     "child_id": "child-1",
     "created_at": "2026-11-24T10:13:05Z",
-    "config_version": "1.11.0",
+    "config_version": "1.12.0",
     "pipeline_version": "asr-model-x 1.0 / analysis 0.1",
     "stages_completed": [
       1
@@ -69,11 +69,11 @@
         "wrong_choices": [
           {
             "target": "m",
-            "chosen": "s"
+            "chosen": "not decoded"
           },
           {
             "target": "t",
-            "chosen": "a"
+            "chosen": "not decoded"
           }
         ]
       },
@@ -85,20 +85,7 @@
         "mean_response_time_ms": 2000,
         "n_unreliable": 0
       },
-      "letter_id": {
-        "score": 0.5,
-        "n_scorable": 2,
-        "n_unscorable": 0,
-        "confidence": "low",
-        "mean_response_time_ms": 2000,
-        "n_unreliable": 0,
-        "wrong_taps": [
-          {
-            "target": "p",
-            "chosen": "d"
-          }
-        ]
-      },
+      "letter_id": null,
       "sight_word": null,
       "nonword": null,
       "connected_text": null,
@@ -111,15 +98,15 @@
     "session_id": "session-1",
     "child_id": "child-1",
     "created_at": "2026-11-24T10:13:05Z",
-    "config_version": "1.11.0",
+    "config_version": "1.12.0",
     "counts_json": {
       "phonological_substitution": {
         "count": 1,
-        "rate": 0.143
+        "rate": 0.2
       },
       "visual_reversal": {
-        "count": 1,
-        "rate": 0.143
+        "count": 0,
+        "rate": 0.0
       },
       "whole_word_guessing": {
         "count": 0,
@@ -138,11 +125,10 @@
         "rate": 0.0
       }
     },
-    "n_opportunities": 7,
+    "n_opportunities": 5,
     "evidence_level": "low",
     "top_error_types": [
-      "phonological_substitution",
-      "visual_reversal"
+      "phonological_substitution"
     ]
   },
   "learner_profile": {
@@ -150,7 +136,7 @@
     "last_session_id": "session-1",
     "last_assessed_at": "2026-11-24T10:13:05Z",
     "assessments_completed": 1,
-    "config_version": "1.11.0",
+    "config_version": "1.12.0",
     "grade_at_assessment": 2,
     "age_months_at_assessment": 91,
     "reading_profile": "emerging_decoder",
@@ -179,8 +165,7 @@
     "error_profile_snapshot_id": "error-1",
     "error_evidence_level": "low",
     "top_error_types": [
-      "phonological_substitution",
-      "visual_reversal"
+      "phonological_substitution"
     ],
     "previous_reading_profile": null,
     "reading_profile_since": "2026-11-24T10:13:05Z",

@@ -99,10 +99,11 @@ _STAGE2_POOLS = {"ladder": "ladder", "nonword": "nonword"}
 ITEM, PASSAGE, QUESTION = "item", "passage", "question"
 MIC_CHECK = "mic_check"  # the preamble pool of the mic check item
 
-# Prompt fields a client may show. Anything else in prompt_json (for example 1C's `grapheme`,
-# which is the answer) is never sent. Spoken cues go under prompt["audio"]: they are played,
-# never displayed (a 1C sound cue can be spelled like its answer, e.g. "t").
-PROMPT_FIELDS = ("instruction", "word", "nonword", "say_like", "sounds", "picture")
+# Prompt fields a client may show. Anything else in prompt_json is never sent. 1C's `grapheme` is
+# the letters the child sees and says the sound of (the item's answer, shown on purpose: the
+# answer is the sound, judged by the phone model). Spoken cues go under prompt["audio"]: they are
+# played, never displayed. A 1B item's `sounds` stay in expected_json: they are its answer.
+PROMPT_FIELDS = ("instruction", "word", "nonword", "grapheme", "say_like", "sounds", "picture")
 AUDIO_FIELDS = ("tts_text",)
 
 
@@ -1134,7 +1135,7 @@ def _evidence(loaded: _Loaded) -> AssessmentEvidence:
             stage = row.item.stage_no
         elif row.question is not None:
             # Question ids are numbered apart from item ids, so a question's answer must never
-            # go in item_targets: it would replace the target of a 1C/1E item with the same id.
+            # go in item_targets: it would replace the target of a 1C item with the same id.
             # The profile builder only reads the targets of Stage 1 tap and choice items.
             continue
         else:

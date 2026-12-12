@@ -355,7 +355,6 @@ def test_no_response_counts_as_a_wrong_answer_in_the_score():
         ("1B", "segmenting"),
         ("1C", "letter_sound"),
         ("1D", "simple_decoding"),
-        ("1E", "letter_identification"),
         ("2A", "sight_word"),
         ("2B", "sight_word"),
         ("2C", "sight_word"),

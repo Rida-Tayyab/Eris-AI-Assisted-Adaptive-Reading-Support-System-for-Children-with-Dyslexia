@@ -140,21 +140,24 @@
       }
     },
     {
-      "seed_key": "1B_01",
+      "seed_key": "1B_S01",
       "stage_no": 1,
       "task_code": "1B",
       "pool": "core",
       "level": null,
       "active": true,
       "prompt_json": {
-        "response_type": "tap",
-        "instruction": "How many sounds can you hear in this word? Tap the number.",
+        "response_type": "speech",
+        "instruction": "Say each sound in this word, one at a time.",
         "word": "cat",
         "picture": "cat",
-        "tts_text": "How many sounds are in the word cat?"
+        "tts_text": "Say each sound in the word cat."
       },
       "expected_json": {
-        "answer": 3,
+        "answer": "cat",
+        "accepted_variants": [
+          "cat"
+        ],
         "sounds": [
           "k",
           "a",
@@ -163,21 +166,24 @@
       }
     },
     {
-      "seed_key": "1B_02",
+      "seed_key": "1B_S02",
       "stage_no": 1,
       "task_code": "1B",
       "pool": "core",
       "level": null,
       "active": true,
       "prompt_json": {
-        "response_type": "tap",
-        "instruction": "How many sounds can you hear in this word? Tap the number.",
+        "response_type": "speech",
+        "instruction": "Say each sound in this word, one at a time.",
         "word": "ship",
         "picture": "ship",
-        "tts_text": "How many sounds are in the word ship?"
+        "tts_text": "Say each sound in the word ship."
       },
       "expected_json": {
-        "answer": 3,
+        "answer": "ship",
+        "accepted_variants": [
+          "ship"
+        ],
         "sounds": [
           "sh",
           "i",
@@ -186,21 +192,24 @@
       }
     },
     {
-      "seed_key": "1B_03",
+      "seed_key": "1B_S03",
       "stage_no": 1,
       "task_code": "1B",
       "pool": "reserve",
       "level": null,
       "active": true,
       "prompt_json": {
-        "response_type": "tap",
-        "instruction": "How many sounds can you hear in this word? Tap the number.",
+        "response_type": "speech",
+        "instruction": "Say each sound in this word, one at a time.",
         "word": "me",
         "picture": "me",
-        "tts_text": "How many sounds are in the word me?"
+        "tts_text": "Say each sound in the word me."
       },
       "expected_json": {
-        "answer": 2,
+        "answer": "me",
+        "accepted_variants": [
+          "me"
+        ],
         "sounds": [
           "m",
           "ee"
@@ -208,21 +217,24 @@
       }
     },
     {
-      "seed_key": "1B_04",
+      "seed_key": "1B_S04",
       "stage_no": 1,
       "task_code": "1B",
       "pool": "reserve",
       "level": null,
       "active": true,
       "prompt_json": {
-        "response_type": "tap",
-        "instruction": "How many sounds can you hear in this word? Tap the number.",
+        "response_type": "speech",
+        "instruction": "Say each sound in this word, one at a time.",
         "word": "frog",
         "picture": "frog",
-        "tts_text": "How many sounds are in the word frog?"
+        "tts_text": "Say each sound in the word frog."
       },
       "expected_json": {
-        "answer": 4,
+        "answer": "frog",
+        "accepted_variants": [
+          "frog"
+        ],
         "sounds": [
           "f",
           "r",
@@ -232,22 +244,16 @@
       }
     },
     {
-      "seed_key": "1C_01",
+      "seed_key": "1C_S01",
       "stage_no": 1,
       "task_code": "1C",
       "pool": "core",
       "level": null,
       "active": true,
       "prompt_json": {
-        "response_type": "choice",
-        "instruction": "Listen to the sound. Tap the letters that make it.",
-        "grapheme": "m",
-        "options": [
-          "m",
-          "n",
-          "s"
-        ],
-        "tts_text": "mmm"
+        "response_type": "speech",
+        "instruction": "What sound does this make? Say it out loud.",
+        "grapheme": "m"
       },
       "expected_json": {
         "answer": "m",
@@ -255,118 +261,78 @@
           "m",
           "mm",
           "mmm"
-        ],
-        "distractors": [
-          "n",
-          "s"
         ]
       }
     },
     {
-      "seed_key": "1C_02",
+      "seed_key": "1C_S02",
       "stage_no": 1,
       "task_code": "1C",
       "pool": "core",
       "level": null,
       "active": true,
       "prompt_json": {
-        "response_type": "choice",
-        "instruction": "Listen to the sound. Tap the letters that make it.",
-        "grapheme": "sh",
-        "options": [
-          "sh",
-          "ch",
-          "th"
-        ],
-        "tts_text": "shh"
+        "response_type": "speech",
+        "instruction": "What sound does this make? Say it out loud.",
+        "grapheme": "sh"
       },
       "expected_json": {
         "answer": "sh",
         "accepted_variants": [
           "sh",
           "shh"
-        ],
-        "distractors": [
-          "ch",
-          "th"
         ]
       }
     },
     {
-      "seed_key": "1C_03",
+      "seed_key": "1C_S03",
       "stage_no": 1,
       "task_code": "1C",
       "pool": "core",
       "level": null,
       "active": true,
       "prompt_json": {
-        "response_type": "choice",
-        "instruction": "Listen to the sound. Tap the letters that make it.",
-        "grapheme": "t",
-        "options": [
-          "t",
-          "k",
-          "f"
-        ],
-        "tts_text": "t"
+        "response_type": "speech",
+        "instruction": "What sound does this make? Say it out loud.",
+        "grapheme": "t"
       },
       "expected_json": {
         "answer": "t",
         "accepted_variants": [
           "t"
-        ],
-        "distractors": [
-          "k",
-          "f"
         ]
       }
     },
     {
-      "seed_key": "1C_04",
+      "seed_key": "1C_S04",
       "stage_no": 1,
       "task_code": "1C",
       "pool": "reserve",
       "level": null,
       "active": true,
       "prompt_json": {
-        "response_type": "choice",
-        "instruction": "Listen to the sound. Tap the letters that make it.",
-        "grapheme": "ch",
-        "options": [
-          "ch",
-          "sh",
-          "j"
-        ],
-        "tts_text": "ch"
+        "response_type": "speech",
+        "instruction": "What sound does this make? Say it out loud.",
+        "grapheme": "ch"
       },
       "expected_json": {
         "answer": "ch",
         "accepted_variants": [
           "ch"
-        ],
-        "distractors": [
-          "sh",
-          "j"
         ]
       }
     },
     {
-      "seed_key": "1C_05",
+      "seed_key": "1C_S05",
       "stage_no": 1,
       "task_code": "1C",
       "pool": "reserve",
       "level": null,
       "active": true,
       "prompt_json": {
-        "response_type": "choice",
-        "instruction": "Listen to the sound. Tap the letters that make it.",
-        "grapheme": "s",
-        "options": [
-          "s",
-          "z",
-          "f"
-        ],
-        "tts_text": "sss"
+        "response_type": "speech",
+        "instruction": "What sound does this make? Say it out loud.",
+        "grapheme": "s"
       },
       "expected_json": {
         "answer": "s",
@@ -374,10 +340,6 @@
           "s",
           "ss",
           "sss"
-        ],
-        "distractors": [
-          "z",
-          "f"
         ]
       }
     },
@@ -473,122 +435,6 @@
         "answer": "pig",
         "accepted_variants": [
           "pig"
-        ]
-      }
-    },
-    {
-      "seed_key": "1E_01",
-      "stage_no": 1,
-      "task_code": "1E",
-      "pool": "core",
-      "level": null,
-      "active": true,
-      "prompt_json": {
-        "response_type": "tap",
-        "instruction": "Listen. Tap the letter you hear.",
-        "spoken_letter": "bee",
-        "options": [
-          "b",
-          "d",
-          "p",
-          "q"
-        ],
-        "tts_text": "Tap the letter bee."
-      },
-      "expected_json": {
-        "answer": "b",
-        "confusion_pairs": [
-          [
-            "b",
-            "d"
-          ]
-        ]
-      }
-    },
-    {
-      "seed_key": "1E_02",
-      "stage_no": 1,
-      "task_code": "1E",
-      "pool": "core",
-      "level": null,
-      "active": true,
-      "prompt_json": {
-        "response_type": "tap",
-        "instruction": "Listen. Tap the letter you hear.",
-        "spoken_letter": "dee",
-        "options": [
-          "b",
-          "d",
-          "p",
-          "q"
-        ],
-        "tts_text": "Tap the letter dee."
-      },
-      "expected_json": {
-        "answer": "d",
-        "confusion_pairs": [
-          [
-            "b",
-            "d"
-          ]
-        ]
-      }
-    },
-    {
-      "seed_key": "1E_03",
-      "stage_no": 1,
-      "task_code": "1E",
-      "pool": "reserve",
-      "level": null,
-      "active": true,
-      "prompt_json": {
-        "response_type": "tap",
-        "instruction": "Listen. Tap the letter you hear.",
-        "spoken_letter": "pee",
-        "options": [
-          "b",
-          "d",
-          "p",
-          "q"
-        ],
-        "tts_text": "Tap the letter pee."
-      },
-      "expected_json": {
-        "answer": "p",
-        "confusion_pairs": [
-          [
-            "p",
-            "q"
-          ]
-        ]
-      }
-    },
-    {
-      "seed_key": "1E_04",
-      "stage_no": 1,
-      "task_code": "1E",
-      "pool": "reserve",
-      "level": null,
-      "active": true,
-      "prompt_json": {
-        "response_type": "tap",
-        "instruction": "Listen. Tap the letter you hear.",
-        "spoken_letter": "cue",
-        "options": [
-          "b",
-          "d",
-          "p",
-          "q"
-        ],
-        "tts_text": "Tap the letter cue."
-      },
-      "expected_json": {
-        "answer": "q",
-        "confusion_pairs": [
-          [
-            "p",
-            "q"
-          ]
         ]
       }
     },

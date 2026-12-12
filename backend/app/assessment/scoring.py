@@ -167,7 +167,7 @@ def normalise_word(text: str) -> str:
 
 
 def score_tap_response(expected: str, chosen: str | None) -> Verdict:
-    """Tap and multiple-choice items (1B, 1C, 1E, Stage 5). No choice is wrong (no_response)."""
+    """Tap and multiple-choice items (Stage 5 questions). No choice is wrong (no_response)."""
     if chosen is None or chosen == "":
         return Verdict(status=ResponseStatus.SCORED, correct=False, reason=ScoreReason.NO_RESPONSE)
     return Verdict(
@@ -181,7 +181,7 @@ def score_speech_response(
     speech_input: SpeechInput,
     config: Mapping[str, Any],
 ) -> Verdict:
-    """Speech items (1A, 1D, 2A-2E).
+    """Speech items (1A-1D, 2A-2E).
 
     Every answer is scored. Only the last non-filler word is judged, however many words came
     before it and however short the speech was. So sounding a word out ("c ... a ... t ...

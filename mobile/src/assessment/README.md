@@ -39,11 +39,10 @@ Follows the assessment flow chart. A screen is chosen by `response_type`, so the
 | 1C | says the sound of the letters shown (`prompt.grapheme`) | speech |
 | 1E | hears the letter, taps one of b, d, p, q (2 x 2 grid) | tap |
 
-The backend still serves 1B and 1C as tap and choice items (`task_response_type` in
-`assessment_config.json`), and does not send `prompt.grapheme`. Until its own task changes that, they
-show as before (number tiles for 1B, letter tiles for 1C). Once it sends them as speech items they use
-the speech screen with no change here. For that task: 1C must send `grapheme` and must not send the
-answer sound as `prompt.audio`, and the fake API (`api/fake.ts`) already serves both as speech.
+The backend serves 1B and 1C as speech items from config 1.12.0 (ASM-14): 1B sends `prompt.word`
+and `prompt.picture` with a spoken cue naming the word, and 1C sends `prompt.grapheme` with no
+`prompt.audio` (the sound is the answer). They use the speech screen, as the fake API
+(`api/fake.ts`) does.
 
 ## What the runner handles
 

@@ -251,21 +251,26 @@ def _skill_key(config_name: str) -> str:
     return _BLUEPRINT_SKILL_KEY.get(config_name, config_name)
 
 
-def _letter_id_task(config: Mapping[str, Any]) -> str:
+def _letter_id_task(config: Mapping[str, Any]) -> str | None:
+    """The tapped letter task, or None: Stage 1 has had none since config 1.12.0 (1E removed)."""
     return next(
-        task
-        for task, name in config["stage1"]["task_skill"].items()
-        if _skill_key(name) == "letter_id"
+        (task for task, name in config["stage1"]["task_skill"].items()
+         if _skill_key(name) == "letter_id"),
+        None,
     )
 
 
 def _wrong_answers(results: Iterable[ItemResult], targets: Mapping[int, str]) -> list[TargetChoice]:
+    """Wrong answers as (target, chosen). A tapped answer's chosen is the option tapped; a spoken
+    one (1C since config 1.12.0) has none, so it is what was stored as said ("(not decoded)" for
+    a sound the phone model did not match), or "" when nothing was said."""
     wrong = []
     for r in results:
         if r.status is ResponseStatus.SCORED and not r.correct:
             if r.item_id not in targets:
                 raise ValueError(f"item_targets has no target for item {r.item_id}")
-            wrong.append(TargetChoice(target=targets[r.item_id], chosen=r.chosen_option or ""))
+            chosen = r.chosen_option if r.chosen_option is not None else (r.said_word or "")
+            wrong.append(TargetChoice(target=targets[r.item_id], chosen=chosen))
     return wrong
 
 
@@ -320,6 +325,8 @@ def _reversal_taps(counted: Sequence[ItemResult], evidence: AssessmentEvidence, 
     """Wrong letter taps (1E) between letters of one reversal group count as visual reversals."""
     groups = [{x.lower() for x in g} for g in config["error_signals"]["reversal_groups"]]
     task = _letter_id_task(config)
+    if task is None:
+        return 0
     taps = [r for r in counted if r.stage_no == 1 and r.task_code == task]
     n = 0
     for wrong in _wrong_answers(taps, evidence.item_targets):
@@ -363,7 +370,9 @@ def _stage1_skills(counted, evidence, config) -> dict[str, Any]:
     c1 = config["stage1"]
     reached = 1 in evidence.stage_results
     silent = spoken_tasks(config) if _no_speech(evidence, 1) else set()
-    skills: dict[str, Any] = {}
+    # A Stage 1 skill no task measures stays null: letter_id since 1E was removed (config
+    # 1.12.0). It keeps its place in the profile, so earlier assessments still read the same.
+    skills: dict[str, Any] = {k: None for k, stage in SKILL_STAGE.items() if stage == 1}
     for task in c1["task_order"]:
         key = _skill_key(c1["task_skill"][task])
         results = [r for r in counted if r.stage_no == 1 and r.task_code == task]
