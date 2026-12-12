@@ -1,10 +1,11 @@
 // A stand-in backend (EXPO_PUBLIC_FAKE_API=1): it answers client.ts with scripted steps, one for
 // every screen type, so screens can be built without the server or the speech worker. It scores
 // nothing and decides nothing.
-import type { Child, ChildDetail } from './provisional';
 import type { components } from './schema';
 
 type Schemas = components['schemas'];
+type Child = Schemas['Child'];
+type ChildDetail = Schemas['ChildDetail'];
 type Item = Schemas['ItemOut'];
 type Step = Schemas['StepOut'];
 
