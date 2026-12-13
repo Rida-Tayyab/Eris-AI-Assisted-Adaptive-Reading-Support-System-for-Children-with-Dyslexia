@@ -9,8 +9,9 @@ from dataclasses import asdict
 from pathlib import Path
 
 import pytest
-from eris.classifier import classify_phone, phones_all_said, raw_reference_phones
-from eris.letter_sounds import LETTER_SOUNDS
+from eris.assessment_config import letter_sound_rule
+from eris.classifier import classify_phone, heard_phones, phones_all_said, raw_reference_phones
+from eris.letter_sounds import LETTER_SOUNDS, said_only_the_sound
 
 from app.config import get_config
 from app.seed.validate import load_seed_data, validate_seed
@@ -132,3 +133,79 @@ def test_the_phone_branch_uses_the_raw_sound_when_asked():
     assert "pc.raw_reference_phones(w)" in branch
     assert "reference_is_raw_phones=True" in _function("eris_assessment/scorers.py",
                                                        "score_letter_sound")
+
+
+# --- 1C: the sound and nothing else ---------------------------------------------------------------
+# What the real phone model heard (greedy decoding) for each answer, from a Windows text-to-speech
+# voice and the recorded clips: the alignment alone scored every one of these correct.
+
+
+def only(heard: str, letter: str) -> bool:
+    vowels_after, max_vowels_after = letter_sound_rule(get_config())
+    return said_only_the_sound(heard.split(), raw_reference_phones(LETTER_SOUNDS[letter]),
+                               vowels_after, max_vowels_after)
+
+
+@pytest.mark.parametrize(("heard", "letter"), [
+    ("ɪ m", "m"),      # "em", the letter name
+    ("ɛ s", "s"),      # "ess"
+    ("t i", "t"),      # "tee"
+    ("m u n", "m"),    # "moon"
+    ("m æ t", "m"),    # "mat"
+    ("t ʌ k", "t"),    # "top"
+    ("s i", "s"),      # "see"
+    ("ʃ u", "sh"),     # "shoe"
+    ("ʧ", "sh"),       # "ch" for sh
+    ("ʃ e ɪ", "sh"),   # two vowels after it
+    ("", "m"),         # nothing heard
+])
+def test_a_letter_name_or_a_word_is_not_the_sound(heard, letter):
+    assert only(heard, letter) is False
+
+
+@pytest.mark.parametrize(("heard", "letter"), [
+    ("m", "m"),
+    ("ʃ", "sh"),
+    ("t ɪ", "t"),      # the recorded t clip
+    ("t ə", "t"),      # "tuh"
+    ("m ʌ", "m"),      # "muh"
+    ("m m", "m"),      # the sound said twice
+    ("ɪ", "i"),        # the recorded i clip
+])
+def test_the_sound_with_at_most_a_short_vowel_after_is_right(heard, letter):
+    assert only(heard, letter) is True
+
+
+def test_the_settings_come_from_the_config():
+    config = get_config()
+    assert letter_sound_rule(config) == (frozenset(config["letter_sound"]["vowels_after_sound"]),
+                                         config["letter_sound"]["max_vowels_after_sound"])
+    assert {"letter_sound.vowels_after_sound", "letter_sound.max_vowels_after_sound"} <= set(
+        config["provisional"])
+    # "tee" is heard as t i: i must never be allowed after the sound.
+    assert "i" not in config["letter_sound"]["vowels_after_sound"]
+
+
+@pytest.mark.parametrize("bad", [
+    {"vowels_after_sound": "ə", "max_vowels_after_sound": 1},
+    {"vowels_after_sound": ["ə"], "max_vowels_after_sound": -1},
+    {"vowels_after_sound": ["ə"], "max_vowels_after_sound": True},
+])
+def test_a_wrong_setting_is_refused(bad):
+    with pytest.raises(TypeError):
+        letter_sound_rule({"letter_sound": bad})
+
+
+def test_heard_phones_is_the_greedy_decoding():
+    tokens = {0: "<blank>", 1: "ɪ", 2: "m", 3: "|", 4: "ː"}
+    frames = [0, 1, 1, 0, 2, 2, 3, 4, 0, 2]   # repeats and blanks collapse; | and ː are not phones
+    assert heard_phones(frames, tokens, blank_id=0) == ["ɪ", "m", "m"]
+
+
+def test_the_1c_scorer_refuses_extra_sounds():
+    """The alignment scores only the expected phone; the scorer also checks all that was heard."""
+    assert "'heard_phones': heard" in (REPO / "eris/phone_branch.py").read_text(encoding="utf-8")
+    scorer = _function("eris_assessment/scorers.py", "score_letter_sound")
+    assert 'report["heard_phones"]' in scorer
+    assert "said_only_the_sound(" in scorer
+    assert "and only_the_sound" in scorer

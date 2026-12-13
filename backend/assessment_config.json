@@ -1,5 +1,5 @@
 {
-  "config_version": "1.12.0",
+  "config_version": "1.13.0",
   "review_status": "draft_pending_therapist_review",
   "language": "en",
   "provisional": [
@@ -25,6 +25,8 @@
     "reliability.min_word_confidence",
     "reliability.max_unreliable_share",
     "guessing.min_distinct_wrong_words",
+    "letter_sound.vowels_after_sound",
+    "letter_sound.max_vowels_after_sound",
     "live_mic.rms_threshold",
     "live_mic.no_speech_timeout_s",
     "live_mic.end_of_speech_silence_s",
@@ -150,6 +152,11 @@
     "block_s": 0.1,
     "passage_end_silence_s": 5,
     "max_passage_s": 120
+  },
+  "letter_sound": {
+    "note": "1C is correct only when the model heard the letter's sound first and nothing before it. After it, at most max_vowels_after_sound of these short vowels may follow (a child says \"tuh\" for t), and nothing else: a letter name (\"em\", \"ess\", \"tee\" heard as t i) or a word (\"moon\") is wrong. i is the vowel of \"tee\", so it is not allowed; ɪ is, because a clean recorded t is heard as t ɪ. So \"tee\" heard as t ɪ still passes.",
+    "vowels_after_sound": ["ə", "ʌ", "ɐ", "ɪ"],
+    "max_vowels_after_sound": 1
   },
   "error_signals": {
     "reversal_groups": [["b", "d", "p", "q"]],

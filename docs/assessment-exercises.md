@@ -92,7 +92,8 @@ apart (a known limit of `score_segmenting`).
 ### 1C Letter-sound: say the sound of the letters shown
 
 The letters are shown; nothing is played (the sound is the answer). Say the sound, not the letter
-name.
+name. Correct only when the sound is all that was heard, apart from one short vowel after it
+("tuh" for t); a letter name or a word around the sound is wrong (config 1.13.0, `letter_sound`).
 
 | ID | Pool | Shown | Speech correct | Speech error |
 |---|---|---|---|---|
