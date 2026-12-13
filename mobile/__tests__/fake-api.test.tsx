@@ -61,10 +61,11 @@ async function say(words: unknown) {
 }
 
 test('a full run reaches the result screen, also after closing the app part-way', async () => {
-  const [mic, practice, sounds, letter, letterId, nonword, , question] = FAKE_STEPS.map(
+  const [mic, practice, sounds, letter, letterId, nonword] = FAKE_STEPS.map(
     (s) => s.item.prompt as Record<string, unknown>,
   );
   const { start, readyToRead } = strings.assessment;
+  const questions = FAKE_STEPS.filter((s) => s.item.target === 'question').map((s) => s.item);
 
   // The first mic check is too quiet: Stage 1 stays shut, also after reopening.
   const quiet = await render(<Assessment childId={1} />);
@@ -89,7 +90,14 @@ test('a full run reaches the result screen, also after closing the app part-way'
   await say(nonword.instruction);
   await shows('passage', readyToRead);
   await finishReading();
-  await pass('question', question.question, 'On a log');
+  // Each of the four questions moves on to the next; the question steps are found by their target,
+  // never by their place in the list.
+  expect(questions).toHaveLength(4);
+  for (const [n, { prompt, options }] of questions.entries()) {
+    await shows('question', (prompt as { question: string }).question);
+    expect(screen.getByLabelText(`Part 5. Question ${n + 1} of 4`)).toBeTruthy();
+    await fireEvent.press(screen.getByText((options as { text: string }[])[0].text));
+  }
   expect(await screen.findByText(strings.assessment.done)).toBeTruthy();
   expect(globalThis.fetch).not.toHaveBeenCalled();
 }, 15000);

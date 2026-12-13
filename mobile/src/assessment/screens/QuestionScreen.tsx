@@ -1,4 +1,5 @@
-// Placeholder until FE-10.
+// A question about the story: read aloud (with "Hear it again"), big answer tiles, one tap answers.
+// The story is not shown again: the child answers from what they read.
 import { ItemFrame, type ItemScreenProps, promptOf } from './ItemFrame';
 import { OptionTiles } from './parts';
 
