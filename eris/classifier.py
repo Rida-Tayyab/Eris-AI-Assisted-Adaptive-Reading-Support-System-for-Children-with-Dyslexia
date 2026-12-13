@@ -191,6 +191,13 @@ def refine_reference_phones(phones):
     return out
 
 
+def raw_reference_phones(raw: str) -> list[str]:
+    """The expected phones of a raw IPA string (a 1C letter sound such as "ʃ" or "ʃən"), one per
+    symbol, canonicalised and refined exactly as eSpeak's phones are. eSpeak is not used: it reads
+    "m" as the letter name /ɛm/ and turns "ʃ" into nothing."""
+    return refine_reference_phones([canon_single(c) for c in raw if not c.isspace()])
+
+
 # Function words are read in strong OR weak form depending on the reader ("a" = /eɪ/ or /ə/,
 # "to" = /tuː/ or /tə/); eSpeak's isolated citation form for "a" is the letter name /eɪ/, whose
 # off-glide the model never hears. Phone-level mismatches inside these words are not reported as

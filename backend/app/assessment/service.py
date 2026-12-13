@@ -59,6 +59,7 @@ from app.assessment.scoring import (
     score_tap_response,
     to_item_response_row,
 )
+from app.assessment.sound_clips import clip_url
 from app.assessment.state_machine import (
     STAGES,
     AssessmentState,
@@ -102,7 +103,9 @@ MIC_CHECK = "mic_check"  # the preamble pool of the mic check item
 # Prompt fields a client may show. Anything else in prompt_json is never sent. 1C's `grapheme` is
 # the letters the child sees and says the sound of (the item's answer, shown on purpose: the
 # answer is the sound, judged by the phone model). Spoken cues go under prompt["audio"]: they are
-# played, never displayed. A 1B item's `sounds` stay in expected_json: they are its answer.
+# played, never displayed. A 1B item's `sounds` stay in expected_json: they are its answer. A 1A
+# item's `sounds` are played from recordings: prompt["audio"]["clips"] lists their URLs, in order
+# (app/assessment/sound_clips.py).
 PROMPT_FIELDS = ("instruction", "word", "nonword", "grapheme", "say_like", "sounds", "picture")
 AUDIO_FIELDS = ("tts_text",)
 
@@ -553,6 +556,8 @@ def _item_payload(item: Item) -> tuple[str, dict[str, Any], list[Any] | None]:
     p = item.prompt_json or {}
     prompt: dict[str, Any] = {k: p[k] for k in PROMPT_FIELDS if k in p}
     audio = {k: p[k] for k in AUDIO_FIELDS if k in p}
+    if p.get("sounds"):
+        audio["clips"] = [clip_url(s) for s in p["sounds"]]
     if audio:
         prompt["audio"] = audio
     return p.get("response_type", "speech"), prompt, p.get("options")

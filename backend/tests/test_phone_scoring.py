@@ -9,7 +9,7 @@ from dataclasses import asdict
 from pathlib import Path
 
 import pytest
-from eris.classifier import classify_phone, phones_all_said
+from eris.classifier import classify_phone, phones_all_said, raw_reference_phones
 from eris.letter_sounds import LETTER_SOUNDS
 
 from app.config import get_config
@@ -94,3 +94,41 @@ def test_a_1c_item_the_scorer_cannot_judge_is_refused():
     item["expected_json"]["accepted_variants"] = ["igh"]
     problems = validate_seed(items, passages, get_config())
     assert any("no sound for 'igh'" in p for p in problems), problems
+
+
+# --- 1C: compared with the letter's sound, not eSpeak's reading of it ----------------------------
+
+# The phone model's symbols (Pasketti's vocab, after canon_single), as the live worker loaded them.
+# The model itself is not installed in CI; if it changes, re-read its vocab and update this.
+MODEL_PHONES = set("bcdefghijklmnoprstuvwxz") | set("æçðŋɐɑɔəɚɛɟɪɫɬɾʁʃʊʌʒʔʝʤʧθχ")
+
+
+@pytest.mark.parametrize(("raw", "phones"), [
+    ("m", ["m"]),             # eSpeak read it as the letter name /ɛm/
+    ("t", ["t"]),             # eSpeak: /ti/
+    ("ʃ", ["ʃ"]),             # eSpeak: nothing at all, so the scorer raised
+    ("ʧ", ["ʧ"]),
+    ("dʒ", ["ʤ"]),            # one affricate, as the eSpeak path merges it
+    ("ʃən", ["ʃ", "ə", "n"]),
+])
+def test_a_raw_sound_is_its_own_phones(raw, phones):
+    assert raw_reference_phones(raw) == phones
+
+
+def test_every_letter_sound_is_made_of_phones_the_model_has():
+    """A phone the model lacks is dropped before alignment; with nothing left, the scorer raises
+    and the child is stuck. "o" was /ɒ/, which the model does not have."""
+    lacking = {g: raw for g, raw in LETTER_SOUNDS.items()
+               if not raw_reference_phones(raw)
+               or not set(raw_reference_phones(raw)) <= MODEL_PHONES}
+    assert lacking == {}
+
+
+def test_the_phone_branch_uses_the_raw_sound_when_asked():
+    """reference_is_raw_phones was documented and passed by the 1C scorer, but never read: every
+    letter went through eSpeak."""
+    branch = _function("eris/phone_branch.py", "run_pasketti_eris")
+    assert "if reference_is_raw_phones:" in branch
+    assert "pc.raw_reference_phones(w)" in branch
+    assert "reference_is_raw_phones=True" in _function("eris_assessment/scorers.py",
+                                                       "score_letter_sound")
