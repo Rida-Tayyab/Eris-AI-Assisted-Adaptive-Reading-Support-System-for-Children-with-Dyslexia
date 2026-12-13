@@ -27,11 +27,14 @@ LETTER_SOUNDS = {
 }
 
 
-def said_only_the_sound(heard: list[str], sound: list[str], vowels_after: set[str] | frozenset[str],
-                        max_vowels_after: int) -> bool:
-    """Whether the child said the letter's sound and nothing else: the sound first, then at most
-    max_vowels_after of the short vowels in vowels_after ("tuh" for t). A letter name ("em",
-    "tee", "ess") or a word ("moon") has other sounds before or after it, so it is not the sound.
+def heard_the_sound(heard: list[str], sound: list[str], vowels: set[str] | frozenset[str],
+                    max_vowels_before: int, max_vowels_after: int) -> bool:
+    """Whether the child said the letter's sound: the sound, with at most max_vowels_before
+    vowels before it and max_vowels_after after it, and no other consonant.
+
+    A vowel around the sound is accepted: children (and accents) add one, and a letter name keeps
+    the sound ("em" for m, "tee" or "tuh" for t, "ess" for s). Another consonant makes it a word
+    ("moon", "mat" for m) or a different sound ("ch" for sh), so it is wrong.
 
     heard: every phone the model heard, in order. sound: the letter's phones (both canonical).
     Saying the sound twice in a row ("m m") counts as saying it once.
@@ -43,9 +46,11 @@ def said_only_the_sound(heard: list[str], sound: list[str], vowels_after: set[st
         if not collapsed or collapsed[-1] != phone:
             collapsed.append(phone)
     n = len(sound)
-    if collapsed[:n] != sound:
+    at = next((i for i in range(len(collapsed) - n + 1) if collapsed[i:i + n] == sound), None)
+    if at is None:
         return False
-    rest = collapsed[n:]
-    while rest[:n] == sound:   # the whole sound again: "sh sh"
-        rest = rest[n:]
-    return len(rest) <= max_vowels_after and all(phone in vowels_after for phone in rest)
+    before, after = collapsed[:at], collapsed[at + n:]
+    while after[:n] == sound:   # the whole sound again: "sh sh"
+        after = after[n:]
+    return (len(before) <= max_vowels_before and len(after) <= max_vowels_after
+            and all(phone in vowels for phone in before + after))

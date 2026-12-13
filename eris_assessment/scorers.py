@@ -8,7 +8,7 @@ reading session in the same process share warm models.
 from eris import models, phone_branch, service
 from eris.assessment_config import guessing_min_distinct_wrong_words, letter_sound_rule
 from eris.classifier import phones_all_said, raw_reference_phones
-from eris.letter_sounds import LETTER_SOUNDS, said_only_the_sound
+from eris.letter_sounds import LETTER_SOUNDS, heard_the_sound
 from eris.pipeline import (  # reuse the existing pipeline helpers, don't reimplement them
     count_self_corrections,
     norm_word,
@@ -80,18 +80,18 @@ def score_letter_sound(audio_16k, letter: str, item_id: str, response_time_ms: f
     )
     events = report["phone_events"]
     # The alignment only scores the expected phone and ignores every other sound, so on its own
-    # it passes "em" for m and "moon" too. The sound must also be all that was heard, apart from
-    # a short vowel after it (assessment_config.json letter_sound).
+    # it passes "moon" for m. The sound must also be all that was heard, apart from a vowel
+    # before or after it (assessment_config.json letter_sound): "em" and "tuh" pass, "moon" not.
     heard = report["heard_phones"]
-    vowels_after, max_vowels_after = letter_sound_rule()
-    only_the_sound = said_only_the_sound(heard, raw_reference_phones(expected_phone),
-                                         vowels_after, max_vowels_after)
+    vowels, max_before, max_after = letter_sound_rule()
+    sound_heard = heard_the_sound(heard, raw_reference_phones(expected_phone),
+                                  vowels, max_before, max_after)
     correct = (bool(events) and events[0]["category"] in ("match", "tolerated_equivalent")
-               and only_the_sound)
+               and sound_heard)
     return TaskResult(
         task_id="1C", skill="letter_sound", item=letter, correct=correct,
         response_time_ms=response_time_ms,
-        signals={"expected_phone": expected_phone, "only_the_sound": only_the_sound},
+        signals={"expected_phone": expected_phone, "sound_heard": sound_heard},
         evidence={"phone_events": events, "heard_phones": heard},
         scoring_source="phone_branch",
     )

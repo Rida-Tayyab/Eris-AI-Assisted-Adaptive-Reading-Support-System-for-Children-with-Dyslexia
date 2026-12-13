@@ -92,14 +92,16 @@ apart (a known limit of `score_segmenting`).
 ### 1C Letter-sound: say the sound of the letters shown
 
 The letters are shown; nothing is played (the sound is the answer). Say the sound, not the letter
-name. Correct only when the sound is all that was heard, apart from one short vowel after it
-("tuh" for t); a letter name or a word around the sound is wrong (config 1.13.0, `letter_sound`).
+name. Correct when the sound was heard with at most one vowel before and one after it, and no other
+consonant: "tuh", and also a letter name ("em", "tee"), which keeps the sound, are accepted because
+children and accents add a vowel; a word ("moon") or a different sound ("ch" for sh) is wrong
+(config 1.13.0, `letter_sound`). So 1C does not tell a letter name from a letter sound.
 
 | ID | Pool | Shown | Speech correct | Speech error |
 |---|---|---|---|---|
-| 1C_01 | core | m | "mmm" | "em" (letter name) |
+| 1C_01 | core | m | "mmm" (also "em") | "moon" (a word) |
 | 1C_02 | core | sh | "shh" | "ch" |
-| 1C_03 | core | t | "t" (short) | "tee" (letter name) |
+| 1C_03 | core | t | "t" (also "tuh", "tee") | "top" (a word) |
 | 1C_04 | reserve | ch | "ch" | "sh" |
 | 1C_05 | reserve | s | "sss" | "zzz" |
 
