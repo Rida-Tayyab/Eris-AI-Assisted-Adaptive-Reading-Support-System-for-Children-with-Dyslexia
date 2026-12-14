@@ -46,3 +46,23 @@ def guessing_min_distinct_wrong_words(config: dict[str, Any] | None = None) -> i
             f"guessing.min_distinct_wrong_words must be a whole number of at least 1, got {value!r}"
         )
     return value
+
+
+def letter_sound_rule(config: dict[str, Any] | None = None) -> tuple[frozenset[str], int, int]:
+    """letter_sound.vowels_around_sound, max_vowels_before_sound and max_vowels_after_sound - the
+    vowels a 1C answer may have around the letter's sound ("em", "tee", "tuh"), and how many on
+    each side. Any other sound makes it wrong (see eris.letter_sounds.heard_the_sound)."""
+    config = load_assessment_config() if config is None else config
+    rule = config["letter_sound"]
+    vowels = rule["vowels_around_sound"]
+    if not isinstance(vowels, list) or not all(isinstance(v, str) and v for v in vowels):
+        raise TypeError(
+            f"letter_sound.vowels_around_sound must be a list of phones, got {vowels!r}"
+        )
+    counts = []
+    for key in ("max_vowels_before_sound", "max_vowels_after_sound"):
+        most = rule[key]
+        if isinstance(most, bool) or not isinstance(most, int) or most < 0:
+            raise TypeError(f"letter_sound.{key} must be a whole number of at least 0, got {most!r}")
+        counts.append(most)
+    return frozenset(vowels), counts[0], counts[1]

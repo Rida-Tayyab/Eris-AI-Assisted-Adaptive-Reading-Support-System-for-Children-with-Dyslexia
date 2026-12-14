@@ -191,6 +191,22 @@ def refine_reference_phones(phones):
     return out
 
 
+NOT_PHONES = {"|", "ː", "\u0303", "\u0361"}   # word boundary, length mark, nasal and tie marks
+
+
+def heard_phones(frame_ids, id_to_token, blank_id) -> list[str]:
+    """The phones the model heard, in order, whatever was expected: the best token of each frame,
+    with repeats and blanks collapsed (greedy CTC decoding), canonicalised like expected phones."""
+    heard, prev = [], None
+    for tid in (int(t) for t in frame_ids):
+        if tid != prev and tid != blank_id:
+            phone = canon_single(id_to_token[tid])
+            if phone and phone != BLANK and phone not in NOT_PHONES:
+                heard.append(phone)
+        prev = tid
+    return heard
+
+
 def raw_reference_phones(raw: str) -> list[str]:
     """The expected phones of a raw IPA string (a 1C letter sound such as "ʃ" or "ʃən"), one per
     symbol, canonicalised and refined exactly as eSpeak's phones are. eSpeak is not used: it reads

@@ -76,6 +76,7 @@ def run_pasketti_eris(audio_16k, reference_text, recording_id, *,
     frame_seconds = duration / T
     log_probs = log_softmax(logits, axis=-1)
     probs = np.exp(log_probs)
+    heard = pc.heard_phones(logits.argmax(axis=-1), id_to_token, blank_id)
 
     # --- expected phones from eSpeak, canonicalised, with a flat token-id target list
     ref_words = [w.strip('.,!?\u201c\u201d"\'') for w in reference_text.split()]
@@ -139,6 +140,9 @@ def run_pasketti_eris(audio_16k, reference_text, recording_id, *,
         'schema_version': '5.0-pasketti-only',
         'recording': {'recording_id': recording_id, 'duration_s': round(duration, 4),
                       'reference_text': reference_text},
+        # Everything the model heard, free of the expected phones (forced alignment only scores
+        # the expected ones and ignores any other sounds): 1C uses it to refuse "em" for "m".
+        'heard_phones': heard,
         'config': {'low_expected_prob': pc.LOW_EXPECTED_PROB, 'high_predicted_prob': pc.HIGH_PREDICTED_PROB,
                    'missing_espeak_symbols': missing, 'inference_time_s': round(infer_s, 3)},
         **classification,

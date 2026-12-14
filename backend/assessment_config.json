@@ -1,5 +1,5 @@
 {
-  "config_version": "1.12.0",
+  "config_version": "1.13.0",
   "review_status": "draft_pending_therapist_review",
   "language": "en",
   "provisional": [
@@ -25,6 +25,9 @@
     "reliability.min_word_confidence",
     "reliability.max_unreliable_share",
     "guessing.min_distinct_wrong_words",
+    "letter_sound.vowels_around_sound",
+    "letter_sound.max_vowels_before_sound",
+    "letter_sound.max_vowels_after_sound",
     "live_mic.rms_threshold",
     "live_mic.no_speech_timeout_s",
     "live_mic.end_of_speech_silence_s",
@@ -150,6 +153,12 @@
     "block_s": 0.1,
     "passage_end_silence_s": 5,
     "max_passage_s": 120
+  },
+  "letter_sound": {
+    "note": "1C is correct when the model heard the letter's sound with at most max_vowels_before_sound of these vowels before it, at most max_vowels_after_sound after it, and no other consonant. A vowel around the sound is accepted because children and accents add one and a letter name keeps the sound: \"em\" (heard ɪ m), \"tee\" (t i), \"tuh\" (t ə) and \"ess\" (ɛ s) are right. Another consonant is a word or a different sound: \"moon\" (m u n), \"mat\" (m æ t) and \"ch\" for sh are wrong. So 1C does not separate a letter name from a letter sound.",
+    "vowels_around_sound": ["i", "ɪ", "e", "ɛ", "æ", "a", "ɑ", "ɔ", "o", "ʊ", "u", "ʌ", "ə", "ɐ", "ɚ", "ɜ"],
+    "max_vowels_before_sound": 1,
+    "max_vowels_after_sound": 1
   },
   "error_signals": {
     "reversal_groups": [["b", "d", "p", "q"]],
