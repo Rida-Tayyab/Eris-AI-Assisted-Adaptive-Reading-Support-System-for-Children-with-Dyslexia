@@ -59,7 +59,7 @@ export interface paths {
         put?: never;
         /**
          * Submit
-         * @description Score and store one tapped or chosen answer (1B, 1C, 1E, S5). Sending the same item_id
+         * @description Score and store one chosen answer (S5). Sending the same item_id
          *     and attempt_no again returns the stored result without adding a row. Spoken items, the
          *     passage and the mic check are refused here (422 `not_a_speech_item`): the server listens
          *     for them through /listen and /mic-check.
@@ -146,7 +146,7 @@ export interface paths {
         put?: never;
         /**
          * Listen
-         * @description Listen for the answer to the served spoken item (1A, 1D, 2A-2E, the practice word) or the
+         * @description Listen for the answer to the served spoken item (1A-1D, 2A-2E, the practice word) or the
          *     passage (read once: Stages 3 and 4), then score and store it. Sending it again after it was
          *     stored returns the stored answer without listening.
          */
@@ -965,7 +965,7 @@ export interface components {
         };
         /**
          * ResponseBody
-         * @description One tapped or chosen answer (1B, 1C, 1E, S5): chosen_option, or nothing for no answer.
+         * @description One chosen answer (S5): chosen_option, or nothing for no answer.
          *     Spoken items, the passage and the mic check are listened for by the server instead
          *     (POST /sessions/{id}/listen and /mic-check): a speech_result or passage_result is refused.
          */

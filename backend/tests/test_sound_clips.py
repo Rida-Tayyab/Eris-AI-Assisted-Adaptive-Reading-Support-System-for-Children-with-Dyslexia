@@ -69,3 +69,11 @@ def test_the_clips_are_served_as_wav():
             assert reply.status_code == 200, sound
             assert reply.headers["content-type"] in ("audio/wav", "audio/x-wav")
             assert reply.content[:4] == b"RIFF" and (SOUND_CLIPS / f"{sound}.wav").is_file()
+
+
+def test_a_nonword_is_sent_without_its_say_like_hint():
+    """2E's say_like ("rhymes with rib") would tell the child how to read the made-up word."""
+    prompt_json = {"instruction": "Read this made-up word out loud.", "nonword": "zib",
+                   "say_like": "rhymes with rib"}
+    _, prompt, _ = _item_payload(Item(task_code="2E", prompt_json=prompt_json))
+    assert prompt == {"instruction": "Read this made-up word out loud.", "nonword": "zib"}

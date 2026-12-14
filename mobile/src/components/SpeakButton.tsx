@@ -12,12 +12,14 @@ import { SpeakerIcon } from './icons';
 type Props = {
   /** What to read aloud: the item's `prompt.tts_text`. */
   text: string;
+  /** Recorded sounds (URLs) played after the words, as the item first played them. */
+  clips?: string[];
   /** The square gradient button with only the speaker. The label is still read by screen readers. */
   compact?: boolean;
 };
 
 /** Reads the instruction aloud, again and again. Pressing it while it speaks starts over. */
-export function SpeakButton({ text, compact }: Props) {
+export function SpeakButton({ text, clips, compact }: Props) {
   const { colors, shadows, touchTarget, radius, border, edgeWidth } = useTheme();
   const [playing, setPlaying] = useState(false);
   const stopReading = useRef<(() => void) | null>(null);
@@ -28,7 +30,7 @@ export function SpeakButton({ text, compact }: Props) {
 
   const speak = () => {
     // Starting a reading first ends the previous one, so `playing` is set after that.
-    stopReading.current = readAloud(text, () => setPlaying(false));
+    stopReading.current = readAloud(text, () => setPlaying(false), { clips });
     setPlaying(true);
   };
 

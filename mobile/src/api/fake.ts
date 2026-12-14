@@ -69,15 +69,6 @@ export const FAKE_STEPS = [
     null,
     '1C',
   ),
-  step(
-    'item',
-    1,
-    'item',
-    'tap',
-    { instruction: 'Listen. Tap the letter you hear.', audio: { tts_text: 'Tap the letter bee.' } },
-    ['b', 'd', 'p', 'q'],
-    '1E',
-  ),
   step('stage_transition', 2, 'item', 'speech', {
     instruction: 'Read this made-up word out loud.',
     nonword: 'zib',

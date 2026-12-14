@@ -105,8 +105,9 @@ MIC_CHECK = "mic_check"  # the preamble pool of the mic check item
 # answer is the sound, judged by the phone model). Spoken cues go under prompt["audio"]: they are
 # played, never displayed. A 1B item's `sounds` stay in expected_json: they are its answer. A 1A
 # item's `sounds` are played from recordings: prompt["audio"]["clips"] lists their URLs, in order
-# (app/assessment/sound_clips.py).
-PROMPT_FIELDS = ("instruction", "word", "nonword", "grapheme", "say_like", "sounds", "picture")
+# (app/assessment/sound_clips.py). A 2E nonword's `say_like` ("rhymes with rib") stays in the
+# content and is not sent: it would tell the child how to read the made-up word.
+PROMPT_FIELDS = ("instruction", "word", "nonword", "grapheme", "sounds", "picture")
 AUDIO_FIELDS = ("tts_text",)
 
 

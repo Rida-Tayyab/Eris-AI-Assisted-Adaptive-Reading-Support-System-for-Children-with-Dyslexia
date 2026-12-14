@@ -3,6 +3,8 @@
 import { type ReactNode, useEffect } from 'react';
 import { ScrollView, View } from 'react-native';
 
+import { API_URL } from '../../api/config';
+import { canPlayClips } from '../../clips';
 import { AppText, ProgressDots, ScreenBackground, SpeakButton } from '../../components';
 import { readAloud, whenQuiet } from '../../speech';
 import { strings } from '../../strings';
@@ -33,11 +35,16 @@ export type Prompt = {
   /** A picture for the passage, if it has one: a path on the backend. */
   image_url?: string | null;
   question?: string;
-  /** Played, never displayed. */
-  audio?: { tts_text?: string };
+  /** Played, never displayed. `clips` (1A): recorded sounds, paths on the backend, played in
+   * order instead of reading `tts_text`, which the app's voice cannot say as single sounds. */
+  audio?: { tts_text?: string; clips?: string[] };
 };
 
 export const promptOf = (step: ItemStep) => step.item.prompt as Prompt;
+
+/** The item's recorded sounds as full URLs, or none where this platform cannot play them. */
+export const clipsOf = (step: ItemStep): string[] =>
+  canPlayClips ? (promptOf(step).audio?.clips ?? []).map((path) => `${API_URL}${path}`) : [];
 
 type Props = {
   step: ItemStep;
@@ -54,19 +61,21 @@ type Props = {
 
 export function ItemFrame({ step, instruction, cue, replay = true, onRead, children }: Props) {
   const { touchTarget } = useTheme();
-  const spoken = [...new Set([cue, instruction, promptOf(step).audio?.tts_text])]
-    .filter(Boolean)
-    .join(' ');
+  const clips = clipsOf(step);
+  // With clips, the sounds are played, not read: tts_text would say them a second time.
+  const ttsText = clips.length > 0 ? undefined : promptOf(step).audio?.tts_text;
+  const spoken = [...new Set([cue, instruction, ttsText])].filter(Boolean).join(' ');
+  const clipKey = clips.join(' ');
 
   useEffect(() => {
-    const stop = readAloud(spoken);
+    const stop = readAloud(spoken, undefined, { clips: clipKey ? clipKey.split(' ') : [] });
     const cancel = onRead && whenQuiet(onRead);
     return () => {
       // Cancelled first: leaving the screen is not the item having been read.
       cancel?.();
       stop();
     };
-  }, [spoken, onRead]);
+  }, [spoken, clipKey, onRead]);
 
   return (
     <ScreenBackground>
@@ -89,7 +98,7 @@ export function ItemFrame({ step, instruction, cue, replay = true, onRead, child
           </AppText>
         ) : null}
         {/* The space stays, so the words below do not jump when the button goes. */}
-        {replay ? <SpeakButton text={spoken} /> : <View style={{ height: touchTarget.speakButton }} />}
+        {replay ? <SpeakButton text={spoken} clips={clips} /> : <View style={{ height: touchTarget.speakButton }} />}
         {children}
       </ScrollView>
     </ScreenBackground>
