@@ -78,8 +78,9 @@ export function OptionTiles({ options, columns, kind, busy, onPick }: TilesProps
 }
 
 /**
- * The sounds of a word, one clay tile each (1A): shown, not tapped. The child looks at them and
- * says the whole word, so they are plain tiles, not answer choices.
+ * The sounds of a word, one clay tile each (1A), written as sounds (/m/ /a/ /n/): shown, not
+ * tapped. The child looks at them and says the whole word, so they are plain tiles, not answer
+ * choices.
  */
 export function LetterTiles({ sounds }: { sounds: string[] }) {
   const { colors, shadows, radius, edgeWidth, touchTarget } = useTheme();
@@ -103,7 +104,7 @@ export function LetterTiles({ sounds }: { sounds: string[] }) {
             boxShadow: shadows.raised,
           }}
         >
-          <AppText variant="letter">{sound}</AppText>
+          <AppText variant="letter">{`/${sound}/`}</AppText>
         </View>
       ))}
     </View>

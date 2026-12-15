@@ -164,8 +164,8 @@ def test_every_stage_serves_exactly_its_planned_items(seeded, api, child, scenar
     d = out["result"]["decision"]
     assert per_stage[1] == 10
     if d["stage_reached"] >= 3:
-        # Config 1.15.0: 1 + 1 + 1 + 2 ladder words and 2 nonwords.
-        assert (per_stage[2], per_stage[3]) == (7, 1)
+        # Config 1.16.0: 1 + 1 + 1 + 2 ladder words and 3 nonwords.
+        assert (per_stage[2], per_stage[3]) == (8, 1)
     if d["stage_reached"] == 5:
         assert per_stage[5] == 4
     assert d["assessment_outcome"] in ("completed", "stopped_at_gate")
@@ -396,8 +396,8 @@ def _pass_mic(api, sid: int) -> dict:
 
 
 # Answers before the first question: mic check, practice, Stage 1 (10), Stage 2 (5 ladder words
-# and 2 nonwords, config 1.15.0), passage.
-ANSWERS_BEFORE_QUESTIONS = 20
+# and 3 nonwords, config 1.16.0), passage.
+ANSWERS_BEFORE_QUESTIONS = 21
 
 
 def _first_tap(api, child) -> tuple[int, dict]:
@@ -655,8 +655,8 @@ def test_stored_rows_for_a_finished_session(seeded, api, child):
         "SELECT r.* FROM item_responses r JOIN stage_runs s ON s.id = r.stage_run_id "
         "WHERE s.session_id = :s"
     ), s=sid)
-    # mic check + practice + 10 Stage 1 + 5 ladder + 2 nonwords + 1 passage + 4 questions
-    assert len(responses) == 24
+    # mic check + practice + 10 Stage 1 + 5 ladder + 3 nonwords + 1 passage + 4 questions
+    assert len(responses) == 25
     assert sum(r["passage_id"] is not None for r in responses) == 1
     assert sum(r["question_id"] is not None for r in responses) == 4
     passage = next(r for r in responses if r["passage_id"] is not None)

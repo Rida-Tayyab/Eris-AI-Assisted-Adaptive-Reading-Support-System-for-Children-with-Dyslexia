@@ -289,8 +289,8 @@ def run_session(
 # --- Scenarios (one per final result, plus the borderline and no-response paths) ---------------
 
 S1_PASS = {"1A": "cc", "1B": "cc", "1C": "ccc", "1D": "ccc"}
-# Config 1.15.0: one word at levels 1-3, two at level 4, two nonwords.
-S2_PASS = {"2A": "c", "2B": "c", "2C": "c", "2D": "cc", "2E": "cc"}
+# Config 1.16.0: one word at levels 1-3, two at level 4, three nonwords.
+S2_PASS = {"2A": "c", "2B": "c", "2C": "c", "2D": "cc", "2E": "ccc"}
 # For a grade 2 child (benchmark 84 words correct per minute).
 GOOD_READ = passage(98, 100, wpm=90)
 

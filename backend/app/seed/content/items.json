@@ -804,7 +804,7 @@
       "seed_key": "2E_04",
       "stage_no": 2,
       "task_code": "2E",
-      "pool": "spare",
+      "pool": "nonword",
       "level": null,
       "active": true,
       "prompt_json": {

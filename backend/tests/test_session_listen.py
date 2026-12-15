@@ -122,7 +122,7 @@ def test_move_closer_is_remembered_per_served_item(seeded, api, child):
 
 
 def test_the_passage_is_read_once_through_listen(seeded, api, child):
-    answered = 2 + 10 + 7  # mic check, practice, Stage 1, Stage 2 (5 ladder words, 2 nonwords)
+    answered = 2 + 10 + 8  # mic check, practice, Stage 1, Stage 2 (5 ladder words, 3 nonwords)
     sid, item = _at(api, child, "S3", answered)
     reply = _listen(api, sid, item, sim.GOOD_READ)
     assert reply["status"] == "stored"
@@ -205,7 +205,7 @@ def test_a_mic_check_asked_again_after_it_passed_does_not_listen(api, child):
 
 
 def test_listen_refuses_a_tapped_item(seeded, api, child):
-    sid, item = _at(api, child, "S5", 20)  # a question: the first tapped step
+    sid, item = _at(api, child, "S5", 21)  # a question: the first tapped step
     got = api.post(f"/sessions/{sid}/listen", json={"item_id": item["item_id"],
                                                     "target": item["target"]})
     assert got.status_code == 422 and got.json()["detail"]["code"] == "not_a_speech_item"
@@ -318,5 +318,5 @@ def test_a_whole_session_with_the_fake_worker_server(seeded, child, fake_worker_
     calls = [c[0] for c in engine.calls]
     assert calls.count("administer_connected_text") == 1
     assert "administer_fluency" not in calls
-    # 1C x3 + 1A x2 + 1B x2 + practice + 1D x3 + ladder 5 + nonwords 2 + passage
-    assert len(calls) == 3 + 2 + 2 + 1 + 3 + 5 + 2 + 1
+    # 1C x3 + 1A x2 + 1B x2 + practice + 1D x3 + ladder 5 + nonwords 3 + passage
+    assert len(calls) == 3 + 2 + 2 + 1 + 3 + 5 + 3 + 1

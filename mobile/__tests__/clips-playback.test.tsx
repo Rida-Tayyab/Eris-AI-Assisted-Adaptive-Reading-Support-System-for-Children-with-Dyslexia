@@ -140,7 +140,7 @@ test('1A with letter tiles: the sounds are shown, nothing is played, then it lis
 
   const tiles = screen.getAllByTestId('letter-tile');
   expect(tiles).toHaveLength(3);
-  for (const sound of ['m', 'a', 'n']) expect(screen.getByText(sound)).toBeTruthy();
+  for (const sound of ['/m/', '/a/', '/n/']) expect(screen.getByText(sound)).toBeTruthy();
   expect(speak.mock.calls.at(-1)![0]).toBe(instruction); // the sounds are not read out
 
   await finishWords();

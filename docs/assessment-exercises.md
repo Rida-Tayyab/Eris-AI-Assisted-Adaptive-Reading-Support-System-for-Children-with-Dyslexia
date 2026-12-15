@@ -63,8 +63,8 @@ These match the placeholder items in `backend/app/seed/stage1_items.py`.
 
 ### 1A Blend (speech): the child sees the sounds as letter tiles and says the word
 
-Since config 1.15.0 the sounds are shown, one letter tile each, and nothing is played. The child
-says the whole word. (Before, the app played a recorded clip for each sound; the clips are still
+Since config 1.15.0 the sounds are shown, one letter tile each, and nothing is played. Since
+1.16.0 each tile is written as a sound: /m/ /a/ /n/. The child says the whole word. (Before, the app played a recorded clip for each sound; the clips are still
 served under `/item-sounds` for when 1A plays its sounds again.)
 
 | ID | Pool | Sounds shown | Target | Correct recording | Error recording | Expect |
@@ -165,7 +165,8 @@ Record every word once correctly. Then record these error variants:
 
 ### 2E Nonwords (4 items, 2 spares)
 
-Since config 1.15.0 two nonwords are served, zib and fimpa; shup and lumfin are spares.
+Since config 1.16.0 three nonwords are served, zib, shup and fimpa (1 of 3 right passes); lumfin
+is a spare.
 
 Pronounce as the respelling shows. Score only through the phone branch.
 

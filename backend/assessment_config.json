@@ -1,5 +1,5 @@
 {
-  "config_version": "1.15.0",
+  "config_version": "1.16.0",
   "review_status": "draft_pending_therapist_review",
   "language": "en",
   "provisional": [
@@ -86,13 +86,13 @@
     "nonword_task": "2E",
     "words_per_level": {"1": 1, "2": 1, "3": 1, "4": 2},
     "level_pass_min_correct": {"1": 1, "2": 1, "3": 1, "4": 1},
-    "counts_note": "Shortened in 1.15.0 (was 3 words per level, 2 correct to pass, and 4 nonwords): one word at levels 1-3, two at level 4 (one correct passes it), and 2 nonwords. words_per_level and level_pass_min_correct may also be one number for every level.",
+    "counts_note": "Shortened in 1.15.0 (was 3 words per level, 2 correct to pass, and 4 nonwords): one word at levels 1-3, two at level 4 (one correct passes it), and 3 nonwords (1.16.0). words_per_level and level_pass_min_correct may also be one number for every level.",
     "stop_at_first_failed_level": true,
     "pass_requires_level": 3,
-    "nonword_items": 2,
+    "nonword_items": 3,
     "nonword_pass_threshold": 0.15,
     "borderline_margin": 0.05,
-    "pass_mark_note": "Lowered in 1.14.0 (was 0.50, so 3 of 4 to pass): 1 nonword right passes (1 of 2 is 0.50, 1 of 4 is 0.25: both above the 0.10-0.20 borderline band), 0 does not.",
+    "pass_mark_note": "Lowered in 1.14.0 (was 0.50, so 3 of 4 to pass): 1 nonword right passes (1 of 3 is 0.33, above the 0.10-0.20 borderline band), 0 does not.",
     "nonwords_after_failed_ladder": false,
     "decoding_level_rule": "highest_level_passed",
     "reading_profile_on_fail": "developing_decoder"

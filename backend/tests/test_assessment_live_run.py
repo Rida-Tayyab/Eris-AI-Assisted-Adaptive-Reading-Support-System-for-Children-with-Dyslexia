@@ -165,7 +165,7 @@ def test_speak_now_is_shown_while_the_listen_is_still_open():
     (3, {"S3"}),
 ])
 def test_start_at_answers_the_earlier_stages_right(bank, start_at, heard):
-    script = {"2A": "c", "2B": "c", "2C": "c", "2D": "cc", "2E": "ww",
+    script = {"2A": "c", "2B": "c", "2C": "c", "2D": "cc", "2E": "www",
               "S3": [sim.passage(50, 100, wpm=90)]}
     goal = "s2" if start_at == 2 else "s3"
     log, _ = _run(bank, goal, script, reading=False, start_at=start_at)
