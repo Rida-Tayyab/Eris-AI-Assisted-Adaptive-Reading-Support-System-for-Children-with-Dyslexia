@@ -8,7 +8,7 @@ The assessment runner (FE-5): the loop that drives every screen. Open it at
 | `runner.ts` | Pure reducer: which call to make next and which screen to show. No UI, no network |
 | `useAssessment.ts` | Makes the calls the reducer asks for |
 | `Assessment.tsx` | Maps each view to a screen |
-| `screens/` | One file per screen. The mic check, `SpeechScreen` (listen and say) and `PassageScreen` (the story) are built; the other item screens and the result screen are placeholders for FE-8, FE-10 and FE-11 |
+| `screens/` | One file per screen. The mic check, `SpeechScreen` (listen and say) and `PassageScreen` (the story) are built; the question screen is still basic (FE-10). The end screen and the grown-ups' results are built (FE-11, below) |
 | `screens/useListenFlow.ts` | The timing a spoken item and the passage share: the move-closer popup and listening again, "thinking" once the microphone must be closed, the kind words and the pause before the next step |
 
 Decisions stay in the backend. The app holds no thresholds.
@@ -42,6 +42,13 @@ The backend serves 1B and 1C as speech items from config 1.12.0 (ASM-14): 1B sen
 and `prompt.picture` with a spoken cue naming the word, and 1C sends `prompt.grapheme` with no
 `prompt.audio` (the sound is the answer). They use the speech screen, as the fake API
 (`api/fake.ts`) does.
+
+## The end (FE-11)
+
+`ResultScreen` shows the child's end screen (`screens/ChildEndScreen.tsx`): "You did it!", "Start
+reading" and "Check results". It shows no level and no figures. "Check results" opens
+`/grown-ups/<child id>?sessionId=<id>` (`app/grown-ups/`, logic in `src/grown-ups/`), which puts the
+backend's profile into plain words. The wording tables are in `src/strings/en.ts` (`grownUps`).
 
 ## What the runner handles
 

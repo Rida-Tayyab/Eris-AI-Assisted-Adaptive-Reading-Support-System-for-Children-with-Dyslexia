@@ -75,7 +75,7 @@ test('a child with a finished assessment goes to the result screen', async () =>
 
   await press(card(assessedChild));
 
-  expect(await screen.findByText(strings.comingSoon.result)).toBeTruthy();
+  expect(await screen.findByText(strings.assessment.done)).toBeTruthy();
   expect(app.getPathname()).toBe(`/result/${assessedChild.id}`);
 });
 

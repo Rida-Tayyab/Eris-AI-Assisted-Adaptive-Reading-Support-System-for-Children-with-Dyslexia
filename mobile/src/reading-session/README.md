@@ -17,9 +17,9 @@ to `/reading-session/<reading session id>`.
 
 ## Past reading, for grown-ups (RS-3)
 
-Holding "For grown-ups: hold for reading history" on `/result/<child id>` opens
-`/history/<child id>` (`app/history/`); a tap does nothing, so that the child does not land on a
-page of figures. It lists the child's reading sessions, newest first, from
+"Check results" on `/result/<child id>` opens the results (`/grown-ups/<child id>`), which
+has a "Reading history" button to `/history/<child id>` (`app/history/`), a page of figures that
+is for adults. It lists the child's reading sessions, newest first, from
 `GET /reading-sessions?child_id=`. Each shows the story, the date, the words read as written, the
 sentences read and how often help was selected. "Selected", not "shown": help chosen after the
 last sentence, or for a word the next sentence does not have, never reaches the screen. The server

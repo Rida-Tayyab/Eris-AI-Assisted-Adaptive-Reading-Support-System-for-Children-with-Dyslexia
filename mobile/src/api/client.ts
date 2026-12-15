@@ -13,6 +13,13 @@ export type SessionStarted = Schemas['SessionStarted'];
 export type ResponseStored = Schemas['ResponseStored'];
 export type SessionResult = Schemas['SessionResultOut'];
 export type LearnerProfile = Schemas['LearnerProfile'];
+export type ReadingEnvironment = Schemas['ReadingEnvironment'];
+// The fixed sets of values the backend sends. The wording tables in src/strings are keyed by
+// these, so a value added to the API shows up as a type error there.
+export type ReadingLevel = NonNullable<LearnerProfile['reading_profile']>;
+export type InstructionalFocus = LearnerProfile['instructional_focus'][number];
+export type ErrorType = LearnerProfile['top_error_types'][number];
+export type SkillName = keyof Schemas['Skills'];
 export type ReadingSessionStarted = Schemas['ReadingSessionStarted'];
 export type ReadingPassage = Schemas['ReadingPassage'];
 export type PassageSentence = Schemas['PassageSentence'];

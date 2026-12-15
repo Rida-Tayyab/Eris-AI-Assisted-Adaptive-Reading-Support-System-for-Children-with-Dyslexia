@@ -26,13 +26,15 @@ const words = FAKE_PASSAGE.sentences
 
 afterEach(() => jest.restoreAllMocks());
 
-test('holding the button on the result page opens the history, which starts empty', async () => {
+test('the history is one step past the results button, and starts empty', async () => {
   const app = await renderRouter('app', { initialUrl: '/result/2' });
-  const button = await screen.findByRole('button', { name: history.open });
+  // The child's page has no way to the history itself.
+  expect(screen.queryByRole('button', { name: history.open })).toBeNull();
+  const gate = await screen.findByRole('button', { name: strings.grownUps.open });
 
-  await fireEvent.press(button); // a tap does nothing
   expect(app.getPathname()).toBe('/result/2');
-  await fireEvent(button, 'longPress');
+  await fireEvent.press(gate);
+  await fireEvent.press(await screen.findByRole('button', { name: history.open }));
 
   expect(await screen.findByText(history.empty)).toBeTruthy();
   expect(app.getPathname()).toBe('/history/2');
