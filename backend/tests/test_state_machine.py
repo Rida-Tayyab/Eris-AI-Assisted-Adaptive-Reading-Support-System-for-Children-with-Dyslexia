@@ -34,6 +34,11 @@ from app.config import load_config
 from app.db.enums import ResponseStatus, StageOutcome
 
 BASE = load_config()
+# These tests check the gate and borderline rules at the reference pass marks. Config 1.14.0 lowers
+# them for the demo (see each stage's pass_mark_note); the rules themselves are the same.
+BASE["stage1"]["pass_threshold"] = 0.70
+BASE["stage2"]["nonword_pass_threshold"] = 0.50
+BASE["stage3"]["accuracy_pass_threshold"] = 0.90
 ANSWERS = {
     "c": (ResponseStatus.SCORED, True, None),
     "w": (ResponseStatus.SCORED, False, None),
@@ -538,11 +543,12 @@ def test_no_threshold_is_hard_coded_in_the_state_machine():
 
 
 def test_an_old_unscored_row_and_its_retry_count_once():
-    first = item(1, "1A", LEGACY_UNSCORABLE, item_id=1)
-    second = item(1, "1A", ResponseStatus.SCORED, True, item_id=1, attempt=2)
+    task = BASE["stage1"]["task_order"][0]  # the first Stage 1 task (1C since config 1.14.0)
+    first = item(1, task, LEGACY_UNSCORABLE, item_id=1)
+    second = item(1, task, ResponseStatus.SCORED, True, item_id=1, attempt=2)
     state = AssessmentState(grade=3, results=(first, second))
     assert state.results_for(1) == [second]
-    assert next_action(state, BASE) == ServeItems("1A", 1)
+    assert next_action(state, BASE) == ServeItems(task, BASE["stage1"]["item_counts"][task] - 1)
 
 
 def test_a_stage1_of_only_old_unscored_rows_is_a_fail_not_insufficient_data():

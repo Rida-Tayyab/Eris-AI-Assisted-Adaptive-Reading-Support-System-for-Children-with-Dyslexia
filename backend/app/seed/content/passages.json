@@ -1,7 +1,7 @@
 {
   "meta": {
     "status": "Draft content: needs review by the remedial therapist before real use.",
-    "source": "docs/assessment-exercises.json (SCRUM-108) plus one new passage per level (P1C-P4C).",
+    "source": "docs/assessment-exercises.json (SCRUM-108) plus one new passage per level (P1C-P4C). P4A2 (The Yellow Umbrella) replaces P4A (The Lighthouse) for the demo.",
     "language": "en"
   },
   "passages": [
@@ -816,89 +816,89 @@
       ]
     },
     {
-      "seed_key": "P4A",
+      "seed_key": "P4A2",
       "level": 4,
-      "title": "The Lighthouse",
-      "text": "For more than a hundred years, a lighthouse has stood on the rocky edge of the island. Every night, its bright beam sweeps across the dark water to warn sailors about the dangerous rocks. Long ago, a keeper had to climb the narrow stairs each evening to light the lamp. Today the light turns on by itself, but visitors still enjoy climbing to the top. From there, they can see ships sailing far away and watch the sun disappear into the sea.",
-      "word_count": 82,
+      "title": "The Yellow Umbrella",
+      "text": "Sara walks to school every morning. Today, the sky is dark and gray. Rain begins to fall. Sara opens her bright yellow umbrella and smiles. At the bus stop, she sees her friend Tariq. Tariq has no umbrella, and his shirt is wet. \"Share my umbrella,\" Sara says. They walk to the bus together under the yellow umbrella.",
+      "word_count": 58,
       "active": true,
       "questions": [
         {
-          "seed_key": "P4A_Q1",
+          "seed_key": "P4A2_Q1",
           "type": "literal",
-          "question": "What does the beam warn sailors about?",
+          "question": "What colour is Sara's umbrella?",
           "options": [
             {
               "id": "a",
-              "text": "storms"
+              "text": "red"
             },
             {
               "id": "b",
-              "text": "dangerous rocks"
+              "text": "yellow"
             },
             {
               "id": "c",
-              "text": "other ships"
+              "text": "blue"
             }
           ],
           "correct_option": "b"
         },
         {
-          "seed_key": "P4A_Q2",
+          "seed_key": "P4A2_Q2",
           "type": "sequencing",
-          "question": "Which happened first in the lighthouse's history?",
+          "question": "What happened first in the story?",
           "options": [
             {
               "id": "a",
-              "text": "the light began turning on by itself"
+              "text": "Sara saw Tariq at the bus stop"
             },
             {
               "id": "b",
-              "text": "visitors began climbing to the top"
+              "text": "rain began to fall"
             },
             {
               "id": "c",
-              "text": "a keeper lit the lamp by hand"
+              "text": "Sara and Tariq walked to the bus"
             }
           ],
-          "correct_option": "c"
+          "correct_option": "b"
         },
         {
-          "seed_key": "P4A_Q3",
+          "seed_key": "P4A2_Q3",
           "type": "inference",
-          "question": "Why do visitors enjoy climbing to the top?",
+          "question": "Why is Tariq's shirt wet?",
           "options": [
             {
               "id": "a",
-              "text": "they get a wide view of the sea"
+              "text": "he has no umbrella in the rain"
             },
             {
               "id": "b",
-              "text": "they are paid"
+              "text": "he fell into a pond"
             },
             {
               "id": "c",
-              "text": "they must light the lamp"
+              "text": "he spilled his water"
             }
           ],
           "correct_option": "a"
         },
         {
-          "seed_key": "P4A_Q4",
+          "seed_key": "P4A2_Q4",
           "type": "vocabulary",
-          "question": "What does dangerous mean?",
+          "question": "What does share mean?",
           "options": [
             {
               "id": "a",
-              "text": "very old"
+              "text": "to keep something for yourself"
             },
             {
               "id": "b",
-              "text": "likely to cause harm"
+              "text": "to let someone use something with you"
             },
             {
               "id": "c",
-              "text": "very bright"
+              "text": "to throw something away"
             }
           ],
           "correct_option": "b"

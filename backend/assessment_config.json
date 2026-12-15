@@ -1,5 +1,5 @@
 {
-  "config_version": "1.13.0",
+  "config_version": "1.14.0",
   "review_status": "draft_pending_therapist_review",
   "language": "en",
   "provisional": [
@@ -52,7 +52,7 @@
   },
   "stage1": {
     "preamble": ["mic_check", "practice"],
-    "task_order": ["1A", "1B", "1C", "1D"],
+    "task_order": ["1C", "1A", "1B", "1D"],
     "item_counts": {"1A": 2, "1B": 2, "1C": 3, "1D": 3},
     "task_skill": {
       "1A": "blending",
@@ -67,8 +67,9 @@
       "1C": "speech",
       "1D": "speech"
     },
-    "pass_threshold": 0.70,
+    "pass_threshold": 0.50,
     "borderline_margin": 0.05,
+    "pass_mark_note": "Lenient for the MVP demo (was 0.70, so 8 of 10 to pass): 6 of 10 passes, 5 of 10 is borderline (not passed). The speech models still mishear some accents on single sounds and words; see docs/assessment-exercises.md.",
     "reading_profile_on_fail": "emerging_decoder",
     "decoding_level_on_fail": 0,
     "evidence_level": {
@@ -86,8 +87,9 @@
     "stop_at_first_failed_level": true,
     "pass_requires_level": 3,
     "nonword_items": 4,
-    "nonword_pass_threshold": 0.50,
+    "nonword_pass_threshold": 0.15,
     "borderline_margin": 0.05,
+    "pass_mark_note": "Lenient for the MVP demo (was 0.50, so 3 of 4 to pass): 1 of 4 nonwords passes (0.25 is above the 0.10-0.20 borderline band), 0 does not.",
     "nonwords_after_failed_ladder": false,
     "decoding_level_rule": "highest_level_passed",
     "reading_profile_on_fail": "developing_decoder"
@@ -96,8 +98,9 @@
     "task_code": "S3",
     "passages_per_attempt": 1,
     "passage_level_source": "decoding_level",
-    "accuracy_pass_threshold": 0.90,
+    "accuracy_pass_threshold": 0.54,
     "borderline_margin": 0.05,
+    "pass_mark_note": "Lenient for the MVP demo (was 0.90, so more than 95% of words to pass): reading 60% of the words correctly passes; the borderline band is 0.49-0.59, edges included.",
     "reading_profile_on_fail": "developing_reader"
   },
   "stage4": {

@@ -56,7 +56,8 @@ Recording notes:
 
 ## 1. Stage 1: foundational skills
 
-Mic check (unscored): say "hello". Practice (unscored): read **pan**.
+Mic check (unscored): say "hello". Practice (unscored): read **pan**. Order (config 1.14.0):
+1C letter sounds first, then 1A, 1B and 1D.
 Items marked core are the 12 scored items; reserve items are used for the borderline round.
 These match the placeholder items in `backend/app/seed/stage1_items.py`.
 
@@ -76,16 +77,16 @@ Also record two extra clips for 1A_01:
 
 ### 1B Segment: say each sound in the word
 
-The word and its picture are shown and the app says "Say each sound in the word cat." The scorer
+The word and its picture are shown and the app says "Say each sound in the word moon." The scorer
 is right only when every one of the word's sounds was said (no phone judged an error candidate),
-so another word or a wrong sound is wrong. Forced alignment has no idea of pauses, so "cat" said
+so another word or a wrong sound is wrong. Forced alignment has no idea of pauses, so "moon" said
 as one word is also right: 1B checks that the word's sounds were said, not that they were said
 apart (a known limit of `score_segmenting`).
 
 | ID | Pool | Word | Sounds | Speech correct (say each sound) | Speech error |
 |---|---|---|---|---|---|
-| 1B_01 | core | cat | k-a-t | "k ... a ... t" | "k ... t" (a sound left out) |
-| 1B_02 | core | ship | sh-i-p | "sh ... i ... p" | "s ... h ... i ... p" (4 sounds) |
+| 1B_05 | core | moon | m-oo-n | "m ... oo ... n" | "m ... n" (a sound left out) |
+| 1B_06 | core | fish | f-i-sh | "f ... i ... sh" | "f ... i ... s" (a different sound) |
 | 1B_03 | reserve | me | m-ee | "m ... ee" | "m ... ee ... e" |
 | 1B_04 | reserve | frog | f-r-o-g | "f ... r ... o ... g" | "f ... o ... g" (3 sounds) |
 
@@ -101,7 +102,7 @@ children and accents add a vowel; a word ("moon") or a different sound ("ch" for
 |---|---|---|---|---|
 | 1C_01 | core | m | "mmm" (also "em") | "moon" (a word) |
 | 1C_02 | core | sh | "shh" | "ch" |
-| 1C_03 | core | t | "t" (also "tuh", "tee") | "top" (a word) |
+| 1C_06 | core | p | "p" (also "puh", "pee") | "pot" (a word) |
 | 1C_04 | reserve | ch | "ch" | "sh" |
 | 1C_05 | reserve | s | "sss" | "zzz" |
 
@@ -158,11 +159,16 @@ Record every word once correctly. Then record these error variants:
 
 Pronounce as the respelling shows. Score only through the phone branch.
 
+Changed in config 1.14.0 for the demo: 1B cat and ship became moon and fish, 1C t became p, and
+nonwords mep and vot became fimpa and lumfin. In live runs the old items were misheard most often
+(the sound in the middle of cat, t heard as d). The old items keep their seed keys and history
+and are retired.
+
 | ID | Nonword | Say it like | Correct recording | Error recording |
 |---|---|---|---|---|
 | 2E_01 | zib | "zib" (rhymes with rib) | "zib" | "zip" |
-| 2E_02 | mep | "mep" (rhymes with step) | "mep" | "map" |
-| 2E_03 | vot | "vot" (rhymes with hot) | "vot" | "vat" |
+| 2E_07 | fimpa | "fim + pa" | "fimpa" | "fimpo" |
+| 2E_08 | lumfin | "lum + fin" | "lumfin" | "lumpin" |
 | 2E_04 | shup | "shup" (rhymes with cup) | "shup" | "sup" |
 | 2E_05 (spare) | stib | "stib" | "stib" | "stip" |
 | 2E_06 (spare) | frun | "frun" (rhymes with run) | "frun" | "fun" |
@@ -201,8 +207,8 @@ Two passages per level. S3 picks the passage level from the child's `decoding_le
 
 ### Level 4
 
-**P4A "The Lighthouse"** (82 words)
-> For more than a hundred years, a lighthouse has stood on the rocky edge of the island. Every night, its bright beam sweeps across the dark water to warn sailors about the dangerous rocks. Long ago, a keeper had to climb the narrow stairs each evening to light the lamp. Today the light turns on by itself, but visitors still enjoy climbing to the top. From there, they can see ships sailing far away and watch the sun disappear into the sea.
+**P4A2 "The Yellow Umbrella"** (58 words; replaces P4A "The Lighthouse" for the demo, config 1.14.0)
+> Sara walks to school every morning. Today, the sky is dark and gray. Rain begins to fall. Sara opens her bright yellow umbrella and smiles. At the bus stop, she sees her friend Tariq. Tariq has no umbrella, and his shirt is wet. "Share my umbrella," Sara says. They walk to the bus together under the yellow umbrella.
 
 **P4B "Honey Bees"** (74 words)
 > Honey bees work together in a busy home called a hive. Each bee has a special job. Some bees collect sweet nectar from flowers, while others guard the entrance to protect the hive from enemies. Inside, young bees clean the cells and feed the babies. When a worker finds a good patch of flowers, she performs a little dance to tell the others where to go. Without this teamwork, the hive could not survive.
@@ -309,13 +315,13 @@ Pass is 3 of 4 or more; "needs support" is 2 of 4 or fewer.
 | 3 | inference | Why does Omar water the plants each day? | so the plants can grow / because it is hot / because the soil is wet | so the plants can grow |
 | 4 | vocabulary | What does gently mean? | in a soft, careful way / very fast / loudly | in a soft, careful way |
 
-**P4A "The Lighthouse"**
+**P4A2 "The Yellow Umbrella"**
 | # | Type | Question | Options | Answer |
 |---|---|---|---|---|
-| 1 | literal | What does the beam warn sailors about? | dangerous rocks / storms / other ships | dangerous rocks |
-| 2 | sequencing | Which happened first in the lighthouse's history? | a keeper lit the lamp by hand / the light began turning on by itself / visitors began climbing to the top | a keeper lit the lamp by hand |
-| 3 | inference | Why do visitors enjoy climbing to the top? | they get a wide view of the sea / they are paid / they must light the lamp | they get a wide view of the sea |
-| 4 | vocabulary | What does dangerous mean? | likely to cause harm / very old / very bright | likely to cause harm |
+| 1 | literal | What colour is Sara's umbrella? | red / yellow / blue | yellow |
+| 2 | sequencing | What happened first in the story? | Sara saw Tariq at the bus stop / rain began to fall / Sara and Tariq walked to the bus | rain began to fall |
+| 3 | inference | Why is Tariq's shirt wet? | he has no umbrella in the rain / he fell into a pond / he spilled his water | he has no umbrella in the rain |
+| 4 | vocabulary | What does share mean? | to keep something for yourself / to let someone use something with you / to throw something away | to let someone use something with you |
 
 **P4B "Honey Bees"**
 | # | Type | Question | Options | Answer |
