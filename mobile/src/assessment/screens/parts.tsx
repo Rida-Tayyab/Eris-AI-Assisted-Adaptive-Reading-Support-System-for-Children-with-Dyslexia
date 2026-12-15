@@ -2,7 +2,7 @@
 import { type ReactNode } from 'react';
 import { View } from 'react-native';
 
-import { BigButton, ChoiceTile, ListeningIndicator } from '../../components';
+import { AppText, BigButton, ChoiceTile, ListeningIndicator } from '../../components';
 import { strings } from '../../strings';
 import { useTheme } from '../../theme';
 
@@ -73,6 +73,40 @@ export function OptionTiles({ options, columns, kind, busy, onPick }: TilesProps
           />
         );
       })}
+    </View>
+  );
+}
+
+/**
+ * The sounds of a word, one clay tile each (1A), written as sounds (/m/ /a/ /n/): shown, not
+ * tapped. The child looks at them and says the whole word, so they are plain tiles, not answer
+ * choices.
+ */
+export function LetterTiles({ sounds }: { sounds: string[] }) {
+  const { colors, shadows, radius, edgeWidth, touchTarget } = useTheme();
+  return (
+    <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: GAP }}>
+      {sounds.map((sound, i) => (
+        <View
+          // A word can repeat a sound ("mom"), so the place is part of the key.
+          key={`${i}-${sound}`}
+          testID="letter-tile"
+          style={{
+            minWidth: touchTarget.tile,
+            height: touchTarget.tile,
+            paddingHorizontal: 12,
+            alignItems: 'center',
+            justifyContent: 'center',
+            borderRadius: radius.tile,
+            backgroundColor: colors.surface,
+            borderWidth: edgeWidth,
+            borderColor: colors.edge,
+            boxShadow: shadows.raised,
+          }}
+        >
+          <AppText variant="letter">{`/${sound}/`}</AppText>
+        </View>
+      ))}
     </View>
   );
 }

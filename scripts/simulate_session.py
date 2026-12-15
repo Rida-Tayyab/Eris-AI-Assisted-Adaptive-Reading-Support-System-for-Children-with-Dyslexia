@@ -289,14 +289,16 @@ def run_session(
 # --- Scenarios (one per final result, plus the borderline and no-response paths) ---------------
 
 S1_PASS = {"1A": "cc", "1B": "cc", "1C": "ccc", "1D": "ccc"}
-S2_PASS = {"2A": "ccc", "2B": "ccc", "2C": "ccc", "2D": "ccc", "2E": "cccc"}
+# Config 1.16.0: one word at levels 1-3, two at level 4, three nonwords.
+S2_PASS = {"2A": "c", "2B": "c", "2C": "c", "2D": "cc", "2E": "ccc"}
 # For a grade 2 child (benchmark 84 words correct per minute).
 GOOD_READ = passage(98, 100, wpm=90)
 
 SCENARIOS: dict[str, dict] = {
     # 4 of 10: below the Stage 1 pass mark and its borderline band (config 1.14.0: 6 of 10 passes).
     "stage1_fail": {"1A": "cc", "1B": "cw", "1C": "www", "1D": "cww"},
-    "stage2_fail": {**S1_PASS, "2A": "ccc", "2B": "cwc", "2C": "wwc"},
+    # Levels 1 and 2 passed, level 3 not: below the level Stage 2 needs (3).
+    "stage2_fail": {**S1_PASS, "2A": "c", "2B": "c", "2C": "w"},
     # 40%: below the story pass mark (config 1.14.0: 60% passes) and its borderline band.
     "stage3_fail": {**S1_PASS, **S2_PASS, "S3": [passage(40, 100, wpm=70)]},
     "stage4_fail": {
@@ -317,7 +319,7 @@ SCENARIOS: dict[str, dict] = {
     # and the session goes on (Stage 1 is only served after a passed mic check).
     "quiet_mic_then_ok": {"MIC": "nnc", "1A": "cc", "1B": "cw", "1C": "cww", "1D": "cww"},
     # The child is asked to move closer once per spoken Stage 1 item, then answers right.
-    "move_closer": {**S1_PASS, "1A": "mm", "1D": "mmm", "2A": "ccc", "2B": "cwc", "2C": "wwc"},
+    "move_closer": {**S1_PASS, "1A": "mm", "1D": "mmm", "2A": "c", "2B": "c", "2C": "w"},
 }
 
 EXPECTED = {

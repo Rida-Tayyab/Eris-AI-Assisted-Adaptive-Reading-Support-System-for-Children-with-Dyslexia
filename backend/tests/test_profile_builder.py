@@ -65,6 +65,11 @@ from app.config import load_config
 from app.db.enums import ErrorType, ResponseStatus, StageOutcome
 
 BASE = load_config()
+# The scenarios use the reference Stage 2 counts (3 words per level, 2 correct to pass, 4
+# nonwords); config 1.15.0 shortens Stage 2 (stage2.counts_note).
+BASE["stage2"]["words_per_level"] = 3
+BASE["stage2"]["level_pass_min_correct"] = 2
+BASE["stage2"]["nonword_items"] = 4
 FIXTURES = Path(__file__).resolve().parent / "fixtures" / "profiles"
 FINISHED = datetime(2026, 11, 24, 10, 13, 5, tzinfo=UTC)
 CHILD = ChildInfo(child_id="child-1", grade=2, age_months=91)

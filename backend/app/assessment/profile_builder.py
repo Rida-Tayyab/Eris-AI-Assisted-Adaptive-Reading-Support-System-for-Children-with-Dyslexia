@@ -68,6 +68,7 @@ from app.assessment.state_machine import (
     PassageMetrics,
     StageResult,
     StopReason,
+    per_level,
     spoken_tasks,
 )
 from app.db.enums import ErrorType, ResponseStatus, StageOutcome
@@ -391,13 +392,14 @@ def _stage1_skills(counted, evidence, config) -> dict[str, Any]:
     return skills
 
 
-def _level_passed(s: Summary, c2: Mapping[str, Any]) -> bool | None:
+def _level_passed(s: Summary, c2: Mapping[str, Any], level: int) -> bool | None:
     """D2-2's level rule: passed at level_pass_min_correct, failed once too many words are wrong
     for that, otherwise undecided (None), as when unscorable words leave it open or the level
     was not attempted."""
-    if s.n_correct >= c2["level_pass_min_correct"]:
+    need = per_level(c2["level_pass_min_correct"], level)
+    if s.n_correct >= need:
         return True
-    if s.n_scorable - s.n_correct > c2["words_per_level"] - c2["level_pass_min_correct"]:
+    if s.n_scorable - s.n_correct > per_level(c2["words_per_level"], level) - need:
         return False
     return None
 
@@ -416,7 +418,7 @@ def _sight_word(counted, evidence, config) -> SightWordSkill | None:
     by_level, highest, climbing = {}, 0, True
     for level in c2["levels"]:
         s = summarize(r for r in ladder if r.task_code == level_task[level])
-        passed = _level_passed(s, c2)
+        passed = _level_passed(s, c2, level)
         by_level[f"L{level}"] = LevelResult(
             correct=s.n_correct, attempted=s.n_scorable, passed=passed
         )

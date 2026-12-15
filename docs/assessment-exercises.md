@@ -56,17 +56,21 @@ Recording notes:
 
 ## 1. Stage 1: foundational skills
 
-Mic check (unscored): say "hello". Practice (unscored): read **pan**. Order (config 1.14.0):
-1C letter sounds first, then 1A, 1B and 1D.
+Mic check (unscored): say "hello". Practice (unscored): read **pan**. Order (config 1.15.0):
+1C letter sounds first, then 1A, 1B, the practice word and 1D.
 Items marked core are the 12 scored items; reserve items are used for the borderline round.
 These match the placeholder items in `backend/app/seed/stage1_items.py`.
 
-### 1A Blend (speech): the child hears the sounds and says the word
+### 1A Blend (speech): the child sees the sounds as letter tiles and says the word
 
-| ID | Pool | Sounds played | Target | Correct recording | Error recording | Expect |
+Since config 1.15.0 the sounds are shown, one letter tile each, and nothing is played. Since
+1.16.0 each tile is written as a sound: /m/ /a/ /n/. The child says the whole word. (Before, the app played a recorded clip for each sound; the clips are still
+served under `/item-sounds` for when 1A plays its sounds again.)
+
+| ID | Pool | Sounds shown | Target | Correct recording | Error recording | Expect |
 |---|---|---|---|---|---|---|
-| 1A_01 | core | /m/ /a/ /n/ | man | "man" | "men" | correct / incorrect |
-| 1A_02 | core | /s/ /i/ /t/ | sit | "sit" | "sat" | correct / incorrect |
+| 1A_05 | core | m a n | man | "man" | "men" | correct / incorrect |
+| 1A_06 | core | s i t | sit | "sit" | "sat" | correct / incorrect |
 | 1A_03 | reserve | /p/ /e/ /n/ | pen | "pen" | "pin" | correct / incorrect |
 | 1A_04 | reserve | /d/ /o/ /g/ | dog | "dog" | "dig" | correct / incorrect |
 
@@ -124,6 +128,10 @@ Add one **slow-start** variant of 1D_01: wait about 3 seconds, then say "sun". E
 
 ### 2A-2D Word ladder (3 words per level, 1 spare per level)
 
+Since config 1.15.0 only the first word is served at levels 1-3 (and, from, found)
+and the first two at level 4 (together, laugh); one correct word passes a level. The other words
+are spares.
+
 Level bands follow common grade-band sight-word lists. Homophones are avoided so the
 word ASR has one right answer.
 
@@ -156,6 +164,9 @@ Record every word once correctly. Then record these error variants:
 | myself | "himself" | incorrect |
 
 ### 2E Nonwords (4 items, 2 spares)
+
+Since config 1.16.0 three nonwords are served, zib, shup and fimpa (1 of 3 right passes); lumfin
+is a spare.
 
 Pronounce as the respelling shows. Score only through the phone branch.
 

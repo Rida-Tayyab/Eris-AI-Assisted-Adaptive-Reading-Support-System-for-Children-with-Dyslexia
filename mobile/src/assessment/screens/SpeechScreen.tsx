@@ -1,13 +1,13 @@
-// Listen and say (1A, 1D, 2A-2E and the practice word). The item is read out and, as soon as the
-// app is quiet, the server is asked to listen; the child presses nothing. What is shown never
-// depends on what the child said.
+// Look and say (1A-1D, 2A-2E and the practice word). The item is read out and, as soon as the app
+// is quiet, the server is asked to listen; the child presses nothing. What is shown never depends
+// on what the child said.
 import { View } from 'react-native';
 
 import { ITEM_MIC_OPEN_S } from '../../api/limits';
 import { AppText, FriendlyPopup, ListeningIndicator, ThinkingIndicator } from '../../components';
 import { strings } from '../../strings';
 import { ItemFrame, type ItemScreenProps, promptOf } from './ItemFrame';
-import { Card } from './parts';
+import { Card, LetterTiles } from './parts';
 import { useListenFlow } from './useListenFlow';
 
 /** By now the microphone has closed, so a call still open means the answer is being worked on. */
@@ -17,8 +17,8 @@ export const THINKING_AFTER_MS = (ITEM_MIC_OPEN_S + 1) * 1000;
 const STATUS_HEIGHT = 344;
 
 export function SpeechScreen({ step, busy, notHeard, stored, actions }: ItemScreenProps) {
-  // 1A has none of these: its sounds are only played (prompt.audio), never shown.
-  const { instruction, word, nonword, grapheme } = promptOf(step);
+  // 1A shows its sounds as letter tiles (`sounds`) and the child says the whole word.
+  const { instruction, word, nonword, grapheme, sounds } = promptOf(step);
   const shown = word ?? nonword ?? grapheme;
   const cue = nonword ? strings.assessment.nonword : undefined;
 
@@ -40,6 +40,11 @@ export function SpeechScreen({ step, busy, notHeard, stored, actions }: ItemScre
       replay={!busy && !stored}
       onRead={actions.listen}
     >
+      {sounds?.length && !shown ? (
+        <Card>
+          <LetterTiles sounds={sounds} />
+        </Card>
+      ) : null}
       {shown ? (
         <Card>
           {cue ? (
