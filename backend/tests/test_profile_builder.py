@@ -282,7 +282,8 @@ SESSIONS = {
         [],
     ),
     "developing_reader": (
-        {**S1_PASS, **S2_PASS, "S3": [passage("passage-4a", 80, 100, wpm=70)]},
+        # 40% is below the story pass mark (config 1.14.0: 60% passes) and its borderline band.
+        {**S1_PASS, **S2_PASS, "S3": [passage("passage-4a", 40, 100, wpm=70)]},
         passage_events("passage-4a", phonological_substitution=8, omission=6, hesitation=2),
     ),
     # Close to the blueprint's worked example: accurate (60/62, outside the check-again zone)

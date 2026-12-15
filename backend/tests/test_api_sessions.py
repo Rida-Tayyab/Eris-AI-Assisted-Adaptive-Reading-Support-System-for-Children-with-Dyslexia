@@ -135,12 +135,12 @@ def test_progress_counts_items_in_the_stage(api, child):
 
 
 def test_a_borderline_stage1_takes_the_lower_level_without_extra_items(api, child):
-    # 7 of 10 (70%) is inside the band around the 70% pass mark.
+    # 5 of 10 (50%) is inside the band around the 50% pass mark (config 1.14.0).
     out = sim.run_session(api, child, sim.SCENARIOS["borderline"])
     stage1_items = [s for s in out["steps"] if s["kind"] == "item" and s["item"]["stage_no"] == 1]
     assert len(stage1_items) == 10  # exactly the planned items, nothing extra
     s1 = out["result"]["skill_profile"]["stage_outcomes"]["s1"]
-    assert (s1["outcome"], s1["score"], s1["extra_items_used"]) == ("fail", 0.7, False)
+    assert (s1["outcome"], s1["score"], s1["extra_items_used"]) == ("fail", 0.5, False)
     d = out["result"]["decision"]
     assert (d["reading_profile"], d["borderline_decision"]) == ("emerging_decoder", True)
     assert out["result"]["learner_profile"]["borderline_decision"] is True
@@ -767,9 +767,9 @@ def test_a_question_sharing_an_items_id_does_not_change_its_target(seeded, api, 
     """Items and questions number their ids apart. Give a question of the passage the child
     reads the same id as the 1C item it gets wrong: the wrong answer must keep the item's
     target (its letters)."""
-    # The first 1C item comes after the mic check, practice, 1A (2) and 1B (2).
+    # The first 1C item comes straight after the mic check and the practice word.
     script = {**sim.SCENARIOS["independent_good"], "1C": "wcc"}  # 9 of 10: Stage 1 passes
-    out = sim.run_session(api, child, script, stop_after=6, finish=False)
+    out = sim.run_session(api, child, script, stop_after=2, finish=False)
     first_1c = out["steps"][-1]["item"]
     assert first_1c["task_code"] == "1C"
     with seeded.begin() as conn:
