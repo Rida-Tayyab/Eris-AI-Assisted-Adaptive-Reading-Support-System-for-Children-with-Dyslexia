@@ -29,7 +29,7 @@ Replace the placeholder file. An item screen gets `ItemScreenProps` (`screens/It
 - `busy`: a call is open.
 - `notHeard`: goes up when nothing was heard. Nothing was stored; show the popup and send again.
 
-## Tap and say-aloud items (FE-8)
+## Say-aloud items (FE-8)
 
 Follows the assessment flow chart. A screen is chosen by `response_type`, so the backend decides:
 
@@ -37,7 +37,6 @@ Follows the assessment flow chart. A screen is chosen by `response_type`, so the
 | --- | --- | --- |
 | 1B | says the sounds of the word shown (`prompt.word`) | speech |
 | 1C | says the sound of the letters shown (`prompt.grapheme`) | speech |
-| 1E | hears the letter, taps one of b, d, p, q (2 x 2 grid) | tap |
 
 The backend serves 1B and 1C as speech items from config 1.12.0 (ASM-14): 1B sends `prompt.word`
 and `prompt.picture` with a spoken cue naming the word, and 1C sends `prompt.grapheme` with no

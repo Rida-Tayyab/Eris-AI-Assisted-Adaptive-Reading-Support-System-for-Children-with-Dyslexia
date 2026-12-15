@@ -1,5 +1,5 @@
-// The tapped items (FE-8): each screen shows the options it was sent, sends the right
-// chosen_option, then shows the next item. And the two items said aloud (1B, 1C).
+// A tapped item shows the options it was sent, sends the right chosen_option, then shows the next
+// item. And the two Stage 1 items said aloud (1B, 1C). No Stage 1 item is tapped any more.
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import * as Speech from 'expo-speech';
 import { StyleSheet } from 'react-native';
@@ -7,7 +7,7 @@ import { StyleSheet } from 'react-native';
 import type { Step } from '../src/api/client';
 import { Assessment } from '../src/assessment/Assessment';
 import { GREAT_PAUSE_MS } from '../src/assessment/screens/useListenFlow';
-import { minimumSize, touchTarget } from '../src/theme/tokens';
+import { minimumSize } from '../src/theme/tokens';
 
 jest.mock('expo-speech', () => ({ speak: jest.fn(), stop: jest.fn() }));
 
@@ -45,7 +45,7 @@ function itemStep(
   return { session_id: 5, kind: 'item', item, progress: null };
 }
 
-const NEXT = itemStep(99, '1E', { instruction: 'The next one.' }, ['p', 'q']);
+const NEXT = itemStep(99, 'TAP', { instruction: 'The next one.' }, ['p', 'q']);
 
 /** Starts an assessment on `step`; an answer is followed by NEXT. */
 async function open(step: Step, screenName = 'tap') {
@@ -85,29 +85,10 @@ async function pickAndExpectNext(option: string, item_id: number) {
   expect(sent).toEqual([{ item_id, target: 'item', attempt_no: 1, chosen_option: option }]);
 }
 
-test('1E shows b, d, p, q as a 2 x 2 grid of big letters and sends the tapped one', async () => {
-  const prompt = { instruction: 'Tap the letter you hear.', audio: { tts_text: 'Tap the letter bee.' } };
-  await open(itemStep(8, '1E', prompt, ['b', 'd', 'p', 'q']));
-
-  expectBigTiles(['b', 'd', 'p', 'q']);
-  const grid = styleOf(screen.getByRole('button', { name: 'b' }).parent!);
-  expect(grid.maxWidth).toBe(2 * touchTarget.tile + grid.gap);
-
-  await pickAndExpectNext('d', 8);
-});
-
-test('1B (a number today) shows the word and number tiles, and sends the number', async () => {
-  await open(itemStep(4, '1B', { instruction: 'How many sounds?', word: 'cat' }, null));
+test('a tapped item shows its options as big tiles and sends the tapped one', async () => {
+  await open(itemStep(7, 'TAP', { instruction: 'Tap one.', word: 'cat' }, ['sh', 'ch', 'th']));
 
   expect(screen.getByText('cat')).toBeTruthy();
-  expectBigTiles(['1', '2', '3', '4', '5']);
-
-  await pickAndExpectNext('3', 4);
-});
-
-test('1C (the letters today) shows the options as letter tiles and sends the tapped one', async () => {
-  await open(itemStep(7, '1C', { audio: { tts_text: 'shh' } }, ['sh', 'ch', 'th']));
-
   expectBigTiles(['sh', 'ch', 'th']);
 
   await pickAndExpectNext('sh', 7);
