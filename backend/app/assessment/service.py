@@ -8,7 +8,8 @@ bank, or, at the end, store the profiles that `build_profiles` returns. A restar
 session, because nothing lives in memory between calls.
 
 Stage 1 starts with the preamble from config (stage1.preamble: mic check, then the practice
-item). Those answers are stored but never enter a score. Every answer is scored (correct or
+item; with stage1.practice_before_task the practice item waits until that task's first item is
+next). Those answers are stored but never enter a score. Every answer is scored (correct or
 wrong): no answer counts as wrong with reason no_response, and no item is ever offered again.
 A stage with no speech in any spoken answer is a technical problem: the state machine ends the
 session as insufficient_data and the learner profile is left unchanged.
@@ -59,7 +60,6 @@ from app.assessment.scoring import (
     score_tap_response,
     to_item_response_row,
 )
-from app.assessment.sound_clips import clip_url
 from app.assessment.state_machine import (
     STAGES,
     AssessmentState,
@@ -71,6 +71,7 @@ from app.assessment.state_machine import (
     StageResult,
     StopReason,
     next_action,
+    per_level,
 )
 from app.config import get_config
 from app.db.enums import ErrorType, EvidenceLevel, ResponseStatus, StageOutcome
@@ -99,14 +100,15 @@ _STAGE2_POOLS = {"ladder": "ladder", "nonword": "nonword"}
 
 ITEM, PASSAGE, QUESTION = "item", "passage", "question"
 MIC_CHECK = "mic_check"  # the preamble pool of the mic check item
+PRACTICE = "practice"  # the preamble pool of the practice word
 
 # Prompt fields a client may show. Anything else in prompt_json is never sent. 1C's `grapheme` is
 # the letters the child sees and says the sound of (the item's answer, shown on purpose: the
 # answer is the sound, judged by the phone model). Spoken cues go under prompt["audio"]: they are
 # played, never displayed. A 1B item's `sounds` stay in expected_json: they are its answer. A 1A
-# item's `sounds` are played from recordings: prompt["audio"]["clips"] lists their URLs, in order
-# (app/assessment/sound_clips.py). A 2E nonword's `say_like` ("rhymes with rib") stays in the
-# content and is not sent: it would tell the child how to read the made-up word.
+# item's `sounds` are shown as letter tiles (config 1.15.0); no sound clips are sent, so nothing
+# is played. A 2E nonword's `say_like` ("rhymes with rib") stays in the content and is not sent:
+# it would tell the child how to read the made-up word.
 PROMPT_FIELDS = ("instruction", "word", "nonword", "grapheme", "sounds", "picture")
 AUDIO_FIELDS = ("tts_text",)
 
@@ -557,8 +559,6 @@ def _item_payload(item: Item) -> tuple[str, dict[str, Any], list[Any] | None]:
     p = item.prompt_json or {}
     prompt: dict[str, Any] = {k: p[k] for k in PROMPT_FIELDS if k in p}
     audio = {k: p[k] for k in AUDIO_FIELDS if k in p}
-    if p.get("sounds"):
-        audio["clips"] = [clip_url(s) for s in p["sounds"]]
     if audio:
         prompt["audio"] = audio
     return p.get("response_type", "speech"), prompt, p.get("options")
@@ -659,7 +659,8 @@ def _planned(stage: int, cfg: Mapping[str, Any]) -> int:
         return sum(cfg["stage1"]["item_counts"].values())
     if stage == 2:
         c = cfg["stage2"]
-        return len(c["levels"]) * c["words_per_level"] + c["nonword_items"]
+        ladder = sum(per_level(c["words_per_level"], level) for level in c["levels"])
+        return ladder + c["nonword_items"]
     if stage == 3:
         return cfg["stage3"]["passages_per_attempt"]
     if stage == 5:
@@ -686,9 +687,20 @@ def _step_for(loaded: _Loaded, served: ServedItem) -> Step:
     return Step(kind, served, _progress(loaded, served, False))
 
 
+def _practice_due(loaded: _Loaded) -> bool:
+    """The practice word comes before the Stage 1 items, or, with stage1.practice_before_task,
+    just before that task's first item (1D: the practice word is a 1D word)."""
+    before = loaded.cfg["stage1"].get("practice_before_task")
+    if not before:
+        return True
+    action = next_action(_state(loaded), loaded.cfg)
+    return isinstance(action, ServeItems) and action.task_code == before
+
+
 def _preamble_step(db: Session, loaded: _Loaded) -> Step | None:
-    """Mic check, then the practice item, before the Stage 1 items. Each is served once. After
-    a silent mic check nothing more is served here: the state machine ends the session."""
+    """Mic check, then the practice item, before the Stage 1 items (the practice item may wait
+    for its task, see _practice_due). Each is served once. After a silent mic check nothing
+    more is served here: the state machine ends the session."""
     run = loaded.open_run(1)
     # Only the first Stage 1 run has a preamble (older sessions may hold a repeated run).
     if run is None or run.id != loaded.runs_of(1)[0].id:
@@ -700,6 +712,8 @@ def _preamble_step(db: Session, loaded: _Loaded) -> Step | None:
     for pool in loaded.cfg["stage1"]["preamble"]:
         if pool in done:
             continue
+        if pool == PRACTICE and not _practice_due(loaded):
+            return None
         item = db.scalars(
             select(Item).where(Item.active.is_(True), Item.pool == pool).order_by(Item.seed_key)
         ).first()

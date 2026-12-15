@@ -188,6 +188,11 @@ def _frac(value: float | int | str) -> Fraction:
     return Fraction(str(value))
 
 
+def per_level(value: int | Mapping[str, int], level: int) -> int:
+    """A Stage 2 count given once for every level (3) or level by level ({"1": 1, "4": 2})."""
+    return int(value[str(level)]) if isinstance(value, Mapping) else int(value)
+
+
 def check_config(cfg: Mapping[str, Any]) -> None:
     """Reject settings this machine does not implement, instead of silently ignoring them."""
     if cfg["borderline"]["resolve_by"] != LOWER_LEVEL:
@@ -306,10 +311,10 @@ def _walk_ladder(state: AssessmentState, c: Mapping[str, Any]) -> _Ladder:
     for level in c["levels"]:
         task = c["level_task"][str(level)]
         words = state.results_for(STAGE_2, task)
-        if len(words) < c["words_per_level"]:
-            missing = c["words_per_level"] - len(words)
-            return _Ladder(highest, None, ServeItems(task, missing, level))
-        if summarize(words).n_correct < c["level_pass_min_correct"]:
+        wanted = per_level(c["words_per_level"], level)
+        if len(words) < wanted:
+            return _Ladder(highest, None, ServeItems(task, wanted - len(words), level))
+        if summarize(words).n_correct < per_level(c["level_pass_min_correct"], level):
             return _Ladder(highest, level, None)
         highest = level
     return _Ladder(highest, None, None)

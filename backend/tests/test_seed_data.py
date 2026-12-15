@@ -8,6 +8,7 @@ from collections import Counter
 
 import pytest
 
+from app.assessment.state_machine import per_level
 from app.config import load_config
 from app.seed.validate import (
     HOMOPHONES,
@@ -67,7 +68,7 @@ def test_stage2_counts_per_level_match_the_config(items, config):
     s2 = config["stage2"]
     for level, task in level_tasks(config).items():
         pool = Counter(i["pool"] for i in items if i["task_code"] == task and i["level"] == level)
-        assert pool["ladder"] == s2["words_per_level"], f"level {level}"
+        assert pool["ladder"] == per_level(s2["words_per_level"], level), f"level {level}"
     nonwords = Counter(i["pool"] for i in items if i["task_code"] == nonword_task(config))
     assert nonwords["nonword"] == s2["nonword_items"]
 
@@ -140,10 +141,12 @@ def test_there_is_no_tapped_letter_task(items, config):
     assert set(config["stage1"]["task_response_type"].values()) == {"speech"}
 
 
-def test_audio_prompts_are_kept_in_prompt_json(items):
+def test_served_1a_items_show_their_sounds_and_play_nothing(items):
+    """1A shows its sounds as letter tiles (config 1.15.0): no spoken cue to play."""
     for item in items:
-        if item["task_code"] == "1A":
-            assert item["prompt_json"].get("tts_text") or item["prompt_json"].get("audio_file")
+        if item["task_code"] == "1A" and item["pool"] == "core":
+            assert item["prompt_json"]["sounds"]
+            assert "tts_text" not in item["prompt_json"], item["seed_key"]
 
 
 def test_no_diagnostic_wording_in_any_text(items, passages):
@@ -207,7 +210,7 @@ def _a_tapped_letter_item_comes_back(items, passages):
 
 
 def _missing_audio(items, passages):
-    del next(i for i in items if i["seed_key"] == "1A_01")["prompt_json"]["tts_text"]
+    del next(i for i in items if i["seed_key"] == "MIC_01")["prompt_json"]["tts_text"]
 
 
 def _two_questions_of_one_kind(items, passages):

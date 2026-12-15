@@ -73,7 +73,7 @@ def _rows_for(seeded, sid: int, item: dict) -> list[dict]:
 
 
 def test_heard_is_stored(seeded, api, child):
-    sid, item = _at(api, child, "1C", 2)  # after the mic check and the practice word
+    sid, item = _at(api, child, "1C", 1)  # after the mic check (the practice word comes before 1D)
     reply = _listen(api, sid, item, "c")
     assert reply["status"] == "stored" and reply["duplicate"] is False
     assert reply["next"]["item"]["task_code"] == "1C"  # the second letter-sound item
@@ -86,7 +86,7 @@ def test_heard_is_stored(seeded, api, child):
 
 
 def test_move_closer_then_heard_is_stored_once_and_correct(seeded, api, child):
-    sid, item = _at(api, child, "1C", 2)
+    sid, item = _at(api, child, "1C", 1)
     first = _listen(api, sid, item, "n")
     assert first == {"status": "move_closer", "response_id": None, "duplicate": False,
                      "next": None}
@@ -100,7 +100,7 @@ def test_move_closer_then_heard_is_stored_once_and_correct(seeded, api, child):
 
 
 def test_move_closer_then_silence_is_stored_as_no_response(seeded, api, child):
-    sid, item = _at(api, child, "1C", 2)
+    sid, item = _at(api, child, "1C", 1)
     assert _listen(api, sid, item, "n")["status"] == "move_closer"
     reply = _listen(api, sid, item, "n")
     assert reply["status"] == "stored" and reply["next"]["item"]["item_id"] != item["item_id"]
@@ -110,7 +110,7 @@ def test_move_closer_then_silence_is_stored_as_no_response(seeded, api, child):
 
 
 def test_move_closer_is_remembered_per_served_item(seeded, api, child):
-    sid, item = _at(api, child, "1C", 2)
+    sid, item = _at(api, child, "1C", 1)
     assert _listen(api, sid, item, "n")["status"] == "move_closer"
     session = _rows(seeded, "SELECT listen_state_json FROM assessment_sessions WHERE id = :s",
                     s=sid)[0]
@@ -122,7 +122,7 @@ def test_move_closer_is_remembered_per_served_item(seeded, api, child):
 
 
 def test_the_passage_is_read_once_through_listen(seeded, api, child):
-    answered = 2 + 10 + 16  # mic check, practice, Stage 1, Stage 2
+    answered = 2 + 10 + 7  # mic check, practice, Stage 1, Stage 2 (5 ladder words, 2 nonwords)
     sid, item = _at(api, child, "S3", answered)
     reply = _listen(api, sid, item, sim.GOOD_READ)
     assert reply["status"] == "stored"
@@ -132,7 +132,7 @@ def test_the_passage_is_read_once_through_listen(seeded, api, child):
 
 
 def test_a_resend_after_it_was_stored_does_not_listen_again(seeded, api, child):
-    sid, item = _at(api, child, "1C", 2)
+    sid, item = _at(api, child, "1C", 1)
     first = _listen(api, sid, item, "c")
     calls = len(api.speech.calls)
     again = _listen(api, sid, item)  # nothing queued: the worker must not be asked
@@ -144,7 +144,7 @@ def test_no_next_item_after_a_stored_answer_is_409_and_the_answer_is_kept(seeded
                                                                             monkeypatch):
     from app.assessment import service
 
-    sid, item = _at(api, child, "1C", 2)
+    sid, item = _at(api, child, "1C", 1)
 
     def exhausted(db, session_id):
         raise service.ContentExhausted("The content bank has no unused 1A item.", pool="1A")
@@ -175,10 +175,11 @@ def test_stage1_is_not_served_before_a_passed_mic_check(seeded, api, child):
     got = api.post(f"/sessions/{sid}/listen", json={"item_id": step["item"]["item_id"] + 1,
                                                     "target": "item"})
     assert got.status_code == 409 and got.json()["detail"]["code"] == "item_not_served"
-    # Passed: Stage 1 starts with the practice word.
+    # Passed: Stage 1 starts (with 1C; the practice word waits for 1D).
     api.speech.queue.append("c")
     passed = api.post(f"/sessions/{sid}/mic-check").json()
-    assert passed["status"] == "passed" and passed["next"]["kind"] == "practice"
+    assert passed["status"] == "passed" and passed["next"]["kind"] == "item"
+    assert passed["next"]["item"]["task_code"] == "1C"
     (row,) = _item_rows(seeded, sid)
     assert row["correct"] is True and row["events_json"]["mic_check"] == "passed"
 
@@ -196,7 +197,7 @@ def test_a_mic_check_asked_again_after_it_passed_does_not_listen(api, child):
     assert api.post(f"/sessions/{sid}/mic-check").json()["status"] == "passed"
     calls = len(api.speech.calls)
     again = api.post(f"/sessions/{sid}/mic-check").json()
-    assert again["status"] == "passed" and again["next"]["kind"] == "practice"
+    assert again["status"] == "passed" and again["next"]["kind"] == "item"
     assert len(api.speech.calls) == calls
 
 
@@ -204,7 +205,7 @@ def test_a_mic_check_asked_again_after_it_passed_does_not_listen(api, child):
 
 
 def test_listen_refuses_a_tapped_item(seeded, api, child):
-    sid, item = _at(api, child, "S5", 29)  # a question: the first tapped step
+    sid, item = _at(api, child, "S5", 20)  # a question: the first tapped step
     got = api.post(f"/sessions/{sid}/listen", json={"item_id": item["item_id"],
                                                     "target": item["target"]})
     assert got.status_code == 422 and got.json()["detail"]["code"] == "not_a_speech_item"
@@ -212,7 +213,7 @@ def test_listen_refuses_a_tapped_item(seeded, api, child):
 
 
 def test_a_spoken_item_sent_to_responses_is_refused(seeded, api, child):
-    sid, item = _at(api, child, "1C", 2)
+    sid, item = _at(api, child, "1C", 1)
     got = api.post(f"/sessions/{sid}/responses",
                    json={"item_id": item["item_id"], "target": "item"})
     assert got.status_code == 422 and got.json()["detail"]["code"] == "not_a_speech_item"
@@ -247,7 +248,7 @@ def test_no_worker_is_503_and_nothing_is_stored(seeded, child, speech):
 
 
 def test_a_worker_down_mid_session_stores_nothing_and_forgets_nothing(seeded, api, child):
-    sid, item = _at(api, child, "1C", 2)
+    sid, item = _at(api, child, "1C", 1)
     assert _listen(api, sid, item, "n")["status"] == "move_closer"
     api.speech.queue.append(AsrUnavailable("connection refused"))
     got = api.post(f"/sessions/{sid}/listen", json={"item_id": item["item_id"],
@@ -259,7 +260,7 @@ def test_a_worker_down_mid_session_stores_nothing_and_forgets_nothing(seeded, ap
 
 
 def test_a_busy_microphone_is_409(seeded, api, child):
-    sid, item = _at(api, child, "1C", 2)
+    sid, item = _at(api, child, "1C", 1)
     api.speech.queue.append(AsrMicBusy("recording"))
     got = api.post(f"/sessions/{sid}/listen", json={"item_id": item["item_id"],
                                                     "target": "item"})
@@ -270,7 +271,7 @@ def test_a_busy_microphone_is_409(seeded, api, child):
 @pytest.mark.parametrize("raw", [{"heard": "yes"}, {"heard": True, "task_result": {}}],
                          ids=["not_an_answer", "no_models"])
 def test_an_answer_the_converter_cannot_use_is_502(seeded, api, child, raw):
-    sid, item = _at(api, child, "1C", 2)
+    sid, item = _at(api, child, "1C", 1)
     api.speech.queue.append({"raw": raw})
     got = api.post(f"/sessions/{sid}/listen", json={"item_id": item["item_id"],
                                                     "target": "item"})
@@ -317,5 +318,5 @@ def test_a_whole_session_with_the_fake_worker_server(seeded, child, fake_worker_
     calls = [c[0] for c in engine.calls]
     assert calls.count("administer_connected_text") == 1
     assert "administer_fluency" not in calls
-    # practice + 1C x3 + 1A x2 + 1B x2 + 1D x3 + ladder 12 + nonwords 4 + passage
-    assert len(calls) == 1 + 2 + 2 + 3 + 3 + 12 + 4 + 1
+    # 1C x3 + 1A x2 + 1B x2 + practice + 1D x3 + ladder 5 + nonwords 2 + passage
+    assert len(calls) == 3 + 2 + 2 + 1 + 3 + 5 + 2 + 1

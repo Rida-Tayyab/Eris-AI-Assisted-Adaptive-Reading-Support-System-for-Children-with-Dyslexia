@@ -30,6 +30,8 @@ export type Prompt = {
   nonword?: string;
   /** The letters whose sound the child says (1C). */
   grapheme?: string;
+  /** A word's sounds, shown one per tile (1A); the child says the whole word. */
+  sounds?: string[];
   title?: string;
   text?: string;
   /** A picture for the passage, if it has one: a path on the backend. */

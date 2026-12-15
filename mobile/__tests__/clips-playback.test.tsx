@@ -1,5 +1,6 @@
-// 1A on a platform that plays clips: the recorded sounds are played after the instruction instead
-// of the voice reading tts_text, and the microphone opens only after the last clip.
+// 1A: with clips (a platform that plays them), the recorded sounds are played after the instruction
+// and the microphone opens only after the last clip. With letter tiles (config 1.15.0) nothing
+// is played.
 import { act, render, screen } from '@testing-library/react-native';
 import * as Speech from 'expo-speech';
 
@@ -117,5 +118,33 @@ test('1A: only the instruction is read, the clips are played, then the app liste
 
   await finishClips();
   await act(() => jest.advanceTimersByTimeAsync(0));
+  expect(listens()).toBe(1);
+});
+
+test('1A with letter tiles: the sounds are shown, nothing is played, then it listens', async () => {
+  const instruction = 'Look at the sounds. Then say the word.';
+  const step = {
+    ...FAKE_STEPS[1],
+    kind: 'item',
+    item: {
+      ...FAKE_STEPS[1].item,
+      task_code: '1A',
+      prompt: { instruction, sounds: ['m', 'a', 'n'] },
+    },
+  };
+  api.mockImplementationOnce(
+    async () => ({ ok: true, status: 201, json: async () => ({ step }) }) as Response,
+  );
+  await render(<Assessment childId={1} />);
+  expect(await screen.findByTestId('screen-speech')).toBeTruthy();
+
+  const tiles = screen.getAllByTestId('letter-tile');
+  expect(tiles).toHaveLength(3);
+  for (const sound of ['m', 'a', 'n']) expect(screen.getByText(sound)).toBeTruthy();
+  expect(speak.mock.calls.at(-1)![0]).toBe(instruction); // the sounds are not read out
+
+  await finishWords();
+  await act(() => jest.advanceTimersByTimeAsync(0));
+  expect(play).not.toHaveBeenCalled();
   expect(listens()).toBe(1);
 });

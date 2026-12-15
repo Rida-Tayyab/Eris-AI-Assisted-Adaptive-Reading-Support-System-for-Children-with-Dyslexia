@@ -204,14 +204,14 @@ def test_seed_keys_must_be_unique_in_the_database(db, seed):
     with pytest.raises(IntegrityError), db.begin() as conn:
         conn.execute(text(
             "INSERT INTO items (seed_key, stage_no, task_code, pool, prompt_json, expected_json) "
-            "VALUES ('1A_01', 1, '1A', 'core', CAST('{}' AS jsonb), CAST('{}' AS jsonb))"
+            "VALUES ('1A_05', 1, '1A', 'core', CAST('{}' AS jsonb), CAST('{}' AS jsonb))"
         ))
 
 
 def test_seeded_items_work_with_the_response_tables(db, seed):
     items, passages = seed
     load_seed(db, items, passages)
-    assert _record_response(db, "1A_01") > 0
+    assert _record_response(db, "1A_05") > 0
 
 
 def test_an_empty_seed_is_refused(db, seed):
@@ -219,7 +219,7 @@ def test_an_empty_seed_is_refused(db, seed):
     load_seed(db, items, passages)
     with pytest.raises(ValueError):
         load_seed(db, [], passages)
-    assert _active(db, "items", "1A_01") is True
+    assert _active(db, "items", "1A_05") is True
 
 
 # --- Removed content is retired, never deleted ------------------------------------------------

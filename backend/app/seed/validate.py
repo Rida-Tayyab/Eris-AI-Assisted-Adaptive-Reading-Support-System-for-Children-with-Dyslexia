@@ -15,7 +15,7 @@ from typing import Any
 
 from eris.letter_sounds import LETTER_SOUNDS
 
-from app.assessment.sound_clips import missing_clips
+from app.assessment.state_machine import per_level
 
 DATA_DIR = Path(__file__).resolve().parent / "content"
 
@@ -48,7 +48,7 @@ DIAGNOSTIC_WORDS = re.compile(
 SHOWN_FIELDS = ("word", "nonword", "grapheme", "spoken_letter", "sounds")
 
 # Task codes whose prompts must carry an audio reference (text-to-speech text or a file name).
-AUDIO_TASKS = {"MIC", "1A"}
+AUDIO_TASKS = {"MIC"}
 
 
 def load_seed_data(data_dir: Path = DATA_DIR) -> tuple[list[dict], list[dict]]:
@@ -124,9 +124,10 @@ def _check_item_counts(items, config) -> list[str]:
     for level, task in level_tasks(config).items():
         ladder = sum(1 for i in items if i["task_code"] == task and i["level"] == level
                      and i["pool"] == "ladder")
-        if ladder != s2["words_per_level"]:
+        wanted = per_level(s2["words_per_level"], level)
+        if ladder != wanted:
             problems.append(f"Level {level} ({task}): {ladder} ladder words, "
-                            f"config wants {s2['words_per_level']}")
+                            f"config wants {wanted}")
     nw = nonword_task(config)
     nonwords = by_task_pool[(nw, "nonword")]
     if nonwords != s2["nonword_items"]:
@@ -154,14 +155,9 @@ def _check_item_fields(items, config) -> list[str]:
                             f"match config ({response_types[task]!r})")
         if task in AUDIO_TASKS and not (prompt.get("tts_text") or prompt.get("audio_file")):
             problems.append(f"item {key}: {task} needs tts_text or audio_file in prompt_json")
-        if task == "1A":  # the child hears the sounds, played from recordings, and says the word
+        if task == "1A":  # the sounds are shown as letter tiles; the child says the word
             if not prompt.get("sounds"):
-                problems.append(f"item {key}: 1A needs the sounds it plays (prompt sounds)")
-            # Only served items need their recordings: "reserve" items are never served (ASM-3).
-            served = item.get("pool") != "reserve"
-            for sound in missing_clips(prompt.get("sounds") or []) if served else []:
-                problems.append(f"item {key}: no recording for sound {sound!r} "
-                                f"(backend/app/seed/content/sounds/{sound}.wav)")
+                problems.append(f"item {key}: 1A needs the sounds it shows (prompt sounds)")
         if "answer" not in expected:
             problems.append(f"item {key}: expected_json has no answer")
         if prompt.get("response_type") == "speech":

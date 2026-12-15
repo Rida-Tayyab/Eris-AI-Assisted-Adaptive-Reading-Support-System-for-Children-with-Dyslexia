@@ -39,6 +39,12 @@ BASE = load_config()
 BASE["stage1"]["pass_threshold"] = 0.70
 BASE["stage2"]["nonword_pass_threshold"] = 0.50
 BASE["stage3"]["accuracy_pass_threshold"] = 0.90
+# Likewise the reference Stage 2 counts: 3 words per level (2 correct to pass) and 4 nonwords.
+# Config 1.15.0 shortens Stage 2 (see stage2.counts_note); per-level counts have
+# their own tests below.
+BASE["stage2"]["words_per_level"] = 3
+BASE["stage2"]["level_pass_min_correct"] = 2
+BASE["stage2"]["nonword_items"] = 4
 ANSWERS = {
     "c": (ResponseStatus.SCORED, True, None),
     "w": (ResponseStatus.SCORED, False, None),
@@ -571,3 +577,48 @@ def test_old_extra_items_do_not_count():
               for k in range(2)]
     action = next_action(AssessmentState(grade=3, results=tuple(rows + extras)), BASE)
     assert action == StageComplete(1, StageOutcome.PASS, 1.0, False, {})
+
+
+# ----------------------------------------------- Stage 2 counts per level (config 1.15.0)
+
+# The short Stage 2, from the real config: 1 word at levels 1-3, 2 at level 4 (1 correct passes
+# it), 2 nonwords, and 1 nonword right passes.
+SHORT_S2 = {
+    f"stage2.{key}": load_config()["stage2"][key]
+    for key in ("words_per_level", "level_pass_min_correct", "nonword_items",
+                "nonword_pass_threshold")
+}
+
+
+def test_the_config_counts_stage2_level_by_level():
+    assert SHORT_S2 == {
+        "stage2.words_per_level": {"1": 1, "2": 1, "3": 1, "4": 2},
+        "stage2.level_pass_min_correct": {"1": 1, "2": 1, "3": 1, "4": 1},
+        "stage2.nonword_items": 2,
+        "stage2.nonword_pass_threshold": 0.15,
+    }
+
+
+def test_per_level_takes_one_number_or_a_level_by_level_mapping():
+    assert sm.per_level(3, 2) == 3
+    assert sm.per_level({"1": 1, "4": 2}, 4) == 2
+
+
+def test_stage2_serves_each_levels_own_word_count():
+    script = {**S1_PASS, "2A": "c", "2B": "c", "2C": "c", "2D": "wc", "2E": "cw"}
+    r = run(script, make_cfg(SHORT_S2), until_stage=2)
+    served = [(a.task_code, a.count, a.level) for a in r.served if a.task_code[0] == "2"]
+    assert served == [("2A", 1, 1), ("2B", 1, 2), ("2C", 1, 3), ("2D", 2, 4), ("2E", 2, None)]
+    assert r.leftover == {}
+    # Level 4 passes with 1 of its 2 words; 4 of the 5 ladder words are right.
+    done = r.completed(2)
+    assert (done.outcome, done.detail["decoding_level"]) == (StageOutcome.PASS, 4)
+    assert done.score == pytest.approx(4 / 5)
+
+
+def test_a_level_of_one_word_is_failed_by_that_word():
+    script = {**S1_PASS, "2A": "c", "2B": "w"}
+    r = run(script, make_cfg(SHORT_S2), until_stage=2)
+    done = r.completed(2)
+    assert (done.outcome, done.detail["decoding_level"]) == (StageOutcome.FAIL, 1)
+    assert r.leftover == {}

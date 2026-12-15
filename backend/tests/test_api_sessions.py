@@ -112,7 +112,11 @@ def test_full_session_reaches_each_result(api, child, scenario, profile, compreh
     assert result["learner_profile"]["reading_profile"] == profile
     assert result["learner_profile_updated"] is True
     assert result["skill_profile"]["session_id"] == str(out["session_id"])
-    assert out["steps"][0]["kind"] == "mic_check" and out["steps"][1]["kind"] == "practice"
+    # The practice word (a 1D word) comes just before the first 1D item (config 1.15.0).
+    kinds = [s["kind"] if s["kind"] != "item" else s["item"]["task_code"] for s in out["steps"]]
+    assert kinds[:2] == ["mic_check", "1C"]
+    if "1D" in kinds:
+        assert kinds[kinds.index("practice") + 1] == "1D" and kinds.count("practice") == 1
     # The same through GET /result.
     again = api.get(f"/sessions/{out['session_id']}/result").json()
     assert again == result
@@ -160,7 +164,8 @@ def test_every_stage_serves_exactly_its_planned_items(seeded, api, child, scenar
     d = out["result"]["decision"]
     assert per_stage[1] == 10
     if d["stage_reached"] >= 3:
-        assert (per_stage[2], per_stage[3]) == (16, 1)  # 4 levels x 3 words + 4 nonwords
+        # Config 1.15.0: 1 + 1 + 1 + 2 ladder words and 2 nonwords.
+        assert (per_stage[2], per_stage[3]) == (7, 1)
     if d["stage_reached"] == 5:
         assert per_stage[5] == 4
     assert d["assessment_outcome"] in ("completed", "stopped_at_gate")
@@ -308,15 +313,15 @@ def test_error_events_are_counted_once_per_answer(api, child, answers, counted):
 
 
 def test_no_response_to_ladder_words_fails_the_level(api, child):
-    # Level 3: one correct word, two with no response. Both count as wrong: the level fails.
-    script = {**sim.SCENARIOS["stage2_fail"], "2B": "ccc", "2C": "cnn"}
+    # Level 3 (one word, config 1.15.0): no response counts as wrong, so the level fails.
+    script = {**sim.SCENARIOS["stage2_fail"], "2C": "n"}
     result = sim.run_session(api, child, script)["result"]
     d = result["decision"]
     assert (d["reading_profile"], d["decoding_level"], d["failed_stage"]) == (
         "developing_decoder", 2, 2
     )
     level3 = result["skill_profile"]["skills"]["sight_word"]["by_level"]["L3"]
-    assert level3 == {"correct": 1, "attempted": 3, "passed": False}
+    assert level3 == {"correct": 0, "attempted": 1, "passed": False}
     assert result["learner_profile_updated"] is True
 
 
@@ -336,7 +341,9 @@ def _assert_placed_nobody(seeded, result: dict, child: int, stop_reason: str) ->
 def test_a_quiet_mic_check_is_asked_again_and_stage1_waits_for_a_passed_one(seeded, api, child):
     out = sim.run_session(api, child, sim.SCENARIOS["quiet_mic_then_ok"])
     kinds = [s["kind"] for s in out["steps"]]
-    assert kinds[:4] == ["mic_check", "mic_check", "mic_check", "practice"]
+    # Stage 1 starts (1C) only after the passed mic check; the practice word waits for 1D.
+    assert kinds[:4] == ["mic_check", "mic_check", "mic_check", "item"]
+    assert out["steps"][3]["item"]["task_code"] == "1C"
     assert [r["stored"]["status"] for r in out["responses"][:3]] == [
         "too_quiet", "too_quiet", "passed"]
     assert out["result"]["decision"]["reading_profile"] == "emerging_decoder"
@@ -388,8 +395,9 @@ def _pass_mic(api, sid: int) -> dict:
     return got.json()
 
 
-# Answers before the first question: mic check, practice, Stage 1 (10), Stage 2 (16), passage.
-ANSWERS_BEFORE_QUESTIONS = 29
+# Answers before the first question: mic check, practice, Stage 1 (10), Stage 2 (5 ladder words
+# and 2 nonwords, config 1.15.0), passage.
+ANSWERS_BEFORE_QUESTIONS = 20
 
 
 def _first_tap(api, child) -> tuple[int, dict]:
@@ -647,8 +655,8 @@ def test_stored_rows_for_a_finished_session(seeded, api, child):
         "SELECT r.* FROM item_responses r JOIN stage_runs s ON s.id = r.stage_run_id "
         "WHERE s.session_id = :s"
     ), s=sid)
-    # mic check + practice + 10 Stage 1 + 12 ladder + 4 nonwords + 1 passage + 4 questions
-    assert len(responses) == 33
+    # mic check + practice + 10 Stage 1 + 5 ladder + 2 nonwords + 1 passage + 4 questions
+    assert len(responses) == 24
     assert sum(r["passage_id"] is not None for r in responses) == 1
     assert sum(r["question_id"] is not None for r in responses) == 4
     passage = next(r for r in responses if r["passage_id"] is not None)
@@ -657,7 +665,8 @@ def test_stored_rows_for_a_finished_session(seeded, api, child):
     skill = _rows(seeded, "SELECT * FROM skill_profile_snapshots WHERE session_id = :s", s=sid)
     assert len(skill) == 1
     assert skill[0]["scores_json"] == skill[0]["snapshot_json"]["skills"]
-    assert skill[0]["confidence_json"]["sight_word"] == "high"
+    # 5 ladder words (config 1.15.0) are fewer than high confidence needs.
+    assert skill[0]["confidence_json"]["sight_word"] == "medium"
     error = _rows(seeded, "SELECT * FROM error_profile_snapshots WHERE session_id = :s", s=sid)
     assert len(error) == 1 and error[0]["evidence_level"] == error[0]["snapshot_json"][
         "evidence_level"
@@ -767,9 +776,9 @@ def test_a_question_sharing_an_items_id_does_not_change_its_target(seeded, api, 
     """Items and questions number their ids apart. Give a question of the passage the child
     reads the same id as the 1C item it gets wrong: the wrong answer must keep the item's
     target (its letters)."""
-    # The first 1C item comes straight after the mic check and the practice word.
+    # The first 1C item comes straight after the mic check (the practice word comes before 1D).
     script = {**sim.SCENARIOS["independent_good"], "1C": "wcc"}  # 9 of 10: Stage 1 passes
-    out = sim.run_session(api, child, script, stop_after=2, finish=False)
+    out = sim.run_session(api, child, script, stop_after=1, finish=False)
     first_1c = out["steps"][-1]["item"]
     assert first_1c["task_code"] == "1C"
     with seeded.begin() as conn:

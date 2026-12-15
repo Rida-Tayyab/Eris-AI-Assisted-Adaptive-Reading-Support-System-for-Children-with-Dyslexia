@@ -44,7 +44,7 @@
       }
     },
     {
-      "seed_key": "1A_01",
+      "seed_key": "1A_05",
       "stage_no": 1,
       "task_code": "1A",
       "pool": "core",
@@ -52,13 +52,12 @@
       "active": true,
       "prompt_json": {
         "response_type": "speech",
-        "instruction": "Listen to the sounds. Then say the word.",
+        "instruction": "Look at the sounds. Then say the word.",
         "sounds": [
           "m",
           "a",
           "n"
-        ],
-        "tts_text": "mmm... aah... nnn"
+        ]
       },
       "expected_json": {
         "answer": "man",
@@ -68,7 +67,7 @@
       }
     },
     {
-      "seed_key": "1A_02",
+      "seed_key": "1A_06",
       "stage_no": 1,
       "task_code": "1A",
       "pool": "core",
@@ -76,13 +75,12 @@
       "active": true,
       "prompt_json": {
         "response_type": "speech",
-        "instruction": "Listen to the sounds. Then say the word.",
+        "instruction": "Look at the sounds. Then say the word.",
         "sounds": [
           "s",
           "i",
           "t"
-        ],
-        "tts_text": "sss... ih... t"
+        ]
       },
       "expected_json": {
         "answer": "sit",
@@ -461,7 +459,7 @@
       "seed_key": "2A_02",
       "stage_no": 2,
       "task_code": "2A",
-      "pool": "ladder",
+      "pool": "spare",
       "level": 1,
       "active": true,
       "prompt_json": {
@@ -480,7 +478,7 @@
       "seed_key": "2A_03",
       "stage_no": 2,
       "task_code": "2A",
-      "pool": "ladder",
+      "pool": "spare",
       "level": 1,
       "active": true,
       "prompt_json": {
@@ -537,7 +535,7 @@
       "seed_key": "2B_02",
       "stage_no": 2,
       "task_code": "2B",
-      "pool": "ladder",
+      "pool": "spare",
       "level": 2,
       "active": true,
       "prompt_json": {
@@ -556,7 +554,7 @@
       "seed_key": "2B_03",
       "stage_no": 2,
       "task_code": "2B",
-      "pool": "ladder",
+      "pool": "spare",
       "level": 2,
       "active": true,
       "prompt_json": {
@@ -613,7 +611,7 @@
       "seed_key": "2C_02",
       "stage_no": 2,
       "task_code": "2C",
-      "pool": "ladder",
+      "pool": "spare",
       "level": 3,
       "active": true,
       "prompt_json": {
@@ -632,7 +630,7 @@
       "seed_key": "2C_03",
       "stage_no": 2,
       "task_code": "2C",
-      "pool": "ladder",
+      "pool": "spare",
       "level": 3,
       "active": true,
       "prompt_json": {
@@ -708,7 +706,7 @@
       "seed_key": "2D_03",
       "stage_no": 2,
       "task_code": "2D",
-      "pool": "ladder",
+      "pool": "spare",
       "level": 4,
       "active": true,
       "prompt_json": {
@@ -786,7 +784,7 @@
       "seed_key": "2E_08",
       "stage_no": 2,
       "task_code": "2E",
-      "pool": "nonword",
+      "pool": "spare",
       "level": null,
       "active": true,
       "prompt_json": {
@@ -806,7 +804,7 @@
       "seed_key": "2E_04",
       "stage_no": 2,
       "task_code": "2E",
-      "pool": "nonword",
+      "pool": "spare",
       "level": null,
       "active": true,
       "prompt_json": {

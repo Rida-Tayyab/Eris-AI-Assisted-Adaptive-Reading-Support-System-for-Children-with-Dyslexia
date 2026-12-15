@@ -394,8 +394,8 @@ def test_a_converted_answer_is_stored_and_only_the_six_types_are_counted(seeded,
 
 def test_guessing_without_recogniser_confidence_takes_the_candidate_confidence(seeded, api,
                                                                               child):
-    # 1A comes after the mic check, the practice word and 1C (3 items).
-    first = sim.run_session(api, child, {**sim.SCENARIOS["independent_good"]}, stop_after=5)
+    # 1A comes after the mic check and 1C (3 items); the practice word comes before 1D.
+    first = sim.run_session(api, child, {**sim.SCENARIOS["independent_good"]}, stop_after=4)
     session_id = first["session_id"]
     step = api.get(f"/sessions/{session_id}/next-item").json()
     assert step["item"]["task_code"] == "1A"
