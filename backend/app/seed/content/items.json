@@ -140,7 +140,7 @@
       }
     },
     {
-      "seed_key": "1B_S01",
+      "seed_key": "1B_S05",
       "stage_no": 1,
       "task_code": "1B",
       "pool": "core",
@@ -149,24 +149,24 @@
       "prompt_json": {
         "response_type": "speech",
         "instruction": "Say each sound in this word, one at a time.",
-        "word": "cat",
-        "picture": "cat",
-        "tts_text": "Say each sound in the word cat."
+        "word": "moon",
+        "picture": "moon",
+        "tts_text": "Say each sound in the word moon."
       },
       "expected_json": {
-        "answer": "cat",
+        "answer": "moon",
         "accepted_variants": [
-          "cat"
+          "moon"
         ],
         "sounds": [
-          "k",
-          "a",
-          "t"
+          "m",
+          "oo",
+          "n"
         ]
       }
     },
     {
-      "seed_key": "1B_S02",
+      "seed_key": "1B_S06",
       "stage_no": 1,
       "task_code": "1B",
       "pool": "core",
@@ -175,19 +175,19 @@
       "prompt_json": {
         "response_type": "speech",
         "instruction": "Say each sound in this word, one at a time.",
-        "word": "ship",
-        "picture": "ship",
-        "tts_text": "Say each sound in the word ship."
+        "word": "fish",
+        "picture": "fish",
+        "tts_text": "Say each sound in the word fish."
       },
       "expected_json": {
-        "answer": "ship",
+        "answer": "fish",
         "accepted_variants": [
-          "ship"
+          "fish"
         ],
         "sounds": [
-          "sh",
+          "f",
           "i",
-          "p"
+          "sh"
         ]
       }
     },
@@ -285,7 +285,7 @@
       }
     },
     {
-      "seed_key": "1C_S03",
+      "seed_key": "1C_S06",
       "stage_no": 1,
       "task_code": "1C",
       "pool": "core",
@@ -294,12 +294,12 @@
       "prompt_json": {
         "response_type": "speech",
         "instruction": "What sound does this make? Say it out loud.",
-        "grapheme": "t"
+        "grapheme": "p"
       },
       "expected_json": {
-        "answer": "t",
+        "answer": "p",
         "accepted_variants": [
-          "t"
+          "p"
         ]
       }
     },
@@ -763,7 +763,7 @@
       }
     },
     {
-      "seed_key": "2E_02",
+      "seed_key": "2E_07",
       "stage_no": 2,
       "task_code": "2E",
       "pool": "nonword",
@@ -772,18 +772,18 @@
       "prompt_json": {
         "response_type": "speech",
         "instruction": "Read this made-up word out loud.",
-        "nonword": "mep",
-        "say_like": "rhymes with step"
+        "nonword": "fimpa",
+        "say_like": "fim + pa"
       },
       "expected_json": {
-        "answer": "mep",
+        "answer": "fimpa",
         "accepted_variants": [
-          "mep"
+          "fimpa"
         ]
       }
     },
     {
-      "seed_key": "2E_03",
+      "seed_key": "2E_08",
       "stage_no": 2,
       "task_code": "2E",
       "pool": "nonword",
@@ -792,13 +792,13 @@
       "prompt_json": {
         "response_type": "speech",
         "instruction": "Read this made-up word out loud.",
-        "nonword": "vot",
-        "say_like": "rhymes with hot"
+        "nonword": "lumfin",
+        "say_like": "lum + fin"
       },
       "expected_json": {
-        "answer": "vot",
+        "answer": "lumfin",
         "accepted_variants": [
-          "vot"
+          "lumfin"
         ]
       }
     },

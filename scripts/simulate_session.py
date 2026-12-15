@@ -294,18 +294,19 @@ S2_PASS = {"2A": "ccc", "2B": "ccc", "2C": "ccc", "2D": "ccc", "2E": "cccc"}
 GOOD_READ = passage(98, 100, wpm=90)
 
 SCENARIOS: dict[str, dict] = {
-    # 5 of 10.
-    "stage1_fail": {"1A": "cc", "1B": "cw", "1C": "cww", "1D": "cww"},
+    # 4 of 10: below the Stage 1 pass mark and its borderline band (config 1.14.0: 6 of 10 passes).
+    "stage1_fail": {"1A": "cc", "1B": "cw", "1C": "www", "1D": "cww"},
     "stage2_fail": {**S1_PASS, "2A": "ccc", "2B": "cwc", "2C": "wwc"},
-    "stage3_fail": {**S1_PASS, **S2_PASS, "S3": [passage(80, 100, wpm=70)]},
+    # 40%: below the story pass mark (config 1.14.0: 60% passes) and its borderline band.
+    "stage3_fail": {**S1_PASS, **S2_PASS, "S3": [passage(40, 100, wpm=70)]},
     "stage4_fail": {
         **S1_PASS, **S2_PASS, "S3": [passage(60, 62, wpm=41, pauses=7, long_pause_total_ms=9400)]
     },
     "independent_good": {**S1_PASS, **S2_PASS, "S3": [GOOD_READ], "S5": "cccc"},
     "independent_needs_support": {**S1_PASS, **S2_PASS, "S3": [GOOD_READ], "S5": "ccww"},
-    # 7 of 10 (70%) is inside the band around the 70% pass mark: the lower level is taken, with
-    # borderline_decision, and no extra item is served.
-    "borderline": {"1A": "cc", "1B": "cc", "1C": "ccc", "1D": "www"},
+    # 5 of 10 (50%) is inside the band around the 50% pass mark (config 1.14.0): the lower level
+    # is taken, with borderline_decision, and no extra item is served.
+    "borderline": {"1A": "cc", "1B": "cc", "1C": "cww", "1D": "www"},
     # No response to anything: no speech at all in Stage 1 most likely means the microphone did
     # not work, so the session places nobody (insufficient_data, stop_reason no_speech).
     "no_response": {"1A": "nn", "1B": "nn", "1C": "nnn", "1D": "nnn"},
