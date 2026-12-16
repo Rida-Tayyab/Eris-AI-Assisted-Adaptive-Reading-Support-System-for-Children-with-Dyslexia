@@ -1,14 +1,13 @@
-// What every item screen shares: progress, the practice label, the instruction read aloud when the
-// item appears, and a button to hear it again.
+// What every item screen shares: progress, the practice label and the instruction read aloud when
+// the item appears.
 import { type ReactNode, useEffect } from 'react';
-import { ScrollView, View } from 'react-native';
+import { ScrollView } from 'react-native';
 
 import { API_URL } from '../../api/config';
 import { canPlayClips } from '../../clips';
-import { AppText, ProgressDots, ScreenBackground, SpeakButton } from '../../components';
+import { AppText, ProgressDots, ScreenBackground } from '../../components';
 import { readAloud, whenQuiet } from '../../speech';
 import { strings } from '../../strings';
-import { useTheme } from '../../theme';
 import type { Actions } from '../useAssessment';
 import type { ItemStep } from '../runner';
 
@@ -54,15 +53,14 @@ type Props = {
   instruction?: string;
   /** Read aloud before the instruction. The screen shows it itself. */
   cue?: string;
-  /** False takes "Hear it again" away, for example while the microphone is open. */
-  replay?: boolean;
+  /** A heading above the progress dots. Shown only, not read aloud. */
+  heading?: string;
   /** Called once the item has been read out and the app is quiet. Keep it the same function. */
   onRead?: () => void;
   children: ReactNode;
 };
 
-export function ItemFrame({ step, instruction, cue, replay = true, onRead, children }: Props) {
-  const { touchTarget } = useTheme();
+export function ItemFrame({ step, instruction, cue, heading, onRead, children }: Props) {
   const clips = clipsOf(step);
   // With clips, the sounds are played, not read: tts_text would say them a second time.
   const ttsText = clips.length > 0 ? undefined : promptOf(step).audio?.tts_text;
@@ -90,6 +88,11 @@ export function ItemFrame({ step, instruction, cue, replay = true, onRead, child
           padding: 24,
         }}
       >
+        {heading ? (
+          <AppText variant="title" center accessibilityRole="header">
+            {heading}
+          </AppText>
+        ) : null}
         {step.progress ? <ProgressDots progress={step.progress} /> : null}
         {step.kind === 'practice' ? (
           <AppText variant="title">{strings.assessment.practice}</AppText>
@@ -99,8 +102,6 @@ export function ItemFrame({ step, instruction, cue, replay = true, onRead, child
             {instruction}
           </AppText>
         ) : null}
-        {/* The space stays, so the words below do not jump when the button goes. */}
-        {replay ? <SpeakButton text={spoken} clips={clips} /> : <View style={{ height: touchTarget.speakButton }} />}
         {children}
       </ScrollView>
     </ScreenBackground>

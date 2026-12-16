@@ -90,7 +90,7 @@ test('a whole story, hands-free, from the first sentence to the end', async () =
   expect(screen.getByText(strings.progress.story)).toBeTruthy();
   expect(screen.getByLabelText(`${strings.progress.story}. ${strings.progress.sentenceOf(1, 3)}`)).toBeTruthy();
   expect(screen.getByText(strings.reading.instruction)).toBeTruthy();
-  expect(screen.getByRole('button', { name: strings.speak.replay })).toBeTruthy();
+  expect(screen.queryByRole('button', { name: strings.speak.replay })).toBeNull(); // not offered for now
   expect(speak).toHaveBeenCalledWith(strings.reading.instruction, expect.anything());
   expect(screen.queryByRole('button', { name: strings.reading.start })).toBeNull(); // no buttons
 
@@ -155,24 +155,6 @@ test('nothing on screen says how a sentence was read', async () => {
     expect(shown.length).toBeGreaterThan(3);
     expect(shown.filter((text) => NOT_SAID.test(text))).toEqual([]);
   }
-});
-
-test('the microphone is off while the app speaks ("Hear it again"), then listens afresh', async () => {
-  let finish: (() => void) | undefined;
-  await render(<ReadingSession sessionId={1} />);
-  expect(await screen.findByText(strings.listening)).toBeTruthy();
-  const first = takes.at(-1)!;
-
-  speak.mockImplementationOnce((_text, options) => {
-    finish = options?.onDone;
-  });
-  await fireEvent.press(screen.getByRole('button', { name: strings.speak.replay }));
-  expect(speak).toHaveBeenLastCalledWith(words(1), expect.anything());
-  expect(first.cancelled).toBe(true);
-  const during = takes.length;
-
-  await act(async () => finish!());
-  expect(takes.length).toBe(during + 1); // a fresh take once the app is quiet
 });
 
 test('a reading that could not be used asks gently, and listens again after', async () => {

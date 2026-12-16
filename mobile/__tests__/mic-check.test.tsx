@@ -66,9 +66,11 @@ async function open() {
 test('shows the instruction and reads it aloud', async () => {
   await open();
 
+  expect(screen.getByText(strings.assessment.welcome)).toBeTruthy();
   expect(screen.getByText('Say hello!')).toBeTruthy();
+  // The welcome is only shown: the voice says just the instruction.
   expect(spoken().at(-1)).toBe('Say hello!');
-  expect(screen.getByRole('button', { name: strings.speak.replay })).toBeTruthy();
+  expect(screen.queryByRole('button', { name: strings.speak.replay })).toBeNull(); // not offered for now
 });
 
 test('Start stops the read-aloud, calls the mic check and shows that it is listening', async () => {
@@ -82,8 +84,6 @@ test('Start stops the read-aloud, calls the mic check and shows that it is liste
   expect(calls()).toEqual(['/sessions', '/sessions/1/mic-check']);
   expect(screen.getByLabelText(strings.listening)).toBeTruthy();
   expect(screen.queryByText(start)).toBeNull();
-  // Nothing may talk into the open microphone.
-  expect(screen.queryByRole('button', { name: strings.speak.replay })).toBeNull();
 
   await answer(PASSED);
   expect(screen.queryByLabelText(strings.listening)).toBeNull();

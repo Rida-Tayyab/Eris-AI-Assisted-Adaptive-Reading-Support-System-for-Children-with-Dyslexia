@@ -1,6 +1,5 @@
 // One sentence of the story, hands-free: shown, listened to, then a few kind words. Nothing here
-// says how the sentence was read. A slim bar of controls on top (progress, "Hear it again", the
-// listening state), then the story page as in a picture book: its picture as big as the screen
+// says how the sentence was read. A slim bar on top (progress, the listening state), then the story page as in a picture book: its picture as big as the screen
 // allows, the sentence under it.
 import { useEffect, useState } from 'react';
 import { ScrollView, useWindowDimensions, View } from 'react-native';
@@ -11,7 +10,6 @@ import {
   ListeningIndicator,
   ProgressDots,
   ScreenBackground,
-  SpeakButton,
   ThinkingDots,
 } from '../../components';
 import { strings } from '../../strings';
@@ -92,7 +90,6 @@ export function SentenceScreen({ view, following, onPopupClosed }: Props) {
             kind="story"
             progress={{ stage: 1, item_number: view.number, items_in_stage: view.total }}
           />
-          <SpeakButton text={sentence.text} />
           {phase === 'listening' ? <ListeningIndicator compact active={view.recording} /> : null}
           {phase === 'sending' ? (
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 16 }}>

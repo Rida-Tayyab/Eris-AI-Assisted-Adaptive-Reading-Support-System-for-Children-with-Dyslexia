@@ -113,7 +113,7 @@ Import from `src/components` (barrel file). Each one reads the theme, takes its 
 | `ThinkingIndicator` | Card with Pip, bouncing dots, "Let me think…" | `visible`. No numbers or spinner. |
 | `ThinkingDots` | The bouncing dots alone | Under a wait message that is already on screen. Hidden from screen readers. |
 | `FriendlyPopup` | Pip with a gentle message, in a modal | Reads itself aloud when it opens |
-| `SpeakButton` | Reads `prompt.tts_text` with `expo-speech` | `compact` is the square gradient button |
+| `SpeakButton` | Reads `prompt.tts_text` with `expo-speech` | `compact` is the square gradient button. **Not used on any screen for now** (see Read-aloud). |
 | `Pip` | The mascot | Decoration; hidden from screen readers |
 
 ### ProgressDots and the API
@@ -127,9 +127,9 @@ skip. Long rows wrap. During the practice round screen readers hear only "Part 1
 
 - The screen reads the instruction (`prompt.tts_text`) automatically when an item appears. That is a
   screen's job, not `SpeakButton`'s.
-- **Every item screen has a `SpeakButton`** so the child can hear it again. The exception is while
-  the microphone is open: pass `replay={false}` to `ItemFrame` and call `stopReading()` before the
-  microphone opens, so the app does not hear itself.
+- **No screen has a "Hear it again" button for now.** The `SpeakButton` component is kept, but no
+  screen shows it. If it comes back, it must go away while the microphone is open, and
+  `stopReading()` must run before the microphone opens, so the app does not hear itself.
 - **The microphone opens only when the app is quiet.** `ItemFrame`'s `onRead` says when the item
   has been read out; anything else that waits for the voice uses `whenQuiet` in `src/speech.ts`.
 - `FriendlyPopup` reads its own title and message when it opens.

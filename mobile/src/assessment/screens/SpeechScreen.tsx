@@ -36,8 +36,6 @@ export function SpeechScreen({ step, busy, notHeard, stored, actions }: ItemScre
       step={step}
       instruction={instruction}
       cue={cue}
-      // The app must not talk into the open microphone.
-      replay={!busy && !stored}
       onRead={actions.listen}
     >
       {sounds?.length && !shown ? (

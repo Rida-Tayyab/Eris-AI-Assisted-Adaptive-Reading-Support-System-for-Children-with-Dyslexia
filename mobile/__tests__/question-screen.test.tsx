@@ -31,12 +31,9 @@ test('shows the question, its options as big tiles, and the progress', async () 
   expect(screen.getByLabelText('Part 5. Question 1 of 4')).toBeTruthy();
 });
 
-test('reads the question aloud, and a button reads it again', async () => {
+test('reads the question aloud', async () => {
   await show();
   expect(Speech.speak).toHaveBeenCalledWith(question, expect.anything());
-
-  await fireEvent.press(screen.getByRole('button', { name: strings.speak.replay }));
-  expect(jest.mocked(Speech.speak).mock.calls.length).toBeGreaterThan(1);
 });
 
 test('one tap sends the id of the tapped option', async () => {
@@ -59,8 +56,8 @@ test('while an answer is on its way the tiles do not take another tap', async ()
 test('the story is not shown again, there is no skip, and nothing says if an answer was right', async () => {
   await show();
 
-  // The only buttons are the replay and the answers.
-  expect(screen.getAllByRole('button')).toHaveLength(3);
+  // The only buttons are the answers.
+  expect(screen.getAllByRole('button')).toHaveLength(2);
   expect(screen.queryByText(/story/i)).toBeNull();
   expect(screen.queryByText(/skip/i)).toBeNull();
   expect(screen.queryByText(/correct|wrong|right/i)).toBeNull();

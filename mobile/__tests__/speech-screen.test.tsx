@@ -91,7 +91,7 @@ test('shows the word, reads the instruction, then listens by itself', async () =
   expect(screen.getByText('pan')).toBeTruthy();
   expect(lastSpoken()).toBe('Read this word out loud.');
   expect(screen.queryByText(strings.assessment.start)).toBeNull();
-  expect(replayButton()).toBeTruthy();
+  expect(replayButton()).toBeNull(); // not offered for now
   expect(listens()).toBe(0);
   expect(isListening()).toBe(false);
 
@@ -100,18 +100,7 @@ test('shows the word, reads the instruction, then listens by itself', async () =
 
   expect(listens()).toBe(1);
   expect(isListening()).toBe(true);
-  expect(replayButton()).toBeNull();
   await answer();
-});
-
-test('hearing the instruction again holds the microphone back until that is over', async () => {
-  await openPractice();
-
-  await fireEvent.press(replayButton()!);
-  expect(listens()).toBe(0);
-
-  await finishReading();
-  expect(listens()).toBe(1);
 });
 
 test('a speech engine that never reports back does not leave the child stuck', async () => {

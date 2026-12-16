@@ -26,13 +26,10 @@ const words = FAKE_PASSAGE.sentences
 
 afterEach(() => jest.restoreAllMocks());
 
-test('holding the button on the result page opens the history, which starts empty', async () => {
+test('tapping the button on the result page opens the history, which starts empty', async () => {
   const app = await renderRouter('app', { initialUrl: '/result/2' });
-  const button = await screen.findByRole('button', { name: history.open });
 
-  await fireEvent.press(button); // a tap does nothing
-  expect(app.getPathname()).toBe('/result/2');
-  await fireEvent(button, 'longPress');
+  await fireEvent.press(await screen.findByRole('button', { name: history.open }));
 
   expect(await screen.findByText(history.empty)).toBeTruthy();
   expect(app.getPathname()).toBe('/history/2');

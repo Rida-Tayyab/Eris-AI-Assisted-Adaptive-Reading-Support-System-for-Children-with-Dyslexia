@@ -4,6 +4,7 @@ import { act, fireEvent, renderRouter, screen } from 'expo-router/testing-librar
 
 import * as api from '../src/api/client';
 import { FAKE_CHILDREN } from '../src/api/fake';
+import { SPLASH_MS } from '../src/splash';
 import { strings } from '../src/strings';
 
 jest.mock('../src/api/config', () => ({
@@ -51,12 +52,13 @@ const assessmentStarted = () => screen.findByTestId('screen-mic_check');
 
 afterEach(() => jest.restoreAllMocks());
 
-test('the home screen leads to the list of children', async () => {
+test('the logo page opens the list of children by itself, with no Back button', async () => {
   const app = await renderRouter('app');
 
-  await press(strings.children.choose);
-
-  expect(await screen.findByRole('button', { name: card(newChild) })).toBeTruthy();
+  expect(
+    await screen.findByRole('button', { name: card(newChild) }, { timeout: SPLASH_MS * 3 }),
+  ).toBeTruthy();
+  expect(screen.queryByRole('button', { name: strings.actions.back })).toBeNull();
   expect(screen.getByRole('button', { name: card(assessedChild) })).toBeTruthy();
   expect(app.getPathname()).toBe('/children');
 });
@@ -75,7 +77,7 @@ test('a child with a finished assessment goes to the result screen', async () =>
 
   await press(card(assessedChild));
 
-  expect(await screen.findByText(strings.comingSoon.result)).toBeTruthy();
+  expect(await screen.findByText(strings.result.title)).toBeTruthy();
   expect(app.getPathname()).toBe(`/result/${assessedChild.id}`);
 });
 

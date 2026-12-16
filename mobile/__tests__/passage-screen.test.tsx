@@ -105,7 +105,7 @@ test('shows the title and the story, reads only the instruction, then listens by
   expect(screen.getByText(text)).toBeTruthy();
   expect(lastSpoken()).toBe(readyToRead);
   expect(screen.queryByText(strings.assessment.start)).toBeNull();
-  expect(replayButton()).toBeTruthy();
+  expect(replayButton()).toBeNull(); // not offered for now
   expect(listens()).toBe(0);
   expect(isListening()).toBe(false);
 
@@ -113,9 +113,8 @@ test('shows the title and the story, reads only the instruction, then listens by
 
   expect(listens()).toBe(1);
   expect(isListening()).toBe(true);
-  // The story stays where it is, and the microphone is not talked into.
+  // The story stays where it is.
   expect(screen.getByText(text)).toBeTruthy();
-  expect(replayButton()).toBeNull();
   await answer();
 });
 

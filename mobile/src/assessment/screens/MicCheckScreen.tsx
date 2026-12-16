@@ -33,7 +33,11 @@ export function MicCheckScreen({ step, busy, notHeard, stored, actions }: ItemSc
   };
 
   return (
-    <ItemFrame step={step} instruction={promptOf(step).instruction} replay={!busy && !stored}>
+    <ItemFrame
+      step={step}
+      heading={strings.assessment.welcome}
+      instruction={promptOf(step).instruction}
+    >
       {stored ? (
         <AppText variant="title" center accessibilityLiveRegion="polite">
           {strings.assessment.micHeard}

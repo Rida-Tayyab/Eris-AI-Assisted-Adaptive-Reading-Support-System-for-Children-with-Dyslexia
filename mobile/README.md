@@ -58,8 +58,8 @@ npm install                   # first time only
 npx expo start --web          # or: npm run web  ->  http://localhost:8081
 ```
 
-The home screen calls `/health` and shows **connected**, or an error if the backend is down.
-Reload the page to check again.
+The app opens on a logo page that calls `/health` and, after about two seconds, moves on to the
+list of readers. If the backend is down, the logo stays with an error and a "Try again" button.
 
 ## Settings
 
@@ -96,11 +96,12 @@ and answers with the next step (or "move closer" when nothing was heard).
 
 | Route | Screen |
 | --- | --- |
-| `/` | Connection check, then "Choose a reader" |
+| `/` | Logo page: checks the connection, then opens `/children` by itself |
 | `/children` | Pick a child: no finished assessment opens `/assessment/:childId`, otherwise `/result/:childId` |
 | `/children/new` | Add a child (name, birth date, grade, audio consent), then their assessment |
 | `/assessment/:childId` | The assessment, starting with the mic check. Listen and say is built; the other item screens are placeholders until FE-8 to FE-10 |
-| `/result/:childId` | Placeholder until FE-11, with "Start reading" (opens the child's reading session) |
+| `/result/:childId` | The child's end screen (nothing about the answers), with "Start reading" and two buttons for grown-ups |
+| `/summary/:childId` | For grown-ups: reading level, focus areas, skills and reading patterns from the learner profile |
 | `/reading-session/:sessionId` | The story, read aloud sentence by sentence, hands-free ([`src/reading-session/README.md`](src/reading-session/README.md)) |
 
 The reading screen records from the browser microphone on Expo web (`src/audio/recorder.web.ts`);
@@ -111,9 +112,8 @@ Until ASM-13 exists, run with `EXPO_PUBLIC_FAKE_API=1`: the fake API has two sam
 without an assessment, Mia with one). Children you add last until the page is reloaded. Against
 the real backend the list shows a "could not get the list" message.
 
-With `EXPO_PUBLIC_FAKE_API=1` the home screen also shows a button that runs a whole sample
-assessment, one item of every type. Its first mic check answers "too quiet", the second passes.
-Apart from the mic check and listen and say, the item screens are placeholders for now; see
+With `EXPO_PUBLIC_FAKE_API=1`, Sam's assessment runs one item of every type. Its first mic check
+answers "too quiet", the second passes. Apart from the mic check and listen and say, the item screens are placeholders for now; see
 [`src/assessment/README.md`](src/assessment/README.md).
 
 ## Checks
