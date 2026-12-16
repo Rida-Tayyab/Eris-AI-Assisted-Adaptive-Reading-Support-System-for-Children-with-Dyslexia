@@ -1,5 +1,5 @@
 // With the fake API on, a whole assessment runs with no backend.
-import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import * as Speech from 'expo-speech';
 
 import HomeScreen from '../app/index';
@@ -7,6 +7,7 @@ import { FAKE_STEPS } from '../src/api/fake';
 import { Assessment } from '../src/assessment/Assessment';
 import { GREAT_PAUSE_MS } from '../src/assessment/screens/useListenFlow';
 import { MIC_PASSED_PAUSE_MS } from '../src/assessment/screens/MicCheckScreen';
+import { SPLASH_MS } from '../src/splash';
 import { strings } from '../src/strings';
 
 jest.mock('../src/api/config', () => ({
@@ -14,8 +15,9 @@ jest.mock('../src/api/config', () => ({
   FAKE_API: true,
 }));
 jest.mock('expo-speech', () => ({ speak: jest.fn(), stop: jest.fn() }));
-const mockPush = jest.fn();
-jest.mock('expo-router', () => ({ useRouter: () => ({ push: mockPush }) }));
+const mockReplace = jest.fn();
+const mockRouter = { replace: mockReplace }; // one object every time, like the real router
+jest.mock('expo-router', () => ({ useRouter: () => mockRouter }));
 
 const realFetch = globalThis.fetch;
 
@@ -27,13 +29,12 @@ afterAll(() => {
   globalThis.fetch = realFetch;
 });
 
-test('the home screen opens a sample assessment', async () => {
+test('with no backend, the logo page opens the app on the list of readers', async () => {
   await render(<HomeScreen />);
-  expect(await screen.findByText(strings.home.connected)).toBeTruthy();
 
-  await fireEvent.press(screen.getByText(strings.fake.start));
-
-  expect(mockPush).toHaveBeenCalledWith('/assessment/1');
+  await waitFor(() => expect(mockReplace).toHaveBeenCalledWith('/children'), {
+    timeout: SPLASH_MS * 3,
+  });
 });
 
 /** Waits for the screen and its words, then answers by pressing `button`. */

@@ -2,9 +2,9 @@
 // Keep the wording neutral and encouraging. A test (__tests__/strings.test.ts) checks this
 // folder for banned words.
 export const en = {
-  // The button shown with the fake API (a developer aid).
-  fake: { start: 'Start sample assessment' },
   assessment: {
+    // The heading on the first screen, above the mic check.
+    welcome: 'Welcome to your reading assessment!',
     practice: 'Practice',
     loading: 'Getting ready…',
     waiting: 'Please wait, getting ready',
@@ -19,8 +19,7 @@ export const en = {
   },
   home: {
     title: 'Eris',
-    checking: 'Checking the connection…',
-    connected: 'connected',
+    tagline: 'A friendly way to find the right reading help.',
     unreachable: (url: string) =>
       `Cannot reach the server at ${url}. Check that the backend is running, then reload.`,
   },
@@ -32,7 +31,6 @@ export const en = {
     done: 'Done',
   },
   children: {
-    choose: 'Choose a reader',
     title: 'Who is reading?',
     loading: 'Getting the list…',
     empty: 'No readers yet. Add a child to start.',
@@ -84,7 +82,7 @@ export const en = {
   },
   // For grown-ups: the child's past reading. None of the child's own screens show these.
   history: {
-    open: 'For grown-ups: hold for reading history',
+    open: 'For grown-ups: reading history',
     title: 'Reading history',
     adults: 'For grown-ups',
     loading: 'Getting the list…',
@@ -103,8 +101,86 @@ export const en = {
   },
   // Screens that are not built yet.
   comingSoon: {
-    result: 'Reading results',
     message: 'This screen is coming soon.',
+  },
+  // What the child sees when the assessment is over. Nothing about the answers.
+  result: {
+    title: 'All done!',
+    message: 'Thank you for reading with me today.',
+  },
+  // For grown-ups: what the assessment found, in plain words. A guide to where practice can
+  // help, not a test result or a medical opinion.
+  summary: {
+    open: 'For grown-ups: summary',
+    title: 'Reading summary',
+    intro: 'A guide to where reading practice can help. It is not a medical opinion.',
+    loading: 'Getting the summary…',
+    problem: 'We could not get the summary. Check the connection, then try again.',
+    history: 'Reading history',
+    notEnough: 'We did not hear enough to place a reading level. Try again in a quiet room.',
+    level: {
+      title: 'Reading level',
+      none: 'Not enough information yet',
+      of: (step: number, total: number) => `Step ${step} of ${total}`,
+      names: {
+        emerging_decoder: 'Emerging decoder',
+        developing_decoder: 'Developing decoder',
+        developing_reader: 'Developing reader',
+        growing_fluency: 'Growing fluency',
+        independent_reader: 'Independent reader',
+      },
+    },
+    focus: {
+      title: 'Where practice can help',
+      none: 'No focus area yet.',
+      areas: {
+        phonological_awareness: 'Hearing the sounds inside words',
+        letter_sound_knowledge: 'Matching letters to their sounds',
+        simple_decoding: 'Reading short, simple words',
+        digraphs_blends_multisyllabic: 'Letter pairs, blends and longer words',
+        nonword_decoding: 'Sounding out new words',
+        accuracy_fewer_substitutions_omissions: 'Reading each word as written',
+        build_speed: 'Building reading speed',
+        smoothness_automaticity: 'Reading smoothly and with ease',
+        comprehension_strategies: 'Understanding what is read',
+        enrichment_higher_level_thinking: 'Stretching with richer stories',
+      },
+    },
+    skills: {
+      title: 'Skills',
+      note: 'How much of each activity went as expected.',
+      none: 'Skill details are not available yet.',
+      percent: (fraction: number) => `${Math.round(fraction * 100)}%`,
+      names: {
+        blending: 'Blending sounds',
+        segmenting: 'Splitting words into sounds',
+        letter_sound: 'Letter sounds',
+        simple_decoding: 'Reading simple words',
+        letter_id: 'Naming letters',
+        sight_word: 'Common words',
+        nonword: 'Made-up words',
+        connected_text: 'Reading sentences',
+        fluency: 'Reading smoothly',
+        comprehension: 'Understanding the story',
+      },
+    },
+    patterns: {
+      title: 'Reading patterns',
+      none: 'No clear pattern yet.',
+      evidence: {
+        low: 'Based on a small amount of reading, so treat this as a first look.',
+        medium: 'Based on a fair amount of reading.',
+        high: 'Based on plenty of reading.',
+      },
+      types: {
+        phonological_substitution: 'Swapping one sound for another',
+        visual_reversal: 'Flipping letters that look alike, such as b and d',
+        whole_word_guessing: 'Guessing a word from its first letters',
+        hesitation: 'Pausing a lot before a word',
+        repetition: 'Repeating words or parts of words',
+        omission: 'Skipping words or letters',
+      },
+    },
   },
   feedback: {
     neutral: "Nice, let's keep going!",

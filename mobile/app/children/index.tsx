@@ -58,7 +58,7 @@ export default function ChildSelectScreen() {
   }
 
   return (
-    <Page title={strings.children.title} backTo="/">
+    <Page title={strings.children.title} backTo={null}>
       {!children && !problem && (
         <AppText variant="instruction" center>
           {strings.children.loading}

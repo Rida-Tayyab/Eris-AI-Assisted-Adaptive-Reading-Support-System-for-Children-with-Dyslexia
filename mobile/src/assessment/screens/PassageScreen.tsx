@@ -39,8 +39,6 @@ export function PassageScreen({ step, busy, notHeard, stored, actions }: ItemScr
     <ItemFrame
       step={step}
       instruction={strings.assessment.readyToRead}
-      // The app must not talk into the open microphone.
-      replay={!busy && !stored}
       onRead={actions.listen}
     >
       {/* Above the story, so it is seen without scrolling a long one. */}

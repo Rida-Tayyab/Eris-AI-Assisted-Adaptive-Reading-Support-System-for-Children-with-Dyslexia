@@ -10,8 +10,9 @@ import { ScreenBackground } from './ScreenBackground';
 
 type Props = {
   title: string;
-  /** Where "Back" goes when there is no earlier screen (a page opened by its address). */
-  backTo: Href;
+  /** Where "Back" goes when there is no earlier screen (a page opened by its address).
+   * null: the app's first page, with nothing to go back to, so no Back button. */
+  backTo: Href | null;
   children: ReactNode;
 };
 
@@ -26,11 +27,13 @@ export function Page({ title, backTo, children }: Props) {
             {title}
           </AppText>
           {children}
-          <BigButton
-            variant="secondary"
-            label={strings.actions.back}
-            onPress={() => (router.canGoBack() ? router.back() : router.replace(backTo))}
-          />
+          {backTo && (
+            <BigButton
+              variant="secondary"
+              label={strings.actions.back}
+              onPress={() => (router.canGoBack() ? router.back() : router.replace(backTo))}
+            />
+          )}
         </View>
       </ScrollView>
     </ScreenBackground>
